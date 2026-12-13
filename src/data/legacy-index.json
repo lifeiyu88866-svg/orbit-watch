@@ -1,0 +1,1378 @@
+{
+  "source": "https://celestrak.org/NORAD/archives/",
+  "note": "Public legacy TLE archives, generally through 2004.",
+  "archives": [
+    {
+      "noradId": 7924,
+      "slug": "nimbus-6",
+      "name": "Nimbus 6",
+      "url": "https://celestrak.org/NORAD/archives/legacy/nimbus-6.zip",
+      "file": "nimbus-6.txt"
+    },
+    {
+      "noradId": 8820,
+      "slug": "lageos-1",
+      "name": "LAGEOS 1",
+      "url": "https://celestrak.org/NORAD/archives/legacy/lageos-1.zip",
+      "file": "lageos-1.txt"
+    },
+    {
+      "noradId": 10684,
+      "slug": "gps1-01",
+      "name": "GPS BI-01",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps1-01.zip",
+      "file": "gps1-01.txt"
+    },
+    {
+      "noradId": 10893,
+      "slug": "gps1-02",
+      "name": "GPS BI-02",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps1-02.zip",
+      "file": "gps1-02.txt"
+    },
+    {
+      "noradId": 11054,
+      "slug": "gps1-03",
+      "name": "GPS BI-03",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps1-03.zip",
+      "file": "gps1-03.txt"
+    },
+    {
+      "noradId": 11060,
+      "slug": "tiros-n",
+      "name": "TIROS-N",
+      "url": "https://celestrak.org/NORAD/archives/legacy/tiros-n.zip",
+      "file": "tiros-n.txt"
+    },
+    {
+      "noradId": 11080,
+      "slug": "nimbus-7",
+      "name": "Nimbus 7",
+      "url": "https://celestrak.org/NORAD/archives/legacy/nimbus-7.zip",
+      "file": "nimbus-7.txt"
+    },
+    {
+      "noradId": 11141,
+      "slug": "gps1-04",
+      "name": "GPS BI-04",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps1-04.zip",
+      "file": "gps1-04.txt"
+    },
+    {
+      "noradId": 11416,
+      "slug": "noaa-06",
+      "name": "NOAA 6",
+      "url": "https://celestrak.org/NORAD/archives/legacy/noaa-06.zip",
+      "file": "noaa-06.txt"
+    },
+    {
+      "noradId": 11690,
+      "slug": "gps1-05",
+      "name": "GPS BI-05",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps1-05.zip",
+      "file": "gps1-05.txt"
+    },
+    {
+      "noradId": 11783,
+      "slug": "gps1-06",
+      "name": "GPS BI-06",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps1-06.zip",
+      "file": "gps1-06.txt"
+    },
+    {
+      "noradId": 11962,
+      "slug": "met2-06",
+      "name": "Meteor 2-06",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-06.zip",
+      "file": "met2-06.txt"
+    },
+    {
+      "noradId": 11964,
+      "slug": "goes-4",
+      "name": "GOES 4",
+      "url": "https://celestrak.org/NORAD/archives/legacy/goes-4.zip",
+      "file": "goes-4.txt"
+    },
+    {
+      "noradId": 12456,
+      "slug": "met2-07",
+      "name": "Meteor 2-07",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-07.zip",
+      "file": "met2-07.txt"
+    },
+    {
+      "noradId": 12472,
+      "slug": "goes-5",
+      "name": "GOES 5",
+      "url": "https://celestrak.org/NORAD/archives/legacy/goes-5.zip",
+      "file": "goes-5.txt"
+    },
+    {
+      "noradId": 12553,
+      "slug": "noaa-07",
+      "name": "NOAA 7",
+      "url": "https://celestrak.org/NORAD/archives/legacy/noaa-07.zip",
+      "file": "noaa-07.txt"
+    },
+    {
+      "noradId": 13113,
+      "slug": "met2-08",
+      "name": "Meteor 2-08",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-08.zip",
+      "file": "met2-08.txt"
+    },
+    {
+      "noradId": 13138,
+      "slug": "salyut-7",
+      "name": "Salyut 7",
+      "url": "https://celestrak.org/NORAD/archives/legacy/salyut-7.zip",
+      "file": "salyut-7.txt"
+    },
+    {
+      "noradId": 13367,
+      "slug": "landsat4",
+      "name": "Landsat 4",
+      "url": "https://celestrak.org/NORAD/archives/legacy/landsat4.zip",
+      "file": "landsat4.txt"
+    },
+    {
+      "noradId": 13718,
+      "slug": "met2-09",
+      "name": "Meteor 2-09",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-09.zip",
+      "file": "met2-09.txt"
+    },
+    {
+      "noradId": 13923,
+      "slug": "noaa-08",
+      "name": "NOAA 8",
+      "url": "https://celestrak.org/NORAD/archives/legacy/noaa-08.zip",
+      "file": "noaa-08.txt"
+    },
+    {
+      "noradId": 14050,
+      "slug": "goes-6",
+      "name": "GOES 6",
+      "url": "https://celestrak.org/NORAD/archives/legacy/goes-6.zip",
+      "file": "goes-6.txt"
+    },
+    {
+      "noradId": 14129,
+      "slug": "ao-10",
+      "name": "AO-10",
+      "url": "https://celestrak.org/NORAD/archives/legacy/ao-10.zip",
+      "file": "ao-10.txt"
+    },
+    {
+      "noradId": 14189,
+      "slug": "gps1-08",
+      "name": "GPS BI-08",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps1-08.zip",
+      "file": "gps1-08.txt"
+    },
+    {
+      "noradId": 14452,
+      "slug": "met2-10",
+      "name": "Meteor 2-10",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-10.zip",
+      "file": "met2-10.txt"
+    },
+    {
+      "noradId": 14780,
+      "slug": "landsat5",
+      "name": "Landsat 5",
+      "url": "https://celestrak.org/NORAD/archives/legacy/landsat5.zip",
+      "file": "landsat5.txt"
+    },
+    {
+      "noradId": 14781,
+      "slug": "uo-11",
+      "name": "UO-11",
+      "url": "https://celestrak.org/NORAD/archives/legacy/uo-11.zip",
+      "file": "uo-11.txt"
+    },
+    {
+      "noradId": 15039,
+      "slug": "gps1-09",
+      "name": "GPS BI-09",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps1-09.zip",
+      "file": "gps1-09.txt"
+    },
+    {
+      "noradId": 15099,
+      "slug": "met2-11",
+      "name": "Meteor 2-11",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-11.zip",
+      "file": "met2-11.txt"
+    },
+    {
+      "noradId": 15271,
+      "slug": "gps1-10",
+      "name": "GPS BI-10",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps1-10.zip",
+      "file": "gps1-10.txt"
+    },
+    {
+      "noradId": 15427,
+      "slug": "noaa-09",
+      "name": "NOAA 9",
+      "url": "https://celestrak.org/NORAD/archives/legacy/noaa-09.zip",
+      "file": "noaa-09.txt"
+    },
+    {
+      "noradId": 15516,
+      "slug": "met2-12",
+      "name": "Meteor 2-12",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-12.zip",
+      "file": "met2-12.txt"
+    },
+    {
+      "noradId": 16129,
+      "slug": "gps1-11",
+      "name": "GPS BI-11",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps1-11.zip",
+      "file": "gps1-11.txt"
+    },
+    {
+      "noradId": 16191,
+      "slug": "met3-01",
+      "name": "Meteor 3-01",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met3-01.zip",
+      "file": "met3-01.txt"
+    },
+    {
+      "noradId": 16408,
+      "slug": "met2-13",
+      "name": "Meteor 2-13",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-13.zip",
+      "file": "met2-13.txt"
+    },
+    {
+      "noradId": 16609,
+      "slug": "mir",
+      "name": "Mir",
+      "url": "https://celestrak.org/NORAD/archives/legacy/mir.zip",
+      "file": "mir.txt"
+    },
+    {
+      "noradId": 16613,
+      "slug": "spot-1",
+      "name": "SPOT 1",
+      "url": "https://celestrak.org/NORAD/archives/legacy/spot-1.zip",
+      "file": "spot-1.txt"
+    },
+    {
+      "noradId": 16735,
+      "slug": "met2-14",
+      "name": "Meteor 2-14",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-14.zip",
+      "file": "met2-14.txt"
+    },
+    {
+      "noradId": 16908,
+      "slug": "egp",
+      "name": "EGP",
+      "url": "https://celestrak.org/NORAD/archives/legacy/egp.zip",
+      "file": "egp.txt"
+    },
+    {
+      "noradId": 16969,
+      "slug": "noaa-10",
+      "name": "NOAA 10",
+      "url": "https://celestrak.org/NORAD/archives/legacy/noaa-10.zip",
+      "file": "noaa-10.txt"
+    },
+    {
+      "noradId": 17290,
+      "slug": "met2-15",
+      "name": "Meteor 2-15",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-15.zip",
+      "file": "met2-15.txt"
+    },
+    {
+      "noradId": 17561,
+      "slug": "goes-7",
+      "name": "GOES 7",
+      "url": "https://celestrak.org/NORAD/archives/legacy/goes-7.zip",
+      "file": "goes-7.txt"
+    },
+    {
+      "noradId": 17845,
+      "slug": "kvant-1",
+      "name": "Kvant-1",
+      "url": "https://celestrak.org/NORAD/archives/legacy/kvant-1.zip",
+      "file": "kvant-1.txt"
+    },
+    {
+      "noradId": 18123,
+      "slug": "dmsp-f8",
+      "name": "DMSP F8",
+      "url": "https://celestrak.org/NORAD/archives/legacy/dmsp-f8.zip",
+      "file": "dmsp-f8.txt"
+    },
+    {
+      "noradId": 18129,
+      "slug": "rs-10-11",
+      "name": "RS-10/11",
+      "url": "https://celestrak.org/NORAD/archives/legacy/rs-10-11.zip",
+      "file": "rs-10-11.txt"
+    },
+    {
+      "noradId": 18312,
+      "slug": "met2-16",
+      "name": "Meteor 2-16",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-16.zip",
+      "file": "met2-16.txt"
+    },
+    {
+      "noradId": 18820,
+      "slug": "met2-17",
+      "name": "Meteor 2-17",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-17.zip",
+      "file": "met2-17.txt"
+    },
+    {
+      "noradId": 18822,
+      "slug": "dmsp-f9",
+      "name": "DMSP F9",
+      "url": "https://celestrak.org/NORAD/archives/legacy/dmsp-f9.zip",
+      "file": "dmsp-f9.txt"
+    },
+    {
+      "noradId": 18960,
+      "slug": "irs-1a",
+      "name": "IRS 1A",
+      "url": "https://celestrak.org/NORAD/archives/legacy/irs-1a.zip",
+      "file": "irs-1a.txt"
+    },
+    {
+      "noradId": 19216,
+      "slug": "ao-13",
+      "name": "AO-13",
+      "url": "https://celestrak.org/NORAD/archives/legacy/ao-13.zip",
+      "file": "ao-13.txt"
+    },
+    {
+      "noradId": 19274,
+      "slug": "okean-1",
+      "name": "Okean 1",
+      "url": "https://celestrak.org/NORAD/archives/legacy/okean-1.zip",
+      "file": "okean-1.txt"
+    },
+    {
+      "noradId": 19336,
+      "slug": "met3-02",
+      "name": "Meteor 3-02",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met3-02.zip",
+      "file": "met3-02.txt"
+    },
+    {
+      "noradId": 19531,
+      "slug": "noaa-11",
+      "name": "NOAA 11",
+      "url": "https://celestrak.org/NORAD/archives/legacy/noaa-11.zip",
+      "file": "noaa-11.txt"
+    },
+    {
+      "noradId": 19802,
+      "slug": "gps2-01",
+      "name": "GPS BII-01",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2-01.zip",
+      "file": "gps2-01.txt"
+    },
+    {
+      "noradId": 19851,
+      "slug": "met2-18",
+      "name": "Meteor 2-18",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-18.zip",
+      "file": "met2-18.txt"
+    },
+    {
+      "noradId": 20061,
+      "slug": "gps2-02",
+      "name": "GPS BII-02",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2-02.zip",
+      "file": "gps2-02.txt"
+    },
+    {
+      "noradId": 20185,
+      "slug": "gps2-03",
+      "name": "GPS BII-03",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2-03.zip",
+      "file": "gps2-03.txt"
+    },
+    {
+      "noradId": 20302,
+      "slug": "gps2-04",
+      "name": "GPS BII-04",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2-04.zip",
+      "file": "gps2-04.txt"
+    },
+    {
+      "noradId": 20305,
+      "slug": "met3-03",
+      "name": "Meteor 3-03",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met3-03.zip",
+      "file": "met3-03.txt"
+    },
+    {
+      "noradId": 20335,
+      "slug": "kvant-2",
+      "name": "Kvant-2",
+      "url": "https://celestrak.org/NORAD/archives/legacy/kvant-2.zip",
+      "file": "kvant-2.txt"
+    },
+    {
+      "noradId": 20361,
+      "slug": "gps2-05",
+      "name": "GPS BII-05",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2-05.zip",
+      "file": "gps2-05.txt"
+    },
+    {
+      "noradId": 20436,
+      "slug": "spot-2",
+      "name": "SPOT 2",
+      "url": "https://celestrak.org/NORAD/archives/legacy/spot-2.zip",
+      "file": "spot-2.txt"
+    },
+    {
+      "noradId": 20437,
+      "slug": "uo-14",
+      "name": "UO-14",
+      "url": "https://celestrak.org/NORAD/archives/legacy/uo-14.zip",
+      "file": "uo-14.txt"
+    },
+    {
+      "noradId": 20438,
+      "slug": "uo-15",
+      "name": "UO-15",
+      "url": "https://celestrak.org/NORAD/archives/legacy/uo-15.zip",
+      "file": "uo-15.txt"
+    },
+    {
+      "noradId": 20439,
+      "slug": "ao-16",
+      "name": "AO-16",
+      "url": "https://celestrak.org/NORAD/archives/legacy/ao-16.zip",
+      "file": "ao-16.txt"
+    },
+    {
+      "noradId": 20440,
+      "slug": "do-17",
+      "name": "DO-17",
+      "url": "https://celestrak.org/NORAD/archives/legacy/do-17.zip",
+      "file": "do-17.txt"
+    },
+    {
+      "noradId": 20441,
+      "slug": "wo-18",
+      "name": "WO-18",
+      "url": "https://celestrak.org/NORAD/archives/legacy/wo-18.zip",
+      "file": "wo-18.txt"
+    },
+    {
+      "noradId": 20442,
+      "slug": "lo-19",
+      "name": "LO-19",
+      "url": "https://celestrak.org/NORAD/archives/legacy/lo-19.zip",
+      "file": "lo-19.txt"
+    },
+    {
+      "noradId": 20452,
+      "slug": "gps2-06",
+      "name": "GPS BII-06",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2-06.zip",
+      "file": "gps2-06.txt"
+    },
+    {
+      "noradId": 20480,
+      "slug": "fo-20",
+      "name": "FO-20",
+      "url": "https://celestrak.org/NORAD/archives/legacy/fo-20.zip",
+      "file": "fo-20.txt"
+    },
+    {
+      "noradId": 20510,
+      "slug": "okean-2",
+      "name": "Okean 2",
+      "url": "https://celestrak.org/NORAD/archives/legacy/okean-2.zip",
+      "file": "okean-2.txt"
+    },
+    {
+      "noradId": 20533,
+      "slug": "gps2-07",
+      "name": "GPS BII-07",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2-07.zip",
+      "file": "gps2-07.txt"
+    },
+    {
+      "noradId": 20635,
+      "slug": "kristall",
+      "name": "Kristall",
+      "url": "https://celestrak.org/NORAD/archives/legacy/kristall.zip",
+      "file": "kristall.txt"
+    },
+    {
+      "noradId": 20670,
+      "slug": "met2-19",
+      "name": "Meteor 2-19",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-19.zip",
+      "file": "met2-19.txt"
+    },
+    {
+      "noradId": 20724,
+      "slug": "gps2-08",
+      "name": "GPS BII-08",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2-08.zip",
+      "file": "gps2-08.txt"
+    },
+    {
+      "noradId": 20826,
+      "slug": "met2-20",
+      "name": "Meteor 2-20",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-20.zip",
+      "file": "met2-20.txt"
+    },
+    {
+      "noradId": 20830,
+      "slug": "gps2-09",
+      "name": "GPS BII-09",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2-09.zip",
+      "file": "gps2-09.txt"
+    },
+    {
+      "noradId": 20959,
+      "slug": "gps2a-10",
+      "name": "GPS BIIA-10",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-10.zip",
+      "file": "gps2a-10.txt"
+    },
+    {
+      "noradId": 20978,
+      "slug": "dmsp-f10",
+      "name": "DMSP F10",
+      "url": "https://celestrak.org/NORAD/archives/legacy/dmsp-f10.zip",
+      "file": "dmsp-f10.txt"
+    },
+    {
+      "noradId": 21087,
+      "slug": "ao-21",
+      "name": "AO-21",
+      "url": "https://celestrak.org/NORAD/archives/legacy/ao-21.zip",
+      "file": "ao-21.txt"
+    },
+    {
+      "noradId": 21089,
+      "slug": "rs-12-13",
+      "name": "RS-12/13",
+      "url": "https://celestrak.org/NORAD/archives/legacy/rs-12-13.zip",
+      "file": "rs-12-13.txt"
+    },
+    {
+      "noradId": 21232,
+      "slug": "met3-04",
+      "name": "Meteor 3-04",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met3-04.zip",
+      "file": "met3-04.txt"
+    },
+    {
+      "noradId": 21263,
+      "slug": "noaa-12",
+      "name": "NOAA 12",
+      "url": "https://celestrak.org/NORAD/archives/legacy/noaa-12.zip",
+      "file": "noaa-12.txt"
+    },
+    {
+      "noradId": 21397,
+      "slug": "okean-3",
+      "name": "Okean 3",
+      "url": "https://celestrak.org/NORAD/archives/legacy/okean-3.zip",
+      "file": "okean-3.txt"
+    },
+    {
+      "noradId": 21552,
+      "slug": "gps2a-11",
+      "name": "GPS BIIA-11",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-11.zip",
+      "file": "gps2a-11.txt"
+    },
+    {
+      "noradId": 21574,
+      "slug": "ers-1",
+      "name": "ERS-1",
+      "url": "https://celestrak.org/NORAD/archives/legacy/ers-1.zip",
+      "file": "ers-1.txt"
+    },
+    {
+      "noradId": 21575,
+      "slug": "uo-22",
+      "name": "UO-22",
+      "url": "https://celestrak.org/NORAD/archives/legacy/uo-22.zip",
+      "file": "uo-22.txt"
+    },
+    {
+      "noradId": 21655,
+      "slug": "met3-05",
+      "name": "Meteor 3-05",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met3-05.zip",
+      "file": "met3-05.txt"
+    },
+    {
+      "noradId": 21688,
+      "slug": "irs-1b",
+      "name": "IRS 1B",
+      "url": "https://celestrak.org/NORAD/archives/legacy/irs-1b.zip",
+      "file": "irs-1b.txt"
+    },
+    {
+      "noradId": 21798,
+      "slug": "dmsp-f11",
+      "name": "DMSP F11",
+      "url": "https://celestrak.org/NORAD/archives/legacy/dmsp-f11.zip",
+      "file": "dmsp-f11.txt"
+    },
+    {
+      "noradId": 21867,
+      "slug": "jers-1",
+      "name": "JERS-1",
+      "url": "https://celestrak.org/NORAD/archives/legacy/jers-1.zip",
+      "file": "jers-1.txt"
+    },
+    {
+      "noradId": 21890,
+      "slug": "gps2a-12",
+      "name": "GPS BIIA-12",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-12.zip",
+      "file": "gps2a-12.txt"
+    },
+    {
+      "noradId": 21930,
+      "slug": "gps2a-13",
+      "name": "GPS BIIA-13",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-13.zip",
+      "file": "gps2a-13.txt"
+    },
+    {
+      "noradId": 22014,
+      "slug": "gps2a-14",
+      "name": "GPS BIIA-14",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-14.zip",
+      "file": "gps2a-14.txt"
+    },
+    {
+      "noradId": 22076,
+      "slug": "topex",
+      "name": "TOPEX",
+      "url": "https://celestrak.org/NORAD/archives/legacy/topex.zip",
+      "file": "topex.txt"
+    },
+    {
+      "noradId": 22077,
+      "slug": "ko-23",
+      "name": "KO-23",
+      "url": "https://celestrak.org/NORAD/archives/legacy/ko-23.zip",
+      "file": "ko-23.txt"
+    },
+    {
+      "noradId": 22108,
+      "slug": "gps2a-15",
+      "name": "GPS BIIA-15",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-15.zip",
+      "file": "gps2a-15.txt"
+    },
+    {
+      "noradId": 22195,
+      "slug": "lageos-2",
+      "name": "LAGEOS 2",
+      "url": "https://celestrak.org/NORAD/archives/legacy/lageos-2.zip",
+      "file": "lageos-2.txt"
+    },
+    {
+      "noradId": 22231,
+      "slug": "gps2a-16",
+      "name": "GPS BIIA-16",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-16.zip",
+      "file": "gps2a-16.txt"
+    },
+    {
+      "noradId": 22275,
+      "slug": "gps2a-17",
+      "name": "GPS BIIA-17",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-17.zip",
+      "file": "gps2a-17.txt"
+    },
+    {
+      "noradId": 22446,
+      "slug": "gps2a-18",
+      "name": "GPS BIIA-18",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-18.zip",
+      "file": "gps2a-18.txt"
+    },
+    {
+      "noradId": 22581,
+      "slug": "gps2a-19",
+      "name": "GPS BIIA-19",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-19.zip",
+      "file": "gps2a-19.txt"
+    },
+    {
+      "noradId": 22657,
+      "slug": "gps2a-20",
+      "name": "GPS BIIA-20",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-20.zip",
+      "file": "gps2a-20.txt"
+    },
+    {
+      "noradId": 22700,
+      "slug": "gps2a-21",
+      "name": "GPS BIIA-21",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-21.zip",
+      "file": "gps2a-21.txt"
+    },
+    {
+      "noradId": 22739,
+      "slug": "noaa-13",
+      "name": "NOAA 13",
+      "url": "https://celestrak.org/NORAD/archives/legacy/noaa-13.zip",
+      "file": "noaa-13.txt"
+    },
+    {
+      "noradId": 22779,
+      "slug": "gps2a-22",
+      "name": "GPS BIIA-22",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-22.zip",
+      "file": "gps2a-22.txt"
+    },
+    {
+      "noradId": 22782,
+      "slug": "met2-21",
+      "name": "Meteor 2-21",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met2-21.zip",
+      "file": "met2-21.txt"
+    },
+    {
+      "noradId": 22823,
+      "slug": "spot-3",
+      "name": "SPOT 3",
+      "url": "https://celestrak.org/NORAD/archives/legacy/spot-3.zip",
+      "file": "spot-3.txt"
+    },
+    {
+      "noradId": 22825,
+      "slug": "ao-27",
+      "name": "AO-27",
+      "url": "https://celestrak.org/NORAD/archives/legacy/ao-27.zip",
+      "file": "ao-27.txt"
+    },
+    {
+      "noradId": 22826,
+      "slug": "io-26",
+      "name": "IO-26",
+      "url": "https://celestrak.org/NORAD/archives/legacy/io-26.zip",
+      "file": "io-26.txt"
+    },
+    {
+      "noradId": 22828,
+      "slug": "ko-25",
+      "name": "KO-25",
+      "url": "https://celestrak.org/NORAD/archives/legacy/ko-25.zip",
+      "file": "ko-25.txt"
+    },
+    {
+      "noradId": 22829,
+      "slug": "po-28",
+      "name": "PO-28",
+      "url": "https://celestrak.org/NORAD/archives/legacy/po-28.zip",
+      "file": "po-28.txt"
+    },
+    {
+      "noradId": 22877,
+      "slug": "gps2a-23",
+      "name": "GPS BIIA-23",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-23.zip",
+      "file": "gps2a-23.txt"
+    },
+    {
+      "noradId": 22969,
+      "slug": "met3-06",
+      "name": "Meteor 3-06",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met3-06.zip",
+      "file": "met3-06.txt"
+    },
+    {
+      "noradId": 23027,
+      "slug": "gps2a-24",
+      "name": "GPS BIIA-24",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-24.zip",
+      "file": "gps2a-24.txt"
+    },
+    {
+      "noradId": 23051,
+      "slug": "goes-8",
+      "name": "GOES 8",
+      "url": "https://celestrak.org/NORAD/archives/legacy/goes-8.zip",
+      "file": "goes-8.txt"
+    },
+    {
+      "noradId": 23233,
+      "slug": "dmsp-f12",
+      "name": "DMSP F12",
+      "url": "https://celestrak.org/NORAD/archives/legacy/dmsp-f12.zip",
+      "file": "dmsp-f12.txt"
+    },
+    {
+      "noradId": 23317,
+      "slug": "okean-4",
+      "name": "Okean 4",
+      "url": "https://celestrak.org/NORAD/archives/legacy/okean-4.zip",
+      "file": "okean-4.txt"
+    },
+    {
+      "noradId": 23323,
+      "slug": "irs-p2",
+      "name": "IRS P2",
+      "url": "https://celestrak.org/NORAD/archives/legacy/irs-p2.zip",
+      "file": "irs-p2.txt"
+    },
+    {
+      "noradId": 23439,
+      "slug": "rs-15",
+      "name": "RS-15",
+      "url": "https://celestrak.org/NORAD/archives/legacy/rs-15.zip",
+      "file": "rs-15.txt"
+    },
+    {
+      "noradId": 23455,
+      "slug": "noaa-14",
+      "name": "NOAA 14",
+      "url": "https://celestrak.org/NORAD/archives/legacy/noaa-14.zip",
+      "file": "noaa-14.txt"
+    },
+    {
+      "noradId": 23533,
+      "slug": "dmsp-f13",
+      "name": "DMSP F13",
+      "url": "https://celestrak.org/NORAD/archives/legacy/dmsp-f13.zip",
+      "file": "dmsp-f13.txt"
+    },
+    {
+      "noradId": 23560,
+      "slug": "ers-2",
+      "name": "ERS-2",
+      "url": "https://celestrak.org/NORAD/archives/legacy/ers-2.zip",
+      "file": "ers-2.txt"
+    },
+    {
+      "noradId": 23579,
+      "slug": "spektr",
+      "name": "Spektr",
+      "url": "https://celestrak.org/NORAD/archives/legacy/spektr.zip",
+      "file": "spektr.txt"
+    },
+    {
+      "noradId": 23581,
+      "slug": "goes-9",
+      "name": "GOES 9",
+      "url": "https://celestrak.org/NORAD/archives/legacy/goes-9.zip",
+      "file": "goes-9.txt"
+    },
+    {
+      "noradId": 23751,
+      "slug": "irs-1c",
+      "name": "IRS 1C",
+      "url": "https://celestrak.org/NORAD/archives/legacy/irs-1c.zip",
+      "file": "irs-1c.txt"
+    },
+    {
+      "noradId": 23827,
+      "slug": "irs-p3",
+      "name": "IRS P3",
+      "url": "https://celestrak.org/NORAD/archives/legacy/irs-p3.zip",
+      "file": "irs-p3.txt"
+    },
+    {
+      "noradId": 23833,
+      "slug": "gps2a-25",
+      "name": "GPS BIIA-25",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-25.zip",
+      "file": "gps2a-25.txt"
+    },
+    {
+      "noradId": 23848,
+      "slug": "priroda",
+      "name": "Priroda",
+      "url": "https://celestrak.org/NORAD/archives/legacy/priroda.zip",
+      "file": "priroda.txt"
+    },
+    {
+      "noradId": 23953,
+      "slug": "gps2a-26",
+      "name": "GPS BIIA-26",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-26.zip",
+      "file": "gps2a-26.txt"
+    },
+    {
+      "noradId": 24278,
+      "slug": "fo-29",
+      "name": "FO-29",
+      "url": "https://celestrak.org/NORAD/archives/legacy/fo-29.zip",
+      "file": "fo-29.txt"
+    },
+    {
+      "noradId": 24305,
+      "slug": "mo-30",
+      "name": "MO-30",
+      "url": "https://celestrak.org/NORAD/archives/legacy/mo-30.zip",
+      "file": "mo-30.txt"
+    },
+    {
+      "noradId": 24320,
+      "slug": "gps2a-27",
+      "name": "GPS BIIA-27",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-27.zip",
+      "file": "gps2a-27.txt"
+    },
+    {
+      "noradId": 24744,
+      "slug": "rs-16",
+      "name": "RS-16",
+      "url": "https://celestrak.org/NORAD/archives/legacy/rs-16.zip",
+      "file": "rs-16.txt"
+    },
+    {
+      "noradId": 24753,
+      "slug": "dmsp-f14",
+      "name": "DMSP F14",
+      "url": "https://celestrak.org/NORAD/archives/legacy/dmsp-f14.zip",
+      "file": "dmsp-f14.txt"
+    },
+    {
+      "noradId": 24786,
+      "slug": "goes-10",
+      "name": "GOES 10",
+      "url": "https://celestrak.org/NORAD/archives/legacy/goes-10.zip",
+      "file": "goes-10.txt"
+    },
+    {
+      "noradId": 24876,
+      "slug": "gps2r-02",
+      "name": "GPS BIIR-02",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2r-02.zip",
+      "file": "gps2r-02.txt"
+    },
+    {
+      "noradId": 24971,
+      "slug": "irs-1d",
+      "name": "IRS 1D",
+      "url": "https://celestrak.org/NORAD/archives/legacy/irs-1d.zip",
+      "file": "irs-1d.txt"
+    },
+    {
+      "noradId": 25030,
+      "slug": "gps2a-28",
+      "name": "GPS BIIA-28",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2a-28.zip",
+      "file": "gps2a-28.txt"
+    },
+    {
+      "noradId": 25063,
+      "slug": "trmm",
+      "name": "TRMM",
+      "url": "https://celestrak.org/NORAD/archives/legacy/trmm.zip",
+      "file": "trmm.txt"
+    },
+    {
+      "noradId": 25260,
+      "slug": "spot-4",
+      "name": "SPOT 4",
+      "url": "https://celestrak.org/NORAD/archives/legacy/spot-4.zip",
+      "file": "spot-4.txt"
+    },
+    {
+      "noradId": 25338,
+      "slug": "noaa-15",
+      "name": "NOAA 15",
+      "url": "https://celestrak.org/NORAD/archives/legacy/noaa-15.zip",
+      "file": "noaa-15.txt"
+    },
+    {
+      "noradId": 25396,
+      "slug": "to-31",
+      "name": "TO-31",
+      "url": "https://celestrak.org/NORAD/archives/legacy/to-31.zip",
+      "file": "to-31.txt"
+    },
+    {
+      "noradId": 25397,
+      "slug": "go-32",
+      "name": "GO-32",
+      "url": "https://celestrak.org/NORAD/archives/legacy/go-32.zip",
+      "file": "go-32.txt"
+    },
+    {
+      "noradId": 25509,
+      "slug": "so-33",
+      "name": "SO-33",
+      "url": "https://celestrak.org/NORAD/archives/legacy/so-33.zip",
+      "file": "so-33.txt"
+    },
+    {
+      "noradId": 25520,
+      "slug": "po-34",
+      "name": "PO-34",
+      "url": "https://celestrak.org/NORAD/archives/legacy/po-34.zip",
+      "file": "po-34.txt"
+    },
+    {
+      "noradId": 25544,
+      "slug": "zarya",
+      "name": "ISS (Zarya)",
+      "url": "https://celestrak.org/NORAD/archives/legacy/zarya.zip",
+      "file": "zarya.txt"
+    },
+    {
+      "noradId": 25636,
+      "slug": "so-35",
+      "name": "SO-35",
+      "url": "https://celestrak.org/NORAD/archives/legacy/so-35.zip",
+      "file": "so-35.txt"
+    },
+    {
+      "noradId": 25682,
+      "slug": "landsat7",
+      "name": "Landsat 7",
+      "url": "https://celestrak.org/NORAD/archives/legacy/landsat7.zip",
+      "file": "landsat7.txt"
+    },
+    {
+      "noradId": 25693,
+      "slug": "uo-36",
+      "name": "UO-36",
+      "url": "https://celestrak.org/NORAD/archives/legacy/uo-36.zip",
+      "file": "uo-36.txt"
+    },
+    {
+      "noradId": 25730,
+      "slug": "fy1c",
+      "name": "FY 1C",
+      "url": "https://celestrak.org/NORAD/archives/legacy/fy1c.zip",
+      "file": "fy1c.txt"
+    },
+    {
+      "noradId": 25758,
+      "slug": "irs-p4",
+      "name": "IRS P4",
+      "url": "https://celestrak.org/NORAD/archives/legacy/irs-p4.zip",
+      "file": "irs-p4.txt"
+    },
+    {
+      "noradId": 25860,
+      "slug": "okean-o",
+      "name": "Okean O",
+      "url": "https://celestrak.org/NORAD/archives/legacy/okean-o.zip",
+      "file": "okean-o.txt"
+    },
+    {
+      "noradId": 25933,
+      "slug": "gps2r-03",
+      "name": "GPS BIIR-03",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2r-03.zip",
+      "file": "gps2r-03.txt"
+    },
+    {
+      "noradId": 25940,
+      "slug": "cbers-1",
+      "name": "CBERS-1",
+      "url": "https://celestrak.org/NORAD/archives/legacy/cbers-1.zip",
+      "file": "cbers-1.txt"
+    },
+    {
+      "noradId": 25991,
+      "slug": "dmsp-f15",
+      "name": "DMSP F15",
+      "url": "https://celestrak.org/NORAD/archives/legacy/dmsp-f15.zip",
+      "file": "dmsp-f15.txt"
+    },
+    {
+      "noradId": 25994,
+      "slug": "terra",
+      "name": "TERRA",
+      "url": "https://celestrak.org/NORAD/archives/legacy/terra.zip",
+      "file": "terra.txt"
+    },
+    {
+      "noradId": 26061,
+      "slug": "wo-39",
+      "name": "WO-39",
+      "url": "https://celestrak.org/NORAD/archives/legacy/wo-39.zip",
+      "file": "wo-39.txt"
+    },
+    {
+      "noradId": 26063,
+      "slug": "oo-38",
+      "name": "OO-38",
+      "url": "https://celestrak.org/NORAD/archives/legacy/oo-38.zip",
+      "file": "oo-38.txt"
+    },
+    {
+      "noradId": 26065,
+      "slug": "ao-37",
+      "name": "AO-37",
+      "url": "https://celestrak.org/NORAD/archives/legacy/ao-37.zip",
+      "file": "ao-37.txt"
+    },
+    {
+      "noradId": 26352,
+      "slug": "goes-11",
+      "name": "GOES 11",
+      "url": "https://celestrak.org/NORAD/archives/legacy/goes-11.zip",
+      "file": "goes-11.txt"
+    },
+    {
+      "noradId": 26360,
+      "slug": "gps2r-04",
+      "name": "GPS BIIR-04",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2r-04.zip",
+      "file": "gps2r-04.txt"
+    },
+    {
+      "noradId": 26407,
+      "slug": "gps2r-05",
+      "name": "GPS BIIR-05",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2r-05.zip",
+      "file": "gps2r-05.txt"
+    },
+    {
+      "noradId": 26536,
+      "slug": "noaa-16",
+      "name": "NOAA 16",
+      "url": "https://celestrak.org/NORAD/archives/legacy/noaa-16.zip",
+      "file": "noaa-16.txt"
+    },
+    {
+      "noradId": 26545,
+      "slug": "so-41",
+      "name": "SO-41",
+      "url": "https://celestrak.org/NORAD/archives/legacy/so-41.zip",
+      "file": "so-41.txt"
+    },
+    {
+      "noradId": 26548,
+      "slug": "mo-46",
+      "name": "MO-46",
+      "url": "https://celestrak.org/NORAD/archives/legacy/mo-46.zip",
+      "file": "mo-46.txt"
+    },
+    {
+      "noradId": 26549,
+      "slug": "so-42",
+      "name": "SO-42",
+      "url": "https://celestrak.org/NORAD/archives/legacy/so-42.zip",
+      "file": "so-42.txt"
+    },
+    {
+      "noradId": 26605,
+      "slug": "gps2r-06",
+      "name": "GPS BIIR-06",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2r-06.zip",
+      "file": "gps2r-06.txt"
+    },
+    {
+      "noradId": 26609,
+      "slug": "ao-40",
+      "name": "AO-40",
+      "url": "https://celestrak.org/NORAD/archives/legacy/ao-40.zip",
+      "file": "ao-40.txt"
+    },
+    {
+      "noradId": 26690,
+      "slug": "gps2r-07",
+      "name": "GPS BIIR-07",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2r-07.zip",
+      "file": "gps2r-07.txt"
+    },
+    {
+      "noradId": 26871,
+      "slug": "goes-12",
+      "name": "GOES 12",
+      "url": "https://celestrak.org/NORAD/archives/legacy/goes-12.zip",
+      "file": "goes-12.txt"
+    },
+    {
+      "noradId": 26931,
+      "slug": "no-44",
+      "name": "NO-44",
+      "url": "https://celestrak.org/NORAD/archives/legacy/no-44.zip",
+      "file": "no-44.txt"
+    },
+    {
+      "noradId": 26932,
+      "slug": "no-45",
+      "name": "NO-45",
+      "url": "https://celestrak.org/NORAD/archives/legacy/no-45.zip",
+      "file": "no-45.txt"
+    },
+    {
+      "noradId": 27001,
+      "slug": "met3m-01",
+      "name": "Meteor-3M",
+      "url": "https://celestrak.org/NORAD/archives/legacy/met3m-01.zip",
+      "file": "met3m-01.txt"
+    },
+    {
+      "noradId": 27386,
+      "slug": "envisat",
+      "name": "ENVISAT",
+      "url": "https://celestrak.org/NORAD/archives/legacy/envisat.zip",
+      "file": "envisat.txt"
+    },
+    {
+      "noradId": 27391,
+      "slug": "grace-1",
+      "name": "GRACE 1",
+      "url": "https://celestrak.org/NORAD/archives/legacy/grace-1.zip",
+      "file": "grace-1.txt"
+    },
+    {
+      "noradId": 27392,
+      "slug": "grace-2",
+      "name": "GRACE 2",
+      "url": "https://celestrak.org/NORAD/archives/legacy/grace-2.zip",
+      "file": "grace-2.txt"
+    },
+    {
+      "noradId": 27394,
+      "slug": "rs-21",
+      "name": "RS-21",
+      "url": "https://celestrak.org/NORAD/archives/legacy/rs-21.zip",
+      "file": "rs-21.txt"
+    },
+    {
+      "noradId": 27421,
+      "slug": "spot-5",
+      "name": "SPOT 5",
+      "url": "https://celestrak.org/NORAD/archives/legacy/spot-5.zip",
+      "file": "spot-5.txt"
+    },
+    {
+      "noradId": 27424,
+      "slug": "aqua",
+      "name": "AQUA",
+      "url": "https://celestrak.org/NORAD/archives/legacy/aqua.zip",
+      "file": "aqua.txt"
+    },
+    {
+      "noradId": 27431,
+      "slug": "fy1d",
+      "name": "FY 1D",
+      "url": "https://celestrak.org/NORAD/archives/legacy/fy1d.zip",
+      "file": "fy1d.txt"
+    },
+    {
+      "noradId": 27453,
+      "slug": "noaa-17",
+      "name": "NOAA 17",
+      "url": "https://celestrak.org/NORAD/archives/legacy/noaa-17.zip",
+      "file": "noaa-17.txt"
+    },
+    {
+      "noradId": 27605,
+      "slug": "ao-49",
+      "name": "AO-49",
+      "url": "https://celestrak.org/NORAD/archives/legacy/ao-49.zip",
+      "file": "ao-49.txt"
+    },
+    {
+      "noradId": 27607,
+      "slug": "so-50",
+      "name": "SO-50",
+      "url": "https://celestrak.org/NORAD/archives/legacy/so-50.zip",
+      "file": "so-50.txt"
+    },
+    {
+      "noradId": 27642,
+      "slug": "icesat",
+      "name": "ICESAT",
+      "url": "https://celestrak.org/NORAD/archives/legacy/icesat.zip",
+      "file": "icesat.txt"
+    },
+    {
+      "noradId": 27663,
+      "slug": "gps2r-08",
+      "name": "GPS BIIR-08",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2r-08.zip",
+      "file": "gps2r-08.txt"
+    },
+    {
+      "noradId": 27704,
+      "slug": "gps2r-09",
+      "name": "GPS BIIR-09",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2r-09.zip",
+      "file": "gps2r-09.txt"
+    },
+    {
+      "noradId": 28051,
+      "slug": "irs-p6",
+      "name": "IRS P6",
+      "url": "https://celestrak.org/NORAD/archives/legacy/irs-p6.zip",
+      "file": "irs-p6.txt"
+    },
+    {
+      "noradId": 28054,
+      "slug": "dmsp-f16",
+      "name": "DMSP F16",
+      "url": "https://celestrak.org/NORAD/archives/legacy/dmsp-f16.zip",
+      "file": "dmsp-f16.txt"
+    },
+    {
+      "noradId": 28129,
+      "slug": "gps2r-10",
+      "name": "GPS BIIR-10",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2r-10.zip",
+      "file": "gps2r-10.txt"
+    },
+    {
+      "noradId": 28190,
+      "slug": "gps2r-11",
+      "name": "GPS BIIR-11",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2r-11.zip",
+      "file": "gps2r-11.txt"
+    },
+    {
+      "noradId": 28361,
+      "slug": "gps2r-12",
+      "name": "GPS BIIR-12",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2r-12.zip",
+      "file": "gps2r-12.txt"
+    },
+    {
+      "noradId": 28375,
+      "slug": "ao-51",
+      "name": "AO-51",
+      "url": "https://celestrak.org/NORAD/archives/legacy/ao-51.zip",
+      "file": "ao-51.txt"
+    },
+    {
+      "noradId": 28376,
+      "slug": "aura",
+      "name": "AURA",
+      "url": "https://celestrak.org/NORAD/archives/legacy/aura.zip",
+      "file": "aura.txt"
+    },
+    {
+      "noradId": 28451,
+      "slug": "fy2c",
+      "name": "FY 2C",
+      "url": "https://celestrak.org/NORAD/archives/legacy/fy2c.zip",
+      "file": "fy2c.txt"
+    },
+    {
+      "noradId": 28474,
+      "slug": "gps2r-13",
+      "name": "GPS BIIR-13",
+      "url": "https://celestrak.org/NORAD/archives/legacy/gps2r-13.zip",
+      "file": "gps2r-13.txt"
+    }
+  ]
+}

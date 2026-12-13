@@ -1,0 +1,95 @@
+export interface SatcatRecord {
+  objectName: string | null;
+  objectId: string | null;
+  noradId: number;
+  objectType: string | null;
+  opsStatus: string | null;
+  owner: string | null;
+  launchDate: string | null;
+  launchSite: string | null;
+  decayDate: string | null;
+  periodMin: number | null;
+  inclinationDeg: number | null;
+  apogeeKm: number | null;
+  perigeeKm: number | null;
+  rcsM2: number | null;
+  orbitCenter: string | null;
+  orbitType: string | null;
+}
+
+export interface LaunchSite {
+  code: string;
+  description: string;
+}
+
+export interface LibraryStatus {
+  state: 'live' | 'unavailable';
+  error: string | null;
+  record: SatcatRecord | null;
+}
+
+function text(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length ? trimmed : null;
+}
+
+function num(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function satcatFromJson(row: unknown): SatcatRecord | null {
+  if (!row || typeof row !== 'object') return null;
+  const record = row as Record<string, unknown>;
+  const noradId = num(record.NORAD_CAT_ID);
+  if (noradId == null) return null;
+  return {
+    objectName: text(record.OBJECT_NAME),
+    objectId: text(record.OBJECT_ID),
+    noradId,
+    objectType: text(record.OBJECT_TYPE),
+    opsStatus: text(record.OPS_STATUS_CODE),
+    owner: text(record.OWNER),
+    launchDate: text(record.LAUNCH_DATE),
+    launchSite: text(record.LAUNCH_SITE),
+    decayDate: text(record.DECAY_DATE),
+    periodMin: num(record.PERIOD),
+    inclinationDeg: num(record.INCLINATION),
+    apogeeKm: num(record.APOGEE),
+    perigeeKm: num(record.PERIGEE),
+    rcsM2: num(record.RCS),
+    orbitCenter: text(record.ORBIT_CENTER),
+    orbitType: text(record.ORBIT_TYPE),
+  };
+}
+
+export async function fetchSatcat(noradId: number): Promise<LibraryStatus> {
+  const url = `https://celestrak.org/satcat/records.php?CATNR=${noradId}&FORMAT=JSON`;
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+    if (!response.ok) return { state: 'unavailable', error: `SATCAT HTTP ${response.status}`, record: null };
+    const data: unknown = await response.json();
+    const row = Array.isArray(data) ? data[0] : data;
+    const record = satcatFromJson(row);
+    if (!record) return { state: 'unavailable', error: 'SATCAT returned no record', record: null };
+    return { state: 'live', error: null, record };
+  } catch (error) {
+    return { state: 'unavailable', error: error instanceof Error ? error.message : 'SATCAT request failed', record: null };
+  }
+}
+
+export async function loadLaunchSites(): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  try {
+    const response = await fetch('/data/launch-sites.json');
+    if (!response.ok) return map;
+    const doc = (await response.json()) as { sites?: { code?: string; description?: string }[] };
+    for (const site of doc.sites ?? []) {
+      if (site.code && site.description) map.set(site.code, site.description);
+    }
+  } catch {
+    /* the library still shows the raw site code */
+  }
+  return map;
+}
