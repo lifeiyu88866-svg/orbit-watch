@@ -194,3 +194,59 @@ The verification screenshot exposed a real bug: after the offline reload the sel
 2026-12-13. Per the user's target, major versions continued: 6.0 separation timeline chart for screening; 7.0 ground-track map view; 8.0 .ics calendar export of passes; 9.0 catalog altitude/inclination range filters; 10.0 release polish (README updated, MIT LICENSE, texture CDN fallback for repository checkouts without binary textures). Unit tests grew to 75 across 20 files, all passing, production build succeeded. Browser verification for 10.0 is recorded below once complete; the TERRA legacy step remained blocked by sandbox access to celestrak.org.
 
 Browser check for 10.0: 20/21 passed, including separation timeline, ground-track map, .ics download, and polar inclination filter (313 of 670 shown). The only failure remained the TERRA legacy step timing out on blocked celestrak.org access.
+
+## Follow-up 25: 1.1 clickable screening events and plan CSV
+
+2026-12-13. Screening event rows are now buttons: clicking selects the peer object and jumps the simulation clock to the closest-approach time. Observation plan gained CSV export of the currently shown rows (UTC ISO times, visibility estimate column). Unit tests: 76 across 21 files, all passing; production build succeeded. Sandbox access to celestrak.org recovered (HTTP 200), and the browser check passed 21/21, including the TERRA legacy archive step, 10 clickable screening events (click selected peer 36086), and plan CSV download. Headless frame rate remains software-rendering reference only; real-GPU frame rate still unverified.
+
+## Follow-up 26: 1.2 watchlist
+
+2026-12-13. Catalog rows gained a star toggle (clicking the star does not select the row); a watchlist-only filter composes with search, groups and range filters; the watchlist persists in local preferences across reloads. Unit tests: 78 across 22 files, all passing; production build succeeded; browser check 22/22 including star/filter/reload persistence. Real-GPU frame rate still unverified.
+
+## Follow-up 27: 1.3 watchlist plan and W shortcut
+
+2026-12-13. Observation plan gained a watchlist plan button computing passes for all watched satellites (first 20, truncation stated; empty watchlist explained). Keyboard W toggles watching the selected satellite; help overlay updated. Unit tests: 78, all passing; build succeeded; browser check 22/22 including watchlist plan computation via W-starred satellite. Real-GPU frame rate still unverified.
+
+## Follow-up 28: 1.4 catalog sorting
+
+2026-12-13. Catalog sorting added: name (default, ISS first), NORAD id, mean altitude, inclination, and freshest epoch, composing with search/groups/ranges/watchlist filters. Unit tests: 79, all passing; build succeeded; browser check 22/22 including NORAD-ascending sort. Real-GPU frame rate still unverified.
+
+## Follow-up 29: 1.5 next-pass countdown in forecast panel
+
+2026-12-13. Forecast panel gained a per-second next-pass countdown (to rise, or to culmination while already up; respects the likely-visible filter), complementing the existing footer countdown. Unit tests: 80, all passing; build succeeded; browser check 22/22 including countdown text. Real-GPU frame rate still unverified.
+
+## Follow-up 30: 1.6 globe PNG snapshot
+
+2026-12-13. Timebar gained a Save PNG button capturing the current globe canvas (rendered once before capture, no preserveDrawingBuffer cost), filename with NORAD id and simulation time. Unit tests: 80, all passing; build succeeded; browser check 22/22 including PNG download (one earlier run had a flaky arrow-key step, passing on re-run). Real-GPU frame rate still unverified.
+
+## Follow-up 31: 1.7 screening CSV export
+
+2026-12-13. Screening gained CSV export of all approach events (not only the 12 shown), with closest-approach time, miss distance, both epochs and data ages; still screening, not a collision warning. Unit tests: 81, all passing; build succeeded; browser check 22/22 including screening CSV download. Real-GPU frame rate still unverified.
+
+## Follow-up 32: 1.8 settings export/import
+
+2026-12-13. Settings export/import added: watchlist, comparison pins, observer coordinates and likely-visible flag as JSON; foreign files rejected, invalid ids/coords sanitized. Unit tests: 83, all passing; build succeeded; browser check 22/22 including settings export download. Real-GPU frame rate still unverified.
+
+## Follow-up 33: 1.9 orbit regime filter
+
+2026-12-13. Catalog gained an orbit-regime filter (LEO mean altitude under 2000 km, MEO, GEO period near 1436 min, HEO eccentricity at least 0.25), composing with other filters. Unit tests: 84, all passing; build succeeded; browser check 22/22 (GEO filter showed 38 of 670). Real-GPU frame rate still unverified.
+
+## Follow-up 34: 2.0 desktop app (not yet published)
+
+2026-12-13. Electron desktop shell added (Windows portable .exe via electron-builder, built by GitHub Actions on push, released as v<version>); desktop and web share version 2.0.0 and one codebase. Unit tests: 84, all passing; web build succeeded; electron main syntax checked. The Windows .exe itself is produced by CI after publishing and has not been run locally (Linux sandbox). Publishing held per user instruction.
+
+## Follow-up 35: 2.1 Android app and PWA (not yet published)
+
+2026-12-13. Capacitor Android project added; GitHub Actions builds the Windows portable .exe and Android APK and publishes both to one Release tagged v<version>; all three platforms share version 2.1.0. Legacy archives now fall back to direct CelesTrak zip download and in-page unzip when no local server exists (Android/static), unit-tested with a zipped fixture. PWA manifest added. Unit tests: 85, all passing; web build succeeded; browser check 23/23 including manifest. The .exe and .apk are produced by CI after publishing and have not been run locally. Publishing held per user instruction.
+
+## Follow-up 36: 2.2 pass reminder (not yet published)
+
+2026-12-13. "Remind me" button schedules a system notification five minutes before the next future pass (page must stay open; respects likely-visible filter). Unit tests: 86, all passing; build succeeded; browser check 23/23. Publishing held per user instruction.
+
+## Follow-up 37: 2.3 compare CSV (not yet published)
+
+2026-12-13. Pinned-orbit comparison CSV export. Unit tests: 87, all passing; build succeeded. Browser check: compare step passed including CSV download; TERRA legacy step timed out because sandbox access to celestrak.org was down again (curl 000), which also cut the run at the 240 s timeout before offline/PWA steps. Not a code failure; re-verify when network returns. Publishing held per user instruction.
+
+## Follow-up 38: 2.4 catalog CSV (not yet published)
+
+2026-12-13. Filtered catalog CSV export including orbit regime. Unit tests: 88, all passing; build succeeded; browser check 22/23 with the only failure the TERRA legacy step timing out while sandbox access to celestrak.org is down (curl 000). Publishing held per user instruction.

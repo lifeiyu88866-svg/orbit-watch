@@ -1,6 +1,6 @@
 {
   "name": "orbit-watch",
-  "version": "1.0.0",
+  "version": "2.4.0",
   "private": true,
   "type": "module",
   "description": "3D satellite tracking with SGP4 propagation of CelesTrak orbital elements.",
@@ -16,19 +16,48 @@
     "prepare-data": "node scripts/prepare-data.mjs",
     "typecheck": "tsc --noEmit",
     "browser-check": "node scripts/browser-check.mjs",
-    "verify-legacy": "node scripts/verify-legacy.mjs"
+    "verify-legacy": "node scripts/verify-legacy.mjs",
+    "dist:win": "npm run build && electron-builder --win portable",
+    "desktop": "npm run build && electron ."
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "fflate": "^0.8.4",
     "satellite.js": "7.2.0",
     "three": "0.187.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@types/node": "^22.20.8",
     "@types/three": "^0.187.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "playwright-core": "^1.66.0",
     "typescript": "~5.7.3",
     "vite": "^6.2.0",
     "vitest": "^3.1.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "main": "electron/main.mjs",
+  "build": {
+    "appId": "ai.orbitwatch.app",
+    "productName": "ORBIT WATCH",
+    "files": [
+      "dist/**",
+      "server/**",
+      "electron/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": "portable",
+      "icon": "build/icon.png"
+    },
+    "portable": {
+      "artifactName": "ORBIT-WATCH-${version}-windows.exe"
+    }
+  }
 }

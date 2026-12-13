@@ -3,15 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>全球太空态势中心 · ORBIT WATCH 1.0</title>
+    <title>全球太空态势中心 · ORBIT WATCH 2.4</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#041018" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
   </head>
   <body>
     <div id="app">
       <header id="top">
         <div class="brand">
           <div class="wordmark">全球太空态势中心</div>
-          <div class="sub" data-i18n="subtitle">ORBIT WATCH 2.0 · SGP4 · CELESTRAK</div>
+          <div class="sub" data-i18n="subtitle">ORBIT WATCH 2.4 · SGP4 · CELESTRAK</div>
         </div>
         <button id="status-pill" class="pill warn" type="button">LOADING</button>
         <div class="top-actions">
@@ -32,6 +37,31 @@
           <label><span data-i18n="incRange">Inc °</span> <input id="inc-min" type="number" min="0" max="180" placeholder="min" />–<input id="inc-max" type="number" min="0" max="180" placeholder="max" /></label>
         </div>
         <div id="groups" class="groups"></div>
+        <label class="watch-row"><span data-i18n="sortBy">Sort</span>
+          <select id="sort-by">
+            <option value="name" data-i18n="sortName">Name</option>
+            <option value="norad">NORAD</option>
+            <option value="alt" data-i18n="sortAlt">Altitude</option>
+            <option value="inc" data-i18n="sortInc">Inclination</option>
+            <option value="epoch" data-i18n="sortEpoch">Freshest data</option>
+          </select>
+        </label>
+        <label class="watch-row"><span data-i18n="regime">Orbit</span>
+          <select id="regime">
+            <option value="all" data-i18n="regimeAll">All</option>
+            <option value="leo">LEO</option>
+            <option value="meo">MEO</option>
+            <option value="geo">GEO</option>
+            <option value="heo" data-i18n="regimeHeo">HEO (eccentric)</option>
+          </select>
+        </label>
+        <label class="watch-row"><input id="watch-only" type="checkbox" /> <span data-i18n="watchOnly">Watchlist only</span></label>
+        <div class="pass-actions">
+          <button id="prefs-export" class="ghost" type="button" data-i18n="prefsExport">Export settings</button>
+          <button id="catalog-csv" class="ghost" type="button" data-i18n="catalogCsv">Export catalog CSV</button>
+          <button id="prefs-import" class="ghost" type="button" data-i18n="prefsImport">Import settings</button>
+          <input id="prefs-file" type="file" accept="application/json,.json" hidden />
+        </div>
         <div id="list-meta" class="meta"></div>
         <div id="list-scroll">
           <div id="list-spacer">
@@ -160,10 +190,12 @@
           <div class="pass-actions">
             <button id="focus-city" class="ghost" type="button" data-i18n="focusCity">Focus city</button>
             <button id="pass-ics" class="ghost" type="button" data-i18n="exportIcs">Export .ics</button>
+            <button id="pass-remind" class="ghost" type="button" data-i18n="remindPass">Remind me</button>
           </div>
           <div id="look-now" class="look"></div>
           <div id="banner" class="banner warn"></div>
           <div id="pass-meta" class="note"></div>
+          <div id="pass-countdown" class="note"></div>
           <div id="pass-list"></div>
           <canvas id="sky-chart" width="420" height="420" hidden></canvas>
           <div id="sky-legend" class="note"></div>
@@ -176,6 +208,7 @@
             <label>h <input id="screen-hours" type="number" min="1" max="12" step="1" value="3" /></label>
             <button id="screen-go" class="ghost" type="button" data-i18n="screenGo">Screen selected satellite</button>
             <button id="screen-export" class="ghost" type="button" data-i18n="exportText">Export .txt</button>
+            <button id="screen-csv" class="ghost" type="button" data-i18n="exportCsv">Export .csv</button>
             <button class="ghost screen-preset" type="button" data-km="5" data-hours="1">5 km · 1 h</button>
             <button class="ghost screen-preset" type="button" data-km="25" data-hours="3">25 km · 3 h</button>
             <button class="ghost screen-preset" type="button" data-km="100" data-hours="12">100 km · 12 h</button>
@@ -189,6 +222,7 @@
           <div class="pass-actions">
             <button id="compare-pin" class="ghost" type="button" data-i18n="pin">Pin selected</button>
             <button id="compare-clear" class="ghost" type="button" data-i18n="clearPins">Clear pins</button>
+            <button id="compare-csv" class="ghost" type="button" data-i18n="exportCsv">Export CSV</button>
           </div>
           <div id="compare-body" class="note"></div>
           <canvas id="compare-chart" width="640" height="180" hidden></canvas>
@@ -198,7 +232,9 @@
           <h2 data-i18n="planTitle">Observation plan</h2>
           <div class="pass-actions">
             <button id="plan-go" class="ghost" type="button" data-i18n="buildPlan">Build plan</button>
+            <button id="plan-watch" class="ghost" type="button" data-i18n="planWatch">Watchlist plan</button>
             <button id="plan-export" class="ghost" type="button" data-i18n="exportText">Export .txt</button>
+            <button id="plan-csv" class="ghost" type="button" data-i18n="exportCsv">Export .csv</button>
           </div>
           <div id="plan-body" class="note"></div>
         </section>
@@ -242,6 +278,7 @@
         <button class="step" type="button" data-ms="21600000">+6h</button>
         <button id="now" type="button" data-i18n="now">Now</button>
         <button id="share" type="button" data-i18n="share">Copy link</button>
+        <button id="snapshot" type="button" data-i18n="snapshot">Save PNG</button>
         <button id="help-btn" type="button" aria-label="keyboard shortcuts">?</button>
         <label class="spin"><input id="auto-rotate" type="checkbox" /> <span data-i18n="autoRotate">Auto-rotate view</span></label>
         <div class="clock">
@@ -256,6 +293,7 @@
             <li><kbd>Space</kbd> <span data-i18n="helpPlay">play / pause</span></li>
             <li><kbd>←</kbd><kbd>→</kbd> <span data-i18n="helpStep">step 60 s (Shift: 600 s)</span></li>
             <li><kbd>F</kbd> <span data-i18n="helpFullscreen">fullscreen</span></li>
+            <li><kbd>W</kbd> <span data-i18n="helpWatch">watch / unwatch selected</span></li>
             <li><kbd>?</kbd> <span data-i18n="helpToggle">this help</span></li>
             <li><kbd>Esc</kbd> <span data-i18n="helpClose">close help</span></li>
           </ul>

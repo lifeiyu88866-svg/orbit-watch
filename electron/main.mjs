@@ -1,0 +1,23 @@
+import { app, BrowserWindow, shell } from 'electron';
+
+const PORT = 41739;
+process.env.PORT = String(PORT);
+
+async function createWindow() {
+  await import('../server/serve.mjs');
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    autoHideMenuBar: true,
+    title: 'ORBIT WATCH',
+    webPreferences: { contextIsolation: true, nodeIntegration: false },
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  await win.loadURL(`http://127.0.0.1:${PORT}/`);
+}
+
+app.whenReady().then(createWindow);
+app.on('window-all-closed', () => app.quit());

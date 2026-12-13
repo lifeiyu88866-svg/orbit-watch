@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ORBIT WATCH</string>
+    <string name="title_activity_main">ORBIT WATCH</string>
+    <string name="package_name">ai.orbitwatch.app</string>
+    <string name="custom_url_scheme">ai.orbitwatch.app</string>
+</resources>

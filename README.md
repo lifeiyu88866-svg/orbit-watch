@@ -1,8 +1,8 @@
-# 太空监控中心 · ORBIT WATCH 1.0
+# 太空监控中心 · ORBIT WATCH 2.4
 
 ORBIT WATCH is a mission-control web app that draws Earth in 3D and places satellites from published orbital elements. Positions are SGP4/SDP4 propagations of [CelesTrak](https://celestrak.org/) GP data (`satellite.js` 7.2.0). The app does not invent latitudes, longitudes, pass times, station coordinates, or catalog facts.
 
-The design notes are in [docs/TECHNICAL_PLAN.md](docs/TECHNICAL_PLAN.md). Version 1.0 run steps are in [docs/RUN_3.0.md](docs/RUN_3.0.md). The changelog is [CHANGELOG.md](CHANGELOG.md).
+The design notes are in [docs/TECHNICAL_PLAN.md](docs/TECHNICAL_PLAN.md). Version 2.4 run steps are in [docs/RUN_3.0.md](docs/RUN_3.0.md). The changelog is [CHANGELOG.md](CHANGELOG.md).
 
 ## What you can do
 
@@ -128,3 +128,7 @@ Screenshots from a live browser run are in `docs/screenshots/`.
 4. 用 Chrome 或 Edge 打开 http://127.0.0.1:5173 。不要直接双击 `index.html`。
 5. 在右侧输入 `北京`、`上海` 或 `新加坡`，点“解析”。过境列表给出升起、最高点、落下、时长和最大仰角，同时显示当地时间和 UTC。倒计时旁边写明根数是实时、缓存还是内置快照，以及 TLE 历元。查不到的城市会明确提示，不会编造时间。
 6. “星链”从 CelesTrak 加载真实星链根数并分批绘制。“分布图”显示已加载卫星的经纬度。“地面站”使用 SatNOGS 站点；加载失败会写明状态，并在有快照时标明快照时间。“回放”沿 SGP4 历史轨迹播放。“卫星资料库”只显示轨道根数和 CelesTrak SATCAT 里实际有的字段，没有的字段标为未知。
+
+## Desktop app
+
+Windows portable build: download `ORBIT-WATCH-<version>-windows.exe` from GitHub Releases and double-click. Desktop, Android and web share the same version number and codebase. Android: download `ORBIT-WATCH-<version>-android.apk` from GitHub Releases and install (allow installs from your browser if prompted). Build locally with `npm run dist:win`.
