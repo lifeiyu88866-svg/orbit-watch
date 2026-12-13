@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { elementFacts, formatElementBanner } from '../src/data/status';
-import { chooseFallback, filterSatellites } from '../src/data/catalog';
+import { chooseFallback, classifyRegime, filterSatellites } from '../src/data/catalog';
 import type { SatEntry } from '../src/types';
 
 function entry(partial: Partial<SatEntry> & Pick<SatEntry, 'noradId' | 'origin' | 'epochMs'>): SatEntry {
@@ -92,5 +92,32 @@ describe('orbit range filtering', () => {
     const polar = filterSatellites(entries, '', enabled, { incMinDeg: 97, incMaxDeg: 99 });
     expect(polar.some((entry) => entry.noradId === 25994)).toBe(true);
     expect(polar.some((entry) => entry.noradId === 25544)).toBe(false);
+  });
+  it('sorts by norad, altitude, inclination and epoch freshness', async () => {
+    const { loadBundledEntries } = await import('./helpers');
+    const entries = loadBundledEntries();
+    const enabled = new Set(entries.map((entry) => entry.group));
+    const byNorad = filterSatellites(entries, '', enabled, {}, 'norad');
+    expect(byNorad[0].noradId).toBeLessThan(byNorad[1].noradId);
+    const byEpoch = filterSatellites(entries, '', enabled, {}, 'epoch');
+    expect(byEpoch[0].epochMs).toBeGreaterThanOrEqual(byEpoch[1].epochMs);
+    const byInc = filterSatellites(entries, '', enabled, {}, 'inc');
+    expect(Number(byInc[0].omm.INCLINATION)).toBeLessThanOrEqual(Number(byInc[1].omm.INCLINATION));
+    const byAlt = filterSatellites(entries, '', enabled, {}, 'alt');
+    expect(byAlt.length).toBe(byNorad.length);
+    expect(byAlt[0].noradId).not.toBe(byNorad[0].noradId);
+  });
+  it('classifies orbit regimes and filters by them', async () => {
+    expect(classifyRegime(15.5, 0.001)).toBe('leo');
+    expect(classifyRegime(2.0, 0.001)).toBe('meo');
+    expect(classifyRegime(1.0027, 0.0002)).toBe('geo');
+    expect(classifyRegime(2.0, 0.7)).toBe('heo');
+    const { loadBundledEntries } = await import('./helpers');
+    const entries = loadBundledEntries();
+    const enabled = new Set(entries.map((entry) => entry.group));
+    const leo = filterSatellites(entries, '', enabled, {}, 'name', 'leo');
+    expect(leo.some((entry) => entry.noradId === 25544)).toBe(true);
+    const geo = filterSatellites(entries, '', enabled, {}, 'name', 'geo');
+    expect(geo.some((entry) => entry.noradId === 25544)).toBe(false);
   });
 });

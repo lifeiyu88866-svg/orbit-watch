@@ -338,3 +338,9 @@ body.region .mode-fields label.sky-only { display: none; }
 #screen-chart { width: 100%; height: auto; background: #071018; border-radius: 6px; }
 .range-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0; font-size: 12px; }
 .range-row input { width: 64px; }
+
+.screen-event { display: block; width: 100%; text-align: left; background: none; border: none; border-top: 1px solid rgba(255,255,255,0.08); color: inherit; font: inherit; padding: 6px 2px; cursor: pointer; white-space: pre-wrap; }
+.screen-event:hover { background: rgba(111,211,255,0.12); }
+
+.row .star { margin-left: 8px; color: #ffb86b; cursor: pointer; }
+.watch-row { display: block; margin: 4px 0; }

@@ -190,9 +190,22 @@ export async function loadLegacyArchive(
   }
   const source = 'CelesTrak legacy TLE archive, generally through 2004';
   try {
-    const response = await fetchImpl(`/api/legacy/${entry.slug}`);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const sets = parseLegacyTle(await response.text()).filter((item) => item.noradId === noradId);
+    let text: string;
+    try {
+      const response = await fetchImpl(`/api/legacy/${entry.slug}`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      text = await response.text();
+    } catch {
+      // No local server (Android app / static hosting): fetch and unzip directly.
+      const response = await fetchImpl(entry.url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { unzipSync, strFromU8 } = await import('fflate');
+      const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+      const name = Object.keys(files).find((key) => key.toLowerCase().endsWith('.txt'));
+      if (!name) throw new Error('The archive zip contained no text file');
+      text = strFromU8(files[name]);
+    }
+    const sets = parseLegacyTle(text).filter((item) => item.noradId === noradId);
     if (sets.length < 2) throw new Error('The archive did not contain two element sets');
     return {
       noradId,

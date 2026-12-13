@@ -88,11 +88,26 @@ export interface OrbitRanges {
   incMaxDeg?: number | null;
 }
 
+export type CatalogSort = 'name' | 'norad' | 'alt' | 'inc' | 'epoch';
+export type OrbitRegime = 'all' | 'leo' | 'meo' | 'geo' | 'heo';
+
+/** Rough orbit regime from mean motion and eccentricity. */
+export function classifyRegime(meanMotionRevPerDay: number, eccentricity: number): Exclude<OrbitRegime, 'all'> {
+  if (eccentricity >= 0.25) return 'heo';
+  const periodMin = 1440 / meanMotionRevPerDay;
+  if (Math.abs(periodMin - 1436) <= 60) return 'geo';
+  const mean = meanElements(meanMotionRevPerDay, eccentricity);
+  const meanAltKm = (mean.apoKm + mean.periKm) / 2;
+  return meanAltKm < 2000 ? 'leo' : 'meo';
+}
+
 export function filterSatellites(
   entries: SatEntry[],
   query: string,
   enabled: Set<string>,
   ranges: OrbitRanges = {},
+  sort: CatalogSort = 'name',
+  regime: OrbitRegime = 'all',
 ): SatEntry[] {
   const q = query.trim().toLowerCase();
   const out: SatEntry[] = [];
@@ -104,6 +119,8 @@ export function filterSatellites(
       String(entry.noradId).includes(q);
     if (!matches) continue;
     if (q.length === 0 && !enabled.has(entry.group)) continue;
+    if (regime !== 'all'
+      && classifyRegime(asNumber(entry.omm.MEAN_MOTION), asNumber(entry.omm.ECCENTRICITY)) !== regime) continue;
     const inc = asNumber(entry.omm.INCLINATION);
     if (ranges.incMinDeg != null && !(inc >= ranges.incMinDeg)) continue;
     if (ranges.incMaxDeg != null && !(inc <= ranges.incMaxDeg)) continue;
@@ -115,7 +132,15 @@ export function filterSatellites(
     }
     out.push(entry);
   }
+  const meanAlt = (entry: SatEntry) => {
+    const mean = meanElements(asNumber(entry.omm.MEAN_MOTION), asNumber(entry.omm.ECCENTRICITY));
+    return (mean.apoKm + mean.periKm) / 2;
+  };
   out.sort((a, b) => {
+    if (sort === 'norad') return a.noradId - b.noradId;
+    if (sort === 'alt') return meanAlt(a) - meanAlt(b) || a.name.localeCompare(b.name);
+    if (sort === 'inc') return asNumber(a.omm.INCLINATION) - asNumber(b.omm.INCLINATION) || a.name.localeCompare(b.name);
+    if (sort === 'epoch') return b.epochMs - a.epochMs || a.name.localeCompare(b.name);
     if (a.noradId === 25544) return -1;
     if (b.noradId === 25544) return 1;
     return a.name.localeCompare(b.name);

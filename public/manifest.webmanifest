@@ -1,0 +1,13 @@
+{
+  "name": "ORBIT WATCH 全球太空态势中心",
+  "short_name": "ORBIT WATCH",
+  "description": "3D satellite tracking with SGP4 propagation of CelesTrak orbital elements.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#041018",
+  "theme_color": "#041018",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

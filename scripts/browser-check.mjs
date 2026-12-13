@@ -59,6 +59,69 @@ await check('page loads with a catalog', async () => {
   return meta?.trim() || '';
 });
 
+await check('watchlist star, filter and persistence', async () => {
+  await page.fill('#search', '25544');
+  await page.waitForSelector('#list-rows .row[data-norad="25544"] .star', { timeout: 30_000 });
+  await page.click('#list-rows .row[data-norad="25544"] .star');
+  await page.fill('#search', '');
+  await page.check('#watch-only');
+  await page.waitForFunction(
+    () => /^1 shown/.test(document.getElementById('list-meta')?.textContent || ''),
+    null,
+    { timeout: 15_000 },
+  );
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(
+    () => document.querySelectorAll('#list-rows .row').length > 0,
+    null,
+    { timeout: 60_000 },
+  );
+  await page.check('#watch-only');
+  await page.waitForFunction(
+    () => /^1 shown/.test(document.getElementById('list-meta')?.textContent || ''),
+    null,
+    { timeout: 15_000 },
+  );
+  await page.uncheck('#watch-only');
+  await page.fill('#search', '25544');
+  await page.waitForSelector('#list-rows .row[data-norad="25544"] .star', { timeout: 30_000 });
+  await page.click('#list-rows .row[data-norad="25544"] .star');
+  await page.fill('#search', '');
+  await page.selectOption('#sort-by', 'norad');
+  await page.waitForFunction(
+    () => {
+      const rows = [...document.querySelectorAll('#list-rows .row')];
+      return rows.length > 1 && Number(rows[0].dataset.norad) < Number(rows[1].dataset.norad);
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  await page.selectOption('#sort-by', 'name');
+  await page.selectOption('#regime', 'geo');
+  await page.waitForFunction(
+    () => !/^670 shown/.test(document.getElementById('list-meta')?.textContent || ''),
+    null,
+    { timeout: 15_000 },
+  );
+  const geoMeta = await page.textContent('#list-meta');
+  await page.selectOption('#regime', 'all');
+  const [catalogDownload] = await Promise.all([
+    page.waitForEvent('download', { timeout: 15_000 }),
+    page.click('#catalog-csv'),
+  ]);
+  if (catalogDownload.suggestedFilename() !== 'orbit-watch-catalog.csv') {
+    throw new Error(`catalog csv: ${catalogDownload.suggestedFilename()}`);
+  }
+  const [prefsDownload] = await Promise.all([
+    page.waitForEvent('download', { timeout: 15_000 }),
+    page.click('#prefs-export'),
+  ]);
+  if (prefsDownload.suggestedFilename() !== 'orbit-watch-settings.json') {
+    throw new Error(`prefs filename: ${prefsDownload.suggestedFilename()}`);
+  }
+  return `starred ISS, watchlist-only showed 1, survived reload, unstarred; NORAD sort ascending; settings exported; GEO filter ${geoMeta?.trim()}`;
+});
+
 await check('frame rate (software rendering, reference only)', async () => {
   await page.waitForTimeout(6000); // let adaptive pixel ratio settle
   const fps = await page.evaluate(
@@ -140,7 +203,19 @@ await check('approach screening compares the closest 40 and disclaims warning', 
   if (screenChart.hidden || !/Separation timeline|距离时间线/.test(screenChart.legend)) {
     throw new Error(`screen chart: ${JSON.stringify(screenChart)}`);
   }
-  return `${compute}; preset 100 km/12 h applied and re-ran; separation timeline drawn`;
+  const eventCount = await page.evaluate(() => document.querySelectorAll('.screen-event').length);
+  if (!eventCount) throw new Error('no clickable screening events at 100 km');
+  const peer = await page.evaluate(() => document.querySelector('.screen-event')?.dataset.norad);
+  await page.click('.screen-event');
+  await page.waitForFunction(
+    (id) => (document.getElementById('sat-name')?.textContent || '').length > 0
+      && window.location.hash.includes(`sat=${id}`),
+    peer,
+    { timeout: 15_000 },
+  );
+  await page.click('#now');
+  await selectByNorad(25544);
+  return `${compute}; preset 100 km/12 h applied and re-ran; separation timeline drawn; ${eventCount} clickable events, click selected peer ${peer}`;
 });
 
 async function selectByNorad(norad) {
@@ -161,7 +236,14 @@ await check('screening result exports as a text download', async () => {
   const { readFile } = await import('node:fs/promises');
   const content = await readFile(path, 'utf8');
   if (!content.includes('not a precise collision warning')) throw new Error('export missing disclaimer');
-  return name;
+  const [csvDownload] = await Promise.all([
+    page.waitForEvent('download', { timeout: 30_000 }),
+    page.click('#screen-csv'),
+  ]);
+  if (!/^orbit-watch-screening-\d+\.csv$/.test(csvDownload.suggestedFilename())) {
+    throw new Error(`screening csv filename: ${csvDownload.suggestedFilename()}`);
+  }
+  return `${name}; csv ${csvDownload.suggestedFilename()}`;
 });
 
 await check('non-ISS legacy archive opens in the page (TERRA)', async () => {
@@ -242,6 +324,11 @@ await check('observation plan computes in the worker', async () => {
   if (!text?.includes('not a guarantee of visibility')) throw new Error('visibility disclaimer missing');
   if (!/rise|max el|没有过境|No pass/.test(text)) throw new Error('no pass rows or empty-window note');
   if (!/likely visible|in Earth shadow|observer in daylight|可能可见|在地影中|观测点天未黑/.test(text)) throw new Error('visibility marking missing');
+  await page.waitForFunction(
+    () => /Next pass in|下一次过境倒计时/.test(document.getElementById('pass-countdown')?.textContent || ''),
+    null,
+    { timeout: 15_000 },
+  );
   const forecastVis = await page.textContent('#pass-list');
   if (!/likely visible|in Earth shadow|observer in daylight/.test(forecastVis || '')) throw new Error('forecast visibility row missing');
   const sky = await page.evaluate(() => ({
@@ -250,7 +337,23 @@ await check('observation plan computes in the worker', async () => {
   }));
   if (sky.hidden) throw new Error('sky chart hidden');
   if (!/Sky chart|天空图/.test(sky.legend)) throw new Error(`sky legend: ${sky.legend}`);
-  return `${compute} ${text.split('\n').filter((line) => line.includes('max el')).length} pass rows shown; sky chart drawn`;
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('w');
+  await page.click('#plan-watch');
+  await page.waitForFunction(
+    () => /Computed in|计算耗时/.test(document.getElementById('plan-body')?.textContent || ''),
+    null,
+    { timeout: 60_000 },
+  );
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('w');
+  const csvPromise = page.waitForEvent('download', { timeout: 15_000 });
+  await page.click('#plan-csv');
+  const csv = await csvPromise;
+  if (!/orbit-watch-plan-\d+\.csv/.test(csv.suggestedFilename())) {
+    throw new Error(`plan csv filename: ${csv.suggestedFilename()}`);
+  }
+  return `${compute} ${text.split('\n').filter((line) => line.includes('max el')).length} pass rows shown; sky chart drawn; watchlist plan computed; csv ${csv.suggestedFilename()}`;
 });
 
 await check('likely-visible filter and sunlight metric', async () => {
@@ -287,7 +390,13 @@ await check('share link copies and help overlay toggles', async () => {
   await page.keyboard.press('Escape');
   const hidden = await page.evaluate(() => document.getElementById('help-overlay').hidden);
   if (!hidden) throw new Error('help overlay did not close with Escape');
-  return `link ${clip || btn}; help opens/closes`;
+  const pngPromise = page.waitForEvent('download', { timeout: 15_000 });
+  await page.click('#snapshot');
+  const png = await pngPromise;
+  if (!/orbit-watch-\d+-.*\.png/.test(png.suggestedFilename())) {
+    throw new Error(`snapshot filename: ${png.suggestedFilename()}`);
+  }
+  return `link ${clip || btn}; help opens/closes; snapshot ${png.suggestedFilename()}`;
 });
 
 await check('compare chart draws for two pinned satellites', async () => {
@@ -309,6 +418,13 @@ await check('compare chart draws for two pinned satellites', async () => {
     null,
     { timeout: 30_000 },
   );
+  const [compareDownload] = await Promise.all([
+    page.waitForEvent('download', { timeout: 15_000 }),
+    page.click('#compare-csv'),
+  ]);
+  if (compareDownload.suggestedFilename() !== 'orbit-watch-compare.csv') {
+    throw new Error(`compare csv: ${compareDownload.suggestedFilename()}`);
+  }
   await page.click('#compare-clear');
   const hidden = await page.evaluate(() => document.getElementById('compare-chart').hidden);
   if (!hidden) throw new Error('compare chart stayed visible after clear');
@@ -461,6 +577,19 @@ await check('offline reload serves the cached app shell and fallback catalog', a
   const restored = await page.textContent('#sat-name');
   if (!/TERRA/.test(restored || '')) throw new Error(`offline reload lost URL selection: ${restored}`);
   return 'catalog rows present while offline, TERRA selection restored from hash';
+});
+
+await check('PWA manifest is served and linked', async () => {
+  const manifest = await page.evaluate(async () => {
+    const link = document.querySelector('link[rel="manifest"]');
+    if (!link) return null;
+    const res = await fetch(link.href);
+    return res.ok ? res.json() : null;
+  });
+  if (!manifest || manifest.display !== 'standalone' || !manifest.icons?.length) {
+    throw new Error(`manifest: ${JSON.stringify(manifest)}`);
+  }
+  return `${manifest.short_name}, standalone, ${manifest.icons.length} icon`;
 });
 
 await page.screenshot({ path: shotPath });

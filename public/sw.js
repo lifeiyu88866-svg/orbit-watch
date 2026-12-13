@@ -1,9 +1,9 @@
 /* ORBIT WATCH offline cache. Bump CACHE on every release. */
-const CACHE = 'orbit-watch-v1.0.0';
+const CACHE = 'orbit-watch-v2.4.0';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(['/', '/index.html', '/favicon.svg'])),
+    caches.open(CACHE).then((cache) => cache.addAll(['/', '/index.html', '/favicon.svg', '/manifest.webmanifest'])),
   );
   self.skipWaiting();
 });

@@ -53,7 +53,7 @@ const server = http.createServer(async (req, res) => {
       const target = 'https://network.satnogs.org' + url.pathname.replace(/^\/api\/satnogs/, '') + url.search;
       const upstream = await fetch(target, {
         headers: {
-          'User-Agent': 'ORBIT-WATCH/1.0 (educational satellite monitor)',
+          'User-Agent': 'ORBIT-WATCH/2.4 (educational satellite monitor)',
           Accept: 'application/json',
         },
       });
@@ -86,7 +86,7 @@ const server = http.createServer(async (req, res) => {
         url.search;
       const upstream = await fetch(target, {
         headers: {
-          'User-Agent': 'ORBIT-WATCH/1.0 (educational satellite pass predictor)',
+          'User-Agent': 'ORBIT-WATCH/2.4 (educational satellite pass predictor)',
           Accept: 'application/json',
           'Accept-Language': 'zh,en',
         },

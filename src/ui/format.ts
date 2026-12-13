@@ -58,3 +58,30 @@ export function formatOffset(deltaMs: number, lang: Lang): string {
   const clock = `${sign}${p(hours)}:${p(minutes)}:${p(seconds)}`;
   return lang === 'zh' ? `模拟 ${clock}` : `SIM ${clock}`;
 }
+
+/** Milliseconds until the next pass event (rise, or culmination if already up). */
+export function nextPassInMs(
+  passes: { riseMs: number | null; culminationMs: number; setMs: number | null }[],
+  nowMs: number,
+): number | null {
+  for (const pass of passes) {
+    if (pass.riseMs != null && pass.riseMs > nowMs) return pass.riseMs - nowMs;
+    if (pass.culminationMs > nowMs && (pass.setMs == null || pass.setMs > nowMs)) {
+      return pass.culminationMs - nowMs;
+    }
+  }
+  return null;
+}
+
+/** Delay until a reminder `leadMin` before the next future rise, or null. */
+export function reminderDelayMs(
+  passes: { riseMs: number | null }[],
+  nowMs: number,
+  leadMin = 5,
+): number | null {
+  for (const pass of passes) {
+    if (pass.riseMs == null || pass.riseMs <= nowMs) continue;
+    return Math.max(0, pass.riseMs - leadMin * 60_000 - nowMs);
+  }
+  return null;
+}

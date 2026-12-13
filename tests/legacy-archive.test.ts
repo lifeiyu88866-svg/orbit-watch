@@ -65,6 +65,17 @@ describe('CelesTrak legacy ISS archive', () => {
     expect(load.note).not.toMatch(/same element set/);
   });
 
+  it('unzips the archive directly when no local server exists (Android)', async () => {
+    const { zipSync, strToU8 } = await import('fflate');
+    const zipped = zipSync({ 'zarya.txt': strToU8(text) });
+    const load = await loadLegacyArchive(25544, (async (url: string) => {
+      if (String(url).includes('/api/legacy/')) return new Response('no', { status: 404 });
+      return new Response(zipped, { status: 200 });
+    }) as typeof fetch);
+    expect(load.origin).toBe('live');
+    expect(load.sets).toHaveLength(10214);
+  });
+
   it('uses the bundled ISS file when the live archive cannot be fetched', async () => {
     const load = await loadLegacyArchive(25544, (async (url: string) => {
       if (String(url).includes('/api/legacy/')) return new Response('no', { status: 502 });

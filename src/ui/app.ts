@@ -12,6 +12,11 @@ import { runForecast, runPlan } from '../orbit/plan-run';
 import { isSunlit, sunDirectionEci } from '../orbit/visibility';
 import { sampleSkyPath, skyPointXY } from '../orbit/sky';
 import { passesToIcs } from '../orbit/ics';
+import { catalogToCsv, compareToCsv, planToCsv, screeningToCsv } from '../orbit/csv';
+import type { ApproachEvent } from '../orbit/screening';
+import { sanitizeWatchlist, toggleWatchlist } from './watchlist';
+import { parsePrefs, serializePrefs } from './prefs-io';
+import type { ObservationPlan } from '../orbit/plan';
 import { propagate } from '../orbit/sgp4';
 import { runScreening, separationSeries } from '../orbit/screening';
 import { ScreeningClient } from '../orbit/screening-client';
@@ -20,7 +25,7 @@ import { propagateState, sampleOrbit, satrecFromOmm, type StateVector } from '..
 import { sunDirectionScene } from '../orbit/sun';
 import { loadCityIndex, nearestCity, resolveLocal, suggestCities, type CityIndex } from '../data/cities';
 import { EXTRA_GROUPS, searchNominatim, type OsmPlace } from '../data/celestrak';
-import { Catalog, filterSatellites } from '../data/catalog';
+import { Catalog, filterSatellites, type CatalogSort, type OrbitRegime } from '../data/catalog';
 import { fetchSatcat, loadLaunchSites, type SatcatRecord } from '../data/library';
 import { describeStation, loadStations, type GroundStation, type StationLoad } from '../data/stations';
 import { formatGroupLoadStatus, type GroupLoadStatus } from '../data/retry';
@@ -29,7 +34,7 @@ import { drawDensity } from './density-view';
 import { drawDistribution, type DistroPoint } from './distribution';
 import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } from '../data/status';
 import { applyLanguage, detectLanguage, translate, type Lang } from '../i18n';
-import { formatDuration, formatInstant, formatNumber, formatOffset } from './format';
+import { formatDuration, formatInstant, formatNumber, formatOffset , nextPassInMs, reminderDelayMs } from './format';
 import { EarthView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
 
@@ -62,6 +67,13 @@ export async function startApp(): Promise<void> {
     fullscreen: must<HTMLButtonElement>('fullscreen'),
     refresh: must<HTMLButtonElement>('refresh'),
     search: must<HTMLInputElement>('search'),
+    watchOnly: must<HTMLInputElement>('watch-only'),
+    sortBy: must<HTMLSelectElement>('sort-by'),
+    regime: must<HTMLSelectElement>('regime'),
+    prefsExport: must<HTMLButtonElement>('prefs-export'),
+    catalogCsv: must<HTMLButtonElement>('catalog-csv'),
+    prefsImport: must<HTMLButtonElement>('prefs-import'),
+    prefsFile: must<HTMLInputElement>('prefs-file'),
     altMin: must<HTMLInputElement>('alt-min'),
     altMax: must<HTMLInputElement>('alt-max'),
     incMin: must<HTMLInputElement>('inc-min'),
@@ -138,20 +150,25 @@ export async function startApp(): Promise<void> {
     screenChart: must<HTMLCanvasElement>('screen-chart'),
     screenLegend: must<HTMLDivElement>('screen-legend'),
     screenExport: must<HTMLButtonElement>('screen-export'),
+    screenCsv: must<HTMLButtonElement>('screen-csv'),
     comparePin: must<HTMLButtonElement>('compare-pin'),
     compareClear: must<HTMLButtonElement>('compare-clear'),
+    compareCsv: must<HTMLButtonElement>('compare-csv'),
     compareBody: must<HTMLDivElement>('compare-body'),
     compareChart: must<HTMLCanvasElement>('compare-chart'),
     compareLegend: must<HTMLDivElement>('compare-legend'),
     planGo: must<HTMLButtonElement>('plan-go'),
+    planWatch: must<HTMLButtonElement>('plan-watch'),
     planBody: must<HTMLDivElement>('plan-body'),
     planExport: must<HTMLButtonElement>('plan-export'),
+    planCsv: must<HTMLButtonElement>('plan-csv'),
     historyCompare: must<HTMLButtonElement>('history-compare'),
     historyBody: must<HTMLDivElement>('history-body'),
     historyExport: must<HTMLButtonElement>('history-export'),
     historyChart: must<HTMLCanvasElement>('history-chart'),
     historyLegend: must<HTMLDivElement>('history-legend'),
     passMeta: must<HTMLDivElement>('pass-meta'),
+    passCountdown: must<HTMLDivElement>('pass-countdown'),
     passList: must<HTMLDivElement>('pass-list'),
     skyChart: must<HTMLCanvasElement>('sky-chart'),
     skyLegend: must<HTMLDivElement>('sky-legend'),
@@ -179,13 +196,14 @@ export async function startApp(): Promise<void> {
   let selectedId = 25544;
   let observer: Observer | null = null;
   let pinned: number[] = [];
+  let watchlist: number[] = [];
   const PREFS_KEY = 'orbit-watch-prefs';
   const savePrefs = () => {
     try {
       const coords = observer?.kind === 'coords'
         ? { lat: observer.lat, lon: observer.lon, heightM: observer.heightM }
         : null;
-      localStorage.setItem(PREFS_KEY, JSON.stringify({ coords, visibleOnly: els.visibleOnly.checked, pinned }));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ coords, visibleOnly: els.visibleOnly.checked, pinned, watchlist }));
     } catch {
       // storage unavailable; preferences simply do not persist
     }
@@ -195,8 +213,10 @@ export async function startApp(): Promise<void> {
       coords?: { lat: number; lon: number; heightM?: number } | null;
       visibleOnly?: boolean;
       pinned?: number[];
+      watchlist?: number[];
     } | null;
     if (prefs?.visibleOnly) els.visibleOnly.checked = true;
+    watchlist = sanitizeWatchlist(prefs?.watchlist);
     if (Array.isArray(prefs?.pinned)) {
       pinned = prefs.pinned.filter((id) => Number.isInteger(id) && id > 0).slice(-4);
     }
@@ -424,6 +444,22 @@ export async function startApp(): Promise<void> {
       : `Sky chart (first shown pass): zenith at centre, horizon at rim, north up, east right; ${pass.visibleLikely ? 'green = likely visible' : 'blue = geometric pass'}, pink dot culmination ${formatNumber(pass.maxElevationDeg, 1)}°.`;
   };
 
+  const paintPassCountdown = () => {
+    if (!lastForecast?.ok) {
+      els.passCountdown.textContent = '';
+      return;
+    }
+    const shown = els.visibleOnly.checked
+      ? lastForecast.passes.filter((pass) => pass.visibleLikely)
+      : lastForecast.passes;
+    const inMs = nextPassInMs(shown, Date.now());
+    els.passCountdown.textContent = inMs == null
+      ? ''
+      : lang === 'zh'
+        ? `下一次过境倒计时：${formatDuration(inMs / 1000, lang)}`
+        : `Next pass in ${formatDuration(inMs / 1000, lang)}`;
+  };
+  window.setInterval(paintPassCountdown, 1000);
   const paintPasses = () => {
     const view = lastView;
     els.passList.replaceChildren();
@@ -604,11 +640,12 @@ export async function startApp(): Promise<void> {
       incMinDeg: rangeValue(els.incMin),
       incMaxDeg: rangeValue(els.incMax),
     };
-    const key = `${catalogGen}|${els.search.value}|${[...enabled].sort().join(',')}|${JSON.stringify(ranges)}`;
+    const key = `${catalogGen}|${els.search.value}|${[...enabled].sort().join(',')}|${JSON.stringify(ranges)}|${els.watchOnly.checked ? watchlist.join(',') : ''}|${els.sortBy.value}|${els.regime.value}`;
     if (key !== filterKey) {
       filterKey = key;
-      filteredCache = filterSatellites(catalog.entries, els.search.value, enabled, ranges);
+      filteredCache = filterSatellites(catalog.entries, els.search.value, enabled, ranges, els.sortBy.value as CatalogSort, els.regime.value as OrbitRegime);
       if (!els.search.value.trim()) filteredCache = filteredCache.filter((entry) => entry.group !== 'starlink');
+      if (els.watchOnly.checked) filteredCache = filteredCache.filter((entry) => watchlist.includes(entry.noradId));
     }
     return filteredCache;
   };
@@ -638,7 +675,12 @@ export async function startApp(): Promise<void> {
       const id = document.createElement('span');
       id.className = 'id num';
       id.textContent = String(entry.noradId);
-      button.append(name, id);
+      const star = document.createElement('span');
+      star.className = 'star';
+      star.dataset.star = String(entry.noradId);
+      star.title = lang === 'zh' ? '收藏/取消收藏' : 'Watch/unwatch';
+      star.textContent = watchlist.includes(entry.noradId) ? '★' : '☆';
+      button.append(name, id, star);
       els.listRows.append(button);
     }
   };
@@ -915,6 +957,13 @@ export async function startApp(): Promise<void> {
 
   els.listScroll.addEventListener('scroll', () => paintList());
   els.listRows.addEventListener('click', (event) => {
+    const star = (event.target as HTMLElement).closest<HTMLElement>('[data-star]');
+    if (star?.dataset.star) {
+      watchlist = toggleWatchlist(watchlist, Number(star.dataset.star));
+      savePrefs();
+      paintList();
+      return;
+    }
     const row = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-norad]');
     if (!row?.dataset.norad) return;
     selectedId = Number(row.dataset.norad);
@@ -925,6 +974,59 @@ export async function startApp(): Promise<void> {
     schedulePasses();
   });
   els.search.addEventListener('input', () => paintList());
+  els.watchOnly.addEventListener('change', () => paintList());
+  els.sortBy.addEventListener('change', () => paintList());
+  els.regime.addEventListener('change', () => paintList());
+  els.catalogCsv.addEventListener('click', () => {
+    const blob = new Blob([catalogToCsv(currentFiltered())], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'orbit-watch-catalog.csv';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  els.prefsExport.addEventListener('click', () => {
+    const coords = observer?.kind === 'coords'
+      ? { lat: observer.lat, lon: observer.lon, heightM: observer.heightM }
+      : null;
+    const blob = new Blob(
+      [serializePrefs({ watchlist, pinned, coords, visibleOnly: els.visibleOnly.checked })],
+      { type: 'application/json;charset=utf-8' },
+    );
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'orbit-watch-settings.json';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  els.prefsImport.addEventListener('click', () => els.prefsFile.click());
+  els.prefsFile.addEventListener('change', () => {
+    const file = els.prefsFile.files?.[0];
+    els.prefsFile.value = '';
+    if (!file) return;
+    void file.text().then((text) => {
+      const prefs = parsePrefs(text);
+      if (!prefs) {
+        els.listMeta.textContent = lang === 'zh' ? '导入失败：不是 ORBIT WATCH 设置文件。' : 'Import failed: not an ORBIT WATCH settings file.';
+        return;
+      }
+      watchlist = prefs.watchlist;
+      pinned = prefs.pinned;
+      els.visibleOnly.checked = prefs.visibleOnly;
+      if (prefs.coords) {
+        els.coordLat.value = String(prefs.coords.lat);
+        els.coordLon.value = String(prefs.coords.lon);
+        els.coordH.value = String(prefs.coords.heightM);
+        observer = { kind: 'coords', lat: prefs.coords.lat, lon: prefs.coords.lon, heightM: prefs.coords.heightM, tz: null, tzNote: '' };
+      }
+      savePrefs();
+      paintList();
+      paintPasses();
+      schedulePasses();
+    });
+  });
   for (const input of [els.altMin, els.altMax, els.incMin, els.incMax]) {
     input.addEventListener('input', () => paintList());
   }
@@ -1013,6 +1115,38 @@ export async function startApp(): Promise<void> {
     link.download = `orbit-watch-passes-${entry.noradId}.ics`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  let remindTimer: number | null = null;
+  must<HTMLButtonElement>('pass-remind').addEventListener('click', async () => {
+    const entry = catalog.byId.get(selectedId);
+    if (!entry || !lastForecast?.ok) return;
+    const passes = els.visibleOnly.checked
+      ? lastForecast.passes.filter((pass) => pass.visibleLikely)
+      : lastForecast.passes;
+    const delay = reminderDelayMs(passes, Date.now());
+    if (delay == null) {
+      els.passMeta.textContent = lang === 'zh' ? '没有未来的过境可提醒。' : 'No future pass to remind about.';
+      return;
+    }
+    if (!('Notification' in window)) {
+      els.passMeta.textContent = lang === 'zh' ? '此浏览器不支持通知。' : 'Notifications are not supported here.';
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      els.passMeta.textContent = lang === 'zh' ? '通知权限未授予。' : 'Notification permission not granted.';
+      return;
+    }
+    if (remindTimer != null) window.clearTimeout(remindTimer);
+    const rise = passes.find((pass) => pass.riseMs != null && pass.riseMs > Date.now());
+    remindTimer = window.setTimeout(() => {
+      new Notification(`ORBIT WATCH · ${entry.name}`, {
+        body: lang === 'zh' ? '约 5 分钟后过境，抬头看。' : 'Pass in about 5 minutes. Look up.',
+      });
+    }, Math.min(delay, 2_147_000_000));
+    els.passMeta.textContent = lang === 'zh'
+      ? `已设置提醒：${rise?.riseMs ? formatInstant(rise.riseMs, lang) : ''} 过境前 5 分钟。页面需保持打开。`
+      : `Reminder set for 5 minutes before the ${rise?.riseMs ? formatInstant(rise.riseMs, lang) : ''} pass. Keep this page open.`;
   });
   els.visibleOnly.addEventListener('change', () => { savePrefs(); paintPasses(); });
   const passInputs = [els.modeSky, els.modeRegion, els.minEl, els.radius, els.window];
@@ -1151,6 +1285,21 @@ export async function startApp(): Promise<void> {
   helpOverlay.addEventListener('click', (event) => {
     if (event.target === helpOverlay) toggleHelp(false);
   });
+  const snapshotBtn = must<HTMLButtonElement>('snapshot');
+  snapshotBtn.addEventListener('click', () => {
+    const canvas = must<HTMLCanvasElement>('globe');
+    earth?.render();
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const stamp = new Date(simMs).toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      link.href = url;
+      link.download = `orbit-watch-${selectedId}-${stamp}.png`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, 'image/png');
+  });
   const shareBtn = must<HTMLButtonElement>('share');
   shareBtn.addEventListener('click', async () => {
     const url = `${window.location.origin}${window.location.pathname}${formatUrlState(selectedId, simMs)}`;
@@ -1178,6 +1327,11 @@ export async function startApp(): Promise<void> {
     }
     if (event.key === 'f' || event.key === 'F') {
       els.fullscreen.click();
+    }
+    if ((event.key === 'w' || event.key === 'W') && selectedId) {
+      watchlist = toggleWatchlist(watchlist, selectedId);
+      savePrefs();
+      paintList();
     }
     if (event.key === '?') {
       toggleHelp();
@@ -1408,7 +1562,29 @@ export async function startApp(): Promise<void> {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   els.screenExport.addEventListener('click', () => downloadText('screening', els.screenList.textContent ?? ''));
+  let lastScreenEvents: ApproachEvent[] = [];
+  els.screenCsv.addEventListener('click', () => {
+    if (!lastScreenEvents.length) return;
+    const blob = new Blob([screeningToCsv(lastScreenEvents)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `orbit-watch-screening-${selectedId}.csv`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
   els.planExport.addEventListener('click', () => downloadText('plan', els.planBody.textContent ?? ''));
+  let lastPlanRows: ObservationPlan['rows'] = [];
+  els.planCsv.addEventListener('click', () => {
+    if (!lastPlanRows.length) return;
+    const blob = new Blob([planToCsv(lastPlanRows)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `orbit-watch-plan-${selectedId}.csv`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
   els.historyExport.addEventListener('click', () => downloadText('history', els.historyBody.textContent ?? ''));
   els.comparePin.addEventListener('click', () => {
     if (!selectedId || pinned.includes(selectedId)) {
@@ -1419,6 +1595,17 @@ export async function startApp(): Promise<void> {
     savePrefs();
     trackKey = '';
     paintCompare();
+  });
+  els.compareCsv.addEventListener('click', () => {
+    const rows = pinned.map((id) => snapshotOf(id)).filter((row): row is OrbitSnapshot => !!row);
+    if (!rows.length) return;
+    const blob = new Blob([compareToCsv(rows)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'orbit-watch-compare.csv';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   els.compareClear.addEventListener('click', () => {
     pinned = [];
@@ -1534,17 +1721,48 @@ export async function startApp(): Promise<void> {
       if (report.events.length > 12) {
         head.push(lang === 'zh' ? `共 ${report.events.length} 条接近记录，下面只显示最近的 12 条。` : `${report.events.length} approaches found; showing the 12 closest.`);
       }
-      const rows = report.events.slice(0, 12).map((event) => {
-        const when = formatUtc(event.tMs);
-        return `${event.bName} · ${event.bId} · miss ${formatNumber(event.missKm, 2)} km at ${when} · epochs ${formatUtc(event.aEpochMs)} (${formatNumber(event.aAgeHours, 1)} h) and ${formatUtc(event.bEpochMs)} (${formatNumber(event.bAgeHours, 1)} h) · sample ${event.stepSec}s`;
-      });
-      els.screenList.textContent = [...head, rows.length ? rows.join('\n') : lang === 'zh' ? '这个阈值内没有接近。' : 'No approach inside this threshold.'].join('\n');
+      lastScreenEvents = report.events;
+      const shown = report.events.slice(0, 12);
+      els.screenList.replaceChildren();
+      const headDiv = document.createElement('div');
+      headDiv.textContent = head.join('\n');
+      els.screenList.append(headDiv);
+      if (!shown.length) {
+        const empty = document.createElement('div');
+        empty.textContent = lang === 'zh' ? '这个阈值内没有接近。' : 'No approach inside this threshold.';
+        els.screenList.append(empty);
+      }
+      for (const event of shown) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'screen-event';
+        row.dataset.norad = String(event.bId);
+        row.dataset.t = String(event.tMs);
+        row.title = lang === 'zh' ? '点击选中该目标并跳到最近点时刻' : 'Select this object and jump to closest approach';
+        row.textContent = `${event.bName} · ${event.bId} · miss ${formatNumber(event.missKm, 2)} km at ${formatUtc(event.tMs)} · epochs ${formatUtc(event.aEpochMs)} (${formatNumber(event.aAgeHours, 1)} h) and ${formatUtc(event.bEpochMs)} (${formatNumber(event.bAgeHours, 1)} h) · sample ${event.stepSec}s`;
+        els.screenList.append(row, document.createTextNode('\n'));
+      }
       drawScreenChart(report.events[0] ?? null, entry.noradId, simMs, hours * 60, thresholdKm);
     })();
   });
-  els.planGo.addEventListener('click', () => {
+  els.screenList.addEventListener('click', (event) => {
+    const row = (event.target as HTMLElement).closest<HTMLButtonElement>('.screen-event');
+    if (!row?.dataset.norad) return;
+    selectedId = Number(row.dataset.norad);
+    simMs = Number(row.dataset.t) || simMs;
+    followNow = false;
+    playing = false;
+    trackKey = '';
+    lastHistoryKey = '';
+    paintList();
+    ensureSatcat();
+    ensureSpan();
+    paintChrome();
+    schedulePasses();
+  });
+  const buildPlanFor = (requestedIds: number[]) => {
     const view = placeOf();
-    const ids = pinned.length ? pinned : selectedId ? [selectedId] : [];
+    const ids = requestedIds.slice(0, 20);
     els.planBody.textContent = lang === 'zh' ? '正在计算计划…' : 'Building the plan…';
     void (async () => {
       const items = ids.flatMap((id) => {
@@ -1578,6 +1796,7 @@ export async function startApp(): Promise<void> {
       }
       const plan = result.plan;
       const planRows = els.visibleOnly.checked ? plan.rows.filter((row) => row.visibleLikely) : plan.rows;
+      lastPlanRows = planRows;
       const rows = planRows.slice(0, 12).map((row) => {
         const when = row.riseMs == null ? '—' : formatInstant(row.riseMs, view?.tz ?? null).local ?? formatUtc(row.riseMs);
         const vis = row.visibleLikely
@@ -1597,8 +1816,21 @@ export async function startApp(): Promise<void> {
       if (planRows.length > 12) {
         planHead.push(lang === 'zh' ? `共 ${planRows.length} 次过境，下面只显示最早的 12 次。` : `${planRows.length} passes found; showing the first 12.`);
       }
+      if (requestedIds.length > ids.length) {
+        planHead.push(lang === 'zh' ? `收藏共 ${requestedIds.length} 颗，只计算前 20 颗。` : `${requestedIds.length} watched; computing the first 20.`);
+      }
       els.planBody.textContent = [...planHead, rows.length ? rows.join('\n') : lang === 'zh' ? '这个窗口里没有过境。' : 'No pass in this window.'].join('\n');
     })();
+  };
+  els.planGo.addEventListener('click', () => {
+    buildPlanFor(pinned.length ? pinned : selectedId ? [selectedId] : []);
+  });
+  els.planWatch.addEventListener('click', () => {
+    if (!watchlist.length) {
+      els.planBody.textContent = lang === 'zh' ? '收藏名单是空的，先在目录里点星标收藏卫星。' : 'Watchlist is empty; star satellites in the catalog first.';
+      return;
+    }
+    buildPlanFor(watchlist);
   });
   let historyChartPoints: TleSet[] = [];
   let historyLegendBase = '';

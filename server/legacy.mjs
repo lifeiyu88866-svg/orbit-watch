@@ -25,7 +25,7 @@ const cache = new Map();
 
 async function fetchLegacyText(slug) {
   const response = await fetch(`https://celestrak.org/NORAD/archives/legacy/${slug}.zip`, {
-    headers: { 'User-Agent': 'ORBIT-WATCH/1.0 (educational satellite monitor)' },
+    headers: { 'User-Agent': 'ORBIT-WATCH/2.4 (educational satellite monitor)' },
     signal: AbortSignal.timeout(60000),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
