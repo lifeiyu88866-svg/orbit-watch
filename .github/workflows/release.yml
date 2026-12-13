@@ -23,7 +23,7 @@ jobs:
         shell: pwsh
         run: |
           npm install --no-save sharp
-         New-Item -ItemType Directory -Force build | Out-Null
+          New-Item -ItemType Directory -Force build | Out-Null
           Set-Content make-icon.cjs "require('sharp')('public/favicon.svg').resize(512,512).png().toFile('build/icon.png')"
           node make-icon.cjs
       - run: npm run dist:win
