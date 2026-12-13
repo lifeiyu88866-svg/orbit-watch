@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>全球太空态势中心 · ORBIT WATCH 1.0</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <div id="app">
+      <header id="top">
+        <div class="brand">
+          <div class="wordmark">全球太空态势中心</div>
+          <div class="sub" data-i18n="subtitle">ORBIT WATCH 2.0 · SGP4 · CELESTRAK</div>
+        </div>
+        <button id="status-pill" class="pill warn" type="button">LOADING</button>
+        <div class="top-actions">
+          <button id="refresh" class="ghost" type="button" data-i18n="refresh">Refresh elements</button>
+          <button id="lang-btn" class="ghost" type="button">中文</button>
+          <button id="console-btn" class="ghost" type="button" data-i18n="console">Console</button>
+          <button id="fullscreen" class="ghost" type="button" data-i18n="fullscreen">Fullscreen</button>
+        </div>
+      </header>
+
+      <aside id="left">
+        <div class="search-row">
+          <input id="search" type="search" data-i18n-placeholder="searchPh" placeholder="Search name or NORAD" autocomplete="off" />
+          <button id="search-remote" class="ghost" type="button" data-i18n="searchRemote">Search CelesTrak</button>
+        </div>
+        <div class="range-row">
+          <label><span data-i18n="altRange">Alt km</span> <input id="alt-min" type="number" min="0" placeholder="min" />–<input id="alt-max" type="number" min="0" placeholder="max" /></label>
+          <label><span data-i18n="incRange">Inc °</span> <input id="inc-min" type="number" min="0" max="180" placeholder="min" />–<input id="inc-max" type="number" min="0" max="180" placeholder="max" /></label>
+        </div>
+        <div id="groups" class="groups"></div>
+        <div id="list-meta" class="meta"></div>
+        <div id="list-scroll">
+          <div id="list-spacer">
+            <div id="list-rows"></div>
+          </div>
+        </div>
+        <div class="load-row">
+          <select id="add-group">
+            <option value="">Load group…</option>
+          </select>
+        </div>
+        <div id="load-note" class="note"></div>
+      </aside>
+
+      <main id="stage">
+        <canvas id="globe"></canvas>
+        <canvas id="distro" hidden></canvas>
+        <div id="labels"></div>
+        <div id="view-bar">
+          <button id="view-globe" class="ghost on" type="button" data-i18n="viewGlobe">Globe</button>
+          <button id="view-distro" class="ghost" type="button" data-i18n="viewDistro">Distribution</button>
+          <button id="view-density" class="ghost" type="button" data-i18n="density">Density</button>
+          <button id="view-track" class="ghost" type="button" data-i18n="groundTrack">Ground track</button>
+          <button id="toggle-starlink" class="ghost" type="button" data-i18n="starlink">Starlink</button>
+          <button id="toggle-stations" class="ghost" type="button" data-i18n="stations">Stations</button>
+        </div>
+        <div id="layer-note" class="note"></div>
+        <div id="console-panel" class="console-panel" hidden>
+          <div class="station-card-head">
+            <h3 data-i18n="console">Console</h3>
+            <button id="console-close" type="button">Close</button>
+          </div>
+          <div id="console-options"></div>
+        </div>
+        <div id="station-card" class="station-card" hidden>
+          <div class="station-card-head">
+            <h3 id="station-title">Station</h3>
+            <button id="station-close" type="button">Close</button>
+          </div>
+          <dl id="station-body"></dl>
+          <p id="station-source" class="note"></p>
+          <input id="station-filter" type="search" placeholder="Find a station" />
+          <div id="station-results"></div>
+        </div>
+        <div id="hud">
+          <div data-i18n="legendIss">Amber · ISS</div>
+          <div data-i18n="legendSat">Cyan · catalog</div>
+          <div data-i18n="legendCity">Gold · observer</div>
+          <div data-i18n="legendNadir">Gold line · subsatellite track</div>
+          <div data-i18n="legendShell">Magenta shells · Starlink</div>
+          <div data-i18n="legendStation">Green · ground stations</div>
+          <div data-i18n="issStays">ISS stays on the globe.</div>
+        </div>
+      </main>
+
+      <aside id="right">
+        <div id="sat-name" class="sat-name">—</div>
+        <div id="sat-id" class="sat-id"></div>
+        <div id="countdown" class="countdown">—</div>
+        <dl id="module-metrics" class="metrics">
+          <div><dt data-i18n="altitude">Altitude</dt><dd id="metric-alt" class="num">—</dd></div>
+          <div><dt data-i18n="speed">Speed</dt><dd id="metric-spd" class="num">—</dd></div>
+          <div><dt data-i18n="inclination">Inclination</dt><dd id="metric-inc" class="num">—</dd></div>
+          <div><dt data-i18n="period">Period</dt><dd id="metric-per" class="num">—</dd></div>
+          <div><dt data-i18n="latitude">Latitude</dt><dd id="metric-lat" class="num">—</dd></div>
+          <div><dt data-i18n="longitude">Longitude</dt><dd id="metric-lon" class="num">—</dd></div>
+          <div><dt data-i18n="apogee">Apogee (mean)</dt><dd id="metric-apo" class="num">—</dd></div>
+          <div><dt data-i18n="perigee">Perigee (mean)</dt><dd id="metric-peri" class="num">—</dd></div>
+          <div><dt data-i18n="eccentricity">Eccentricity</dt><dd id="metric-ecc" class="num">—</dd></div>
+          <div><dt data-i18n="sunlight">Sunlight</dt><dd id="metric-sun" class="num">—</dd></div>
+          <div><dt data-i18n="epoch">TLE epoch</dt><dd id="metric-epoch" class="num">—</dd></div>
+          <div><dt data-i18n="age">Element age</dt><dd id="metric-age" class="num">—</dd></div>
+        </dl>
+        <button id="focus-sat" class="ghost" type="button" data-i18n="focusSat">Focus satellite</button>
+        <div class="history-row">
+          <label><span data-i18n="history">History</span>
+            <select id="history-window">
+              <option value="45">45 min</option>
+              <option value="90" selected>90 min</option>
+              <option value="180">3 h</option>
+              <option value="360">6 h</option>
+            </select>
+          </label>
+          <button id="history-play" class="ghost" type="button" data-i18n="playHistory">Play history</button>
+        </div>
+        <section id="module-passes" class="passes">
+          <h2 data-i18n="passTitle">Pass prediction</h2>
+          <div class="city-box">
+            <input id="city-input" type="text" data-i18n-placeholder="cityPh" placeholder="City, e.g. 北京 / Shanghai / Singapore" autocomplete="off" />
+            <button id="city-go" type="button" data-i18n="resolve">Resolve</button>
+            <ul id="city-suggest" hidden></ul>
+          </div>
+          <div class="chips">
+            <button type="button" data-city="北京">北京</button>
+            <button type="button" data-city="上海">上海</button>
+            <button type="button" data-city="新加坡">新加坡</button>
+            <button type="button" data-city="Tokyo">Tokyo</button>
+            <button type="button" data-city="London">London</button>
+          </div>
+          <div id="city-note" class="note"></div>
+          <div id="resolved" class="resolved"></div>
+          <div class="mode-row">
+            <label><input id="mode-sky" type="radio" name="mode" checked /> <span data-i18n="modeSky">Nearby sky</span></label>
+            <label><input id="mode-region" type="radio" name="mode" /> <span data-i18n="modeRegion">Ground region</span></label>
+            <label><input id="visible-only" type="checkbox" /> <span data-i18n="visibleOnly">Likely visible only</span></label>
+          </div>
+          <div class="mode-fields">
+            <label class="sky-only"><span data-i18n="minEl">Min elevation</span> <input id="min-el" type="number" min="0" max="40" step="1" value="10" />°</label>
+            <label class="region-only"><span data-i18n="radius">Radius km</span> <input id="radius" type="number" min="25" max="5000" step="25" value="800" /></label>
+            <label><span data-i18n="window">Window</span>
+              <select id="window">
+                <option value="12">12 h</option>
+                <option value="24" selected>24 h</option>
+                <option value="48">48 h</option>
+                <option value="72">72 h</option>
+              </select>
+            </label>
+          </div>
+          <div class="coord-row">
+            <input id="coord-lat" type="number" step="0.0001" placeholder="lat" />
+            <input id="coord-lon" type="number" step="0.0001" placeholder="lon" />
+            <input id="coord-h" type="number" step="1" value="0" placeholder="m" />
+            <button id="coord-go" class="ghost" type="button" data-i18n="useCoords">Use coordinates</button>
+            <button id="geo-go" class="ghost" type="button" data-i18n="useLocation">Use my location</button>
+          </div>
+          <div class="pass-actions">
+            <button id="focus-city" class="ghost" type="button" data-i18n="focusCity">Focus city</button>
+            <button id="pass-ics" class="ghost" type="button" data-i18n="exportIcs">Export .ics</button>
+          </div>
+          <div id="look-now" class="look"></div>
+          <div id="banner" class="banner warn"></div>
+          <div id="pass-meta" class="note"></div>
+          <div id="pass-list"></div>
+          <canvas id="sky-chart" width="420" height="420" hidden></canvas>
+          <div id="sky-legend" class="note"></div>
+        </section>
+        <section id="module-screening" class="stack">
+          <h2 data-i18n="screenTitle">Approach screening</h2>
+          <p id="screen-note" class="note"></p>
+          <div class="mode-fields">
+            <label>km <input id="screen-km" type="number" min="1" max="500" step="1" value="50" /></label>
+            <label>h <input id="screen-hours" type="number" min="1" max="12" step="1" value="3" /></label>
+            <button id="screen-go" class="ghost" type="button" data-i18n="screenGo">Screen selected satellite</button>
+            <button id="screen-export" class="ghost" type="button" data-i18n="exportText">Export .txt</button>
+            <button class="ghost screen-preset" type="button" data-km="5" data-hours="1">5 km · 1 h</button>
+            <button class="ghost screen-preset" type="button" data-km="25" data-hours="3">25 km · 3 h</button>
+            <button class="ghost screen-preset" type="button" data-km="100" data-hours="12">100 km · 12 h</button>
+          </div>
+          <div id="screen-list"></div>
+          <canvas id="screen-chart" width="640" height="200" hidden></canvas>
+          <div id="screen-legend" class="note"></div>
+        </section>
+        <section id="module-compare" class="stack">
+          <h2 data-i18n="compareTitle">Orbit comparison</h2>
+          <div class="pass-actions">
+            <button id="compare-pin" class="ghost" type="button" data-i18n="pin">Pin selected</button>
+            <button id="compare-clear" class="ghost" type="button" data-i18n="clearPins">Clear pins</button>
+          </div>
+          <div id="compare-body" class="note"></div>
+          <canvas id="compare-chart" width="640" height="180" hidden></canvas>
+          <div id="compare-legend" class="note"></div>
+        </section>
+        <section id="module-plan" class="stack">
+          <h2 data-i18n="planTitle">Observation plan</h2>
+          <div class="pass-actions">
+            <button id="plan-go" class="ghost" type="button" data-i18n="buildPlan">Build plan</button>
+            <button id="plan-export" class="ghost" type="button" data-i18n="exportText">Export .txt</button>
+          </div>
+          <div id="plan-body" class="note"></div>
+        </section>
+        <section id="module-history" class="stack">
+          <h2 data-i18n="historyTitle">Element history</h2>
+          <div class="pass-actions">
+            <button id="history-compare" class="ghost" type="button" data-i18n="loadHistory">Load historical elements</button>
+            <button id="history-export" class="ghost" type="button" data-i18n="exportText">Export .txt</button>
+          </div>
+          <canvas id="history-chart" width="640" height="220" hidden></canvas>
+          <div id="history-legend" class="note"></div>
+          <div id="history-body" class="note"></div>
+        </section>
+        <section id="library" class="library">
+          <h2 data-i18n="libraryTitle">Satellite library</h2>
+          <div id="library-status" class="note"></div>
+          <dl id="library-body" class="library-body"></dl>
+        </section>
+      </aside>
+
+      <footer id="timebar">
+        <button id="play" type="button">Play</button>
+        <select id="speed" aria-label="speed">
+          <option value="-10000">−10000×</option>
+          <option value="-3600">−3600×</option>
+          <option value="-300">−300×</option>
+          <option value="-60">−60×</option>
+          <option value="-10">−10×</option>
+          <option value="1">1×</option>
+          <option value="10">10×</option>
+          <option value="60" selected>60×</option>
+          <option value="300">300×</option>
+          <option value="1200">1200×</option>
+          <option value="3600">3600×</option>
+          <option value="10000">10000×</option>
+        </select>
+        <button class="step" type="button" data-ms="-21600000">−6h</button>
+        <button class="step" type="button" data-ms="-3600000">−1h</button>
+        <input id="scrub" type="range" min="0" max="10000" value="5000" />
+        <button class="step" type="button" data-ms="3600000">+1h</button>
+        <button class="step" type="button" data-ms="21600000">+6h</button>
+        <button id="now" type="button" data-i18n="now">Now</button>
+        <button id="share" type="button" data-i18n="share">Copy link</button>
+        <button id="help-btn" type="button" aria-label="keyboard shortcuts">?</button>
+        <label class="spin"><input id="auto-rotate" type="checkbox" /> <span data-i18n="autoRotate">Auto-rotate view</span></label>
+        <div class="clock">
+          <div id="clock" class="num">—</div>
+          <div id="clock-mode">—</div>
+        </div>
+      </footer>
+      <div id="help-overlay" hidden>
+        <div class="help-card">
+          <h2 data-i18n="helpTitle">Keyboard shortcuts</h2>
+          <ul>
+            <li><kbd>Space</kbd> <span data-i18n="helpPlay">play / pause</span></li>
+            <li><kbd>←</kbd><kbd>→</kbd> <span data-i18n="helpStep">step 60 s (Shift: 600 s)</span></li>
+            <li><kbd>F</kbd> <span data-i18n="helpFullscreen">fullscreen</span></li>
+            <li><kbd>?</kbd> <span data-i18n="helpToggle">this help</span></li>
+            <li><kbd>Esc</kbd> <span data-i18n="helpClose">close help</span></li>
+          </ul>
+          <button id="help-close" type="button" data-i18n="close">Close</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

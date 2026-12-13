@@ -1,0 +1,130 @@
+# 太空监控中心 · ORBIT WATCH 1.0
+
+ORBIT WATCH is a mission-control web app that draws Earth in 3D and places satellites from published orbital elements. Positions are SGP4/SDP4 propagations of [CelesTrak](https://celestrak.org/) GP data (`satellite.js` 7.2.0). The app does not invent latitudes, longitudes, pass times, station coordinates, or catalog facts.
+
+The design notes are in [docs/TECHNICAL_PLAN.md](docs/TECHNICAL_PLAN.md). Version 1.0 run steps are in [docs/RUN_3.0.md](docs/RUN_3.0.md). The changelog is [CHANGELOG.md](CHANGELOG.md).
+
+## What you can do
+
+- Rotate, zoom, and pan a day/night Earth. The terminator follows the real sun direction.
+- Watch the ISS (NORAD 25544). Its label shows the time the position belongs to and the age of the element set.
+- Search the loaded catalog by name or NORAD number, and search CelesTrak for a catalog number or name that is not loaded yet.
+- Read altitude, speed, inclination, and period for the selected satellite, plus latitude, longitude, mean apogee/perigee, eccentricity, and the TLE epoch.
+- Show that satellite’s orbit, ground track, and visibility footprint.
+- Play time forward or backward, change speed, scrub, or return to now.
+- Predict when the ISS or any selected satellite crosses the sky at a city or at coordinates you type. Each pass lists rise, culmination, set, duration, max elevation, and a visibility estimate (sunlit satellite in Earth's cylindrical shadow model plus observer sun elevation) in the city’s local time and in UTC.
+- Screen close approaches against the closest 40 non-Starlink objects (with presets and a separation timeline chart), build an observation plan for up to four pinned satellites, and export screening/plan/history results as text. Heavy computation runs in a Web Worker.
+- See the first shown pass as a polar sky chart (azimuth/elevation, rise/culmination/set), filter passes to likely-visible ones, set the observer from browser geolocation, and export passes as an .ics calendar.
+- Switch to a ground-track map (past 45 min to next 90 min), a distribution map, or a density map with a colour scale.
+- Filter the catalog by mean altitude and inclination ranges; observer, pins, and the visible-only filter persist across reloads. Share links carry satellite and simulation time.
+- Load CelesTrak legacy element archives (through 2004) for 196 satellites, compare first/middle/last sets with an ECI separation, and see inclination/mean-motion evolution charted over the archive.
+- Switch to a ground-region search and set a radius in kilometres.
+- Fullscreen. English and 中文.
+- **Starlink:** the Starlink button loads CelesTrak `GROUP=starlink` and draws the shells by inclination. Positions update in batches.
+- **Distribution:** a flat map of the loaded catalog at the current simulation time.
+- **Countdown:** time until the next rise over the chosen city, or until set if the pass has started. The element source and epoch stay on that line.
+- **History:** Play history runs the clock backward from now, then forward, and draws the propagated track.
+- **Ground stations:** SatNOGS Network stations (`https://network.satnogs.org/api/stations/`). Live data is proxied at `/api/satnogs`. If that fails, the bundled snapshot in `public/data/stations.json` is used and labeled. The UI names the source and the retrieval time.
+- **Library:** OMM fields from the element set, plus CelesTrak SATCAT fields when that request succeeds. Empty fields say unknown. Launch-site names are the CelesTrak launch-site table (`public/data/launch-sites.json`).
+
+## Data
+
+| Input | Source |
+| --- | --- |
+| Orbital elements | CelesTrak GP, `https://celestrak.org/NORAD/elements/gp.php`, OMM JSON |
+| Cities | GeoNames `cities15000` (CC BY 4.0), including 北京, 上海, and 新加坡 |
+| Cities not in that list | OpenStreetMap Nominatim, labeled as OSM |
+| Earth imagery | NASA Blue Marble and Earth at Night |
+
+On startup the app shows the bundled snapshot immediately and says so, then replaces it when the live fetch succeeds. The header pill and the pass banner use one of these words:
+
+- **LIVE** — fetched from CelesTrak during this session.
+- **CACHED** — the last successful fetch stored in this browser. Not a new download.
+- **BUNDLED** — the snapshot shipped in `public/data/fallback-omm.json`. Not a live download.
+
+Each line includes the TLE epoch and how old it is. If the epoch is older than 72 hours, the banner says the elements are stale. Pass times are still computed from those elements. If a city cannot be resolved, or SGP4 cannot propagate the satellite, the panel says so and does not show times.
+
+A browser run on 12 December 2026 loaded live ISS elements with epoch `2026-12-12 10:05:20 UTC` and resolved 北京 to GeoNames 1816670 (39.90750 N, 116.39723 E, `Asia/Shanghai`). The pass list then showed upcoming ISS passes with local and UTC times. Those clock times change whenever the elements or the simulation clock change.
+
+## Install and run on Windows
+
+1. Install Node.js 20 LTS or newer from [https://nodejs.org](https://nodejs.org). The installer adds `node` and `npm` to your PATH.
+2. Unzip or clone this project.
+3. Open **Command Prompt** or **PowerShell** in the project folder.
+4. Install and start the dev server:
+
+```bat
+npm install
+npm run dev
+```
+
+5. Open Chrome or Edge at [http://127.0.0.1:5173](http://127.0.0.1:5173).
+
+If Windows Firewall asks about Node, allow it on private networks. Leave the terminal window open while you use the app.
+
+To build and serve the production files on port 4173:
+
+```bat
+npm start
+```
+
+Then open [http://127.0.0.1:4173](http://127.0.0.1:4173). `npm start` also proxies Nominatim so city names that are not in the bundled list can still be resolved.
+
+Do not open `index.html` from the File Explorer. The page needs the dev server for modules and for the data files.
+
+The same commands work on macOS and Linux.
+
+## How to use it
+
+- Drag the Earth to rotate it. Scroll to zoom. **Auto-rotate view** spins the camera only; the map stays Earth-fixed so cities do not slide off the continents.
+- The amber marker is the ISS. Cyan markers are the rest of the loaded catalog. Click a marker or a row to select it.
+- **Play** runs the simulation clock at the selected speed, including negative speeds. **Now** locks the clock back to your computer’s current UTC. While you have not scrubbed or pressed play, the clock stays on real time even if the page sits open.
+- City passes: type `北京`, `上海`, `新加坡`, or another city, then **Resolve**. Chips under the box do the same thing. If several cities match, pick one. The gold marker is that place.
+- **Nearby sky** uses the minimum elevation (default 10°). **Ground region** uses the radius. Times are geometric elevation from SGP4; they do not include atmospheric refraction or buildings.
+- **Use coordinates** takes the latitude and longitude you type. The timezone, if shown, is the nearest GeoNames city within 400 km and is labeled that way.
+- **Load group** can add larger sets such as Starlink. Markers then update in batches so the page keeps responding. Orbit lines are drawn only for the selected satellite.
+
+## Tests
+
+```bat
+npm test
+```
+
+Vitest checks:
+
+- GeoNames resolution of 北京 (1816670), 上海 (1796236), and 新加坡 (1880252), and a miss for an unknown name.
+- Globe axis mapping, dateline track splitting, and footprint radius.
+- ISS propagation from the bundled snapshot: altitude, speed, inclination, period, and a position that matches the mean-motion semi-major axis.
+- Synthetic rise / culmination / set, a window that must not invent a rise and set, and real ISS passes over the Beijing record.
+- Live versus bundled versus missing element wording.
+
+`npm run prepare-data` downloads a fresh GeoNames extract and CelesTrak snapshot into `public/data/`. You do not need to run it to use the app.
+
+Screenshots from a live browser run are in `docs/screenshots/`.
+
+## Limits
+
+- SGP4 is a propagation of a TLE, not a GPS feed from the spacecraft. Accuracy falls off after a few days, which is why the epoch age is always shown.
+- The bundled city list is GeoNames populated places above about 15,000 people. Smaller places go to Nominatim, which needs a network and can be rate-limited.
+- CelesTrak rejected the group name `noaa` when this snapshot was built. Weather satellites are in the `weather` group instead.
+- Starlink and the active catalog are large. The globe stays interactive, but background markers update a few times a second rather than every frame.
+- Fullscreen uses the browser Fullscreen API. The window fills the screen only when the browser is allowed to do that.
+- This is not for flight safety or operational collision avoidance.
+
+## Licenses and credits
+
+- Application code: use and modify it with this repository.
+- Orbital elements: CelesTrak.
+- Cities: GeoNames, [CC BY 4.0](https://creativecommons.org/licenses/by/1.0/).
+- Online geocoding: © OpenStreetMap contributors, via Nominatim.
+- Earth images: NASA Visible Earth (Blue Marble, Earth at Night).
+- Propagation: `satellite.js` (MIT), Vallado SGP4.
+
+## 在 Windows 上运行
+
+1. 安装 Node.js 20 或更高版本：https://nodejs.org
+2. 在项目目录打开命令提示符或 PowerShell。
+3. 执行 `npm install`，然后 `npm run dev`。
+4. 用 Chrome 或 Edge 打开 http://127.0.0.1:5173 。不要直接双击 `index.html`。
+5. 在右侧输入 `北京`、`上海` 或 `新加坡`，点“解析”。过境列表给出升起、最高点、落下、时长和最大仰角，同时显示当地时间和 UTC。倒计时旁边写明根数是实时、缓存还是内置快照，以及 TLE 历元。查不到的城市会明确提示，不会编造时间。
+6. “星链”从 CelesTrak 加载真实星链根数并分批绘制。“分布图”显示已加载卫星的经纬度。“地面站”使用 SatNOGS 站点；加载失败会写明状态，并在有快照时标明快照时间。“回放”沿 SGP4 历史轨迹播放。“卫星资料库”只显示轨道根数和 CelesTrak SATCAT 里实际有的字段，没有的字段标为未知。
