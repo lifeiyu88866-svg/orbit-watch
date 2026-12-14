@@ -14,17 +14,22 @@ interface Options {
   locationLabel(label: string): string;
   targetLabel(item: SavedObservation): string;
   direction(degrees: number): string;
+  catalogAvailable(): boolean;
   recheck(item: SavedObservation): Promise<Rechecked | null>;
   guide(item: SavedObservation, refreshed: Rechecked, opener: HTMLElement): void;
   changed(): void;
+  browse(from: HTMLElement): void;
 }
 
 export function mountObservingList(opts: Options) {
   const el = <T extends HTMLElement>(id: string) => document.getElementById(`observe-${id}`) as T;
   const dialog = el<HTMLDialogElement>('dialog');
   const open = el<HTMLButtonElement>('open');
+  const shortcut = el<HTMLButtonElement>('shortcut');
   const status = el('status');
   let launch: HTMLElement = open;
+  let browseAfterClose = false;
+  let dirty = false;
   let removeKey: string | null = null;
   let checking: string | null = null;
   let token = 0;
@@ -40,7 +45,9 @@ export function mountObservingList(opts: Options) {
 
   function paintBadge() {
     const count = items.filter(item=>isUpcoming(item,Date.now())).length;
-    open.textContent = t('观测清单', 'Observing list') + (count ? ` · ${count}` : '');
+    for (const button of [open, shortcut]) {
+      button.textContent = t('观测清单', 'Observing list') + (count ? ` · ${count}` : '');
+    }
   }
 
   function store(next: SavedObservation[]) {
@@ -91,7 +98,15 @@ export function mountObservingList(opts: Options) {
     el('future').replaceChildren(...upcoming.map(item=>card(item,now)));
     el('past').replaceChildren(...history.map(item=>card(item,now)));
     el('past-group').hidden = history.length===0;
-    if (!upcoming.length) el('future').textContent = t('还没有待观测的过境。在过境卡里点「保存」。', 'No upcoming passes saved. Choose Save on a pass card.');
+    if (!upcoming.length) {
+      const empty = document.createElement('p');
+      empty.textContent = t('还没有待观测的过境。在过境卡里点「保存」。', 'No upcoming passes saved. Choose Save on a pass card.');
+      const browse = button(t('去今晚观测找过境', 'Find passes in Tonight’s sky'), () => {
+        browseAfterClose = true;
+        dialog.close();
+      });
+      el('future').append(empty, browse);
+    }
     status.textContent = error ? t('此浏览器的本机存储不可用。', 'Device storage is unavailable in this browser.') : '';
   }
 
@@ -117,6 +132,10 @@ export function mountObservingList(opts: Options) {
     if (isUpcoming(item,now)) {
       const check=button(t('复核并打开引导','Recheck & open guide'),async ()=>{
         if (checking || !dialog.open) return;
+        if (!opts.catalogAvailable()) {
+          report(t('轨道目录尚未就绪。稍后再试，原记录仍保留。','The orbit catalog is not ready. Try again shortly; your record is unchanged.'));
+          return;
+        }
         const request=++token;
         checking=item.id;
         check.disabled=true;
@@ -137,6 +156,8 @@ export function mountObservingList(opts: Options) {
         }
       });
       check.classList.add('observe-guide');
+      check.setAttribute('aria-haspopup','dialog');
+      check.setAttribute('aria-controls','field-dialog');
       actions.append(check);
     }
     if (now >= (item.riseMs ?? item.peakMs)) {
@@ -146,7 +167,7 @@ export function mountObservingList(opts: Options) {
     }
     if(removeKey===item.id){
       actions.append(button(t('确认移除','Confirm removal'),()=>{
-        if(store(items.filter(x=>x.id!==item.id))){removeKey=null;render();el('close').focus();}
+        if(store(items.filter(x=>x.id!==item.id))){dirty=true;removeKey=null;render();el('close').focus();}
         else report(t('无法写入本机存储，没有移除。','Device storage is unavailable; nothing was removed.'));
       }),button(t('取消','Cancel'),()=>{removeKey=null;render();}));
     }else{
@@ -165,7 +186,7 @@ export function mountObservingList(opts: Options) {
     el('title').textContent=t('观测清单','Observing list');
     el('intro').textContent=t('保存在此浏览器，不跨设备同步。时间是保存时的估算，出门前可以复核。',
       'Stored in this browser, not synced. Times are the saved estimates; recheck before going out.');
-    el('close').setAttribute('aria-label',t('返回今晚观测','Return to Tonight’s sky'));
+    el('close').setAttribute('aria-label',t('关闭观测清单','Close observing list'));
     if(dialog.open) render();
   }
   function show(from:HTMLElement) {
@@ -173,19 +194,25 @@ export function mountObservingList(opts: Options) {
     read();
     paintBadge();
     launch=from;
+    browseAfterClose=false;
+    dirty=false;
     removeKey=null;
     localize();
     render();
     dialog.showModal();
   }
   open.addEventListener('click',()=>show(open));
+  shortcut.addEventListener('click',()=>show(shortcut));
+  window.addEventListener('focus',()=>{ if(!dialog.open) {read();paintBadge();} });
   el('close').addEventListener('click',()=>dialog.close());
   dialog.addEventListener('close',()=>{
     token+=1;
     checking=null;
     removeKey=null;
-    opts.changed();
-    (launch.isConnected?launch:open).focus({preventScroll:true});
+    const returnTo = launch.isConnected ? launch : open;
+    if (dirty) opts.changed();
+    if (browseAfterClose) opts.browse(returnTo);
+    else (returnTo.isConnected ? returnTo : open).focus({preventScroll:true});
   });
   localize();
 

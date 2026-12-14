@@ -17,12 +17,18 @@ async function boot(p){
 async function fresh(mobile) {
   const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1440,height:900},
     deviceScaleFactor:process.env.SAVE_SHOT?1.5:1,locale:'zh-CN',hasTouch:mobile,isMobile:mobile,serviceWorkers:'block'});
-  const page=await context.newPage(), errors=[];
+  const errors=[];
+  await context.route('**/*',route=>new URL(route.request().url()).origin===url.origin?route.continue():route.abort());
+  await context.addInitScript(()=>{let n=0;window.requestAnimationFrame=()=>++n;window.cancelAnimationFrame=()=>{};});
+  return {context,page:await revisit(context,errors,before),errors};
+}
+async function revisit(context,errors,date) {
+  const page=await context.newPage();
   page.on('pageerror',error=>errors.push(String(error)));
-  await page.route('**/*',route=>new URL(route.request().url()).origin===url.origin?route.continue():route.abort());
-  await page.addInitScript(()=>{let n=0;window.requestAnimationFrame=()=>++n;window.cancelAnimationFrame=()=>{};});
-  await page.clock.setFixedTime(before);await boot(page);
-  return {context,page,errors};
+  await page.clock.setFixedTime(date);
+  await boot(page);
+  for(const previous of context.pages()) if(previous!==page) await previous.close();
+  return page;
 }
 async function click(node){await node.evaluate(element=>element.click());}
 async function tap(page,node){
@@ -51,8 +57,18 @@ async function screen(page,id,file){
   await writeFile(process.env.SAVE_SHOT+'/'+file+'.png',Buffer.from(data,'base64'));
 }
 try{
-  const d=await fresh(false),p=d.page;
+  const d=await fresh(false); let p=d.page;
+  const direct=p.locator('#observe-shortcut');
+  await direct.focus();
+  await p.keyboard.press('Enter');
+  assert(await p.locator('#observe-dialog').isVisible());
+  assert(await p.locator('#tonight-dialog').isHidden());
+  await p.locator('#observe-dialog').getByRole('button',{name:'去今晚观测找过境'}).click();
+  await p.locator('#tonight-dialog').waitFor({state:'visible'});
+  await p.locator('#tonight-close').click();
+  await p.waitForFunction(()=>document.activeElement?.id==='observe-shortcut');
   const pass=await saveFromBeijing(p,click);
+  assert.match(await direct.textContent(),/· 1$/);
   const original=(await read(p))[0];
   await click(pass.getByRole('button',{name:'已保存'}));
   assert(await p.locator('#observe-dialog').isVisible());
@@ -76,44 +92,55 @@ try{
     for(const n of ['peakMs','riseMs','setMs']) item[n]+=35*60000;
     localStorage.setItem(key,JSON.stringify(doc));
   },KEY);
-  await boot(p);
-  await click(p.locator('#tonight-open'));
-  await click(p.locator('#observe-open'));
+  p=await revisit(d.context,d.errors,before);
+  await p.locator('#observe-shortcut').click();
+  assert(await p.locator('#tonight-dialog').isHidden());
   await click(p.locator('#observe-future .observe-guide'));
   await p.waitForFunction(()=>document.querySelector('.observe-row-note').textContent.includes('没有找到'),null,{polling:125,timeout:20000});
   assert(await p.locator('#field-dialog').isHidden());
   assert.equal((await read(p)).length,1);
   assert.deepEqual(d.errors,[]);
   await d.context.close();
-  console.log('PASS desktop: one saved record, location-independent recheck, preserved snapshot, no-match fallback');
+  console.log('PASS desktop: keyboard toolbar shortcut, empty-state planner handoff, independent recheck and no-match fallback');
 
-  const m=await fresh(true),q=m.page;
+  const m=await fresh(true); let q=m.page;
   await saveFromBeijing(q,node=>tap(q,node));
-  await tap(q,q.locator('#observe-open'));
+  await tap(q,q.locator('#tonight-close'));
+  await tap(q,q.locator('#observe-shortcut'));
   assert(await q.locator('#observe-dialog').isVisible());
+  assert(await q.locator('#tonight-dialog').isHidden());
   assert.equal(await q.locator('#observe-dialog').evaluate(node=>node.scrollWidth<=node.clientWidth+2),true);
   assert.match(await q.locator('.observe-time').first().textContent(),/仰角/);
   assert.equal(await q.locator('#observe-dialog').evaluate(node=>node.scrollWidth<=node.clientWidth+2),true);
   await screen(q,'#observe-dialog','observing-list-mobile');
-  await q.clock.setFixedTime(after);
-  await boot(q);
-  await tap(q,q.locator('#tonight-open'));
-  await tap(q,q.locator('#observe-open'));
-  const old=q.locator('#observe-past .observe-card').first();
+  await tap(q,q.locator('#observe-future .observe-guide'));
+  await q.locator('#field-dialog').waitFor({state:'visible',timeout:18000});
+  await tap(q,q.locator('#field-offline'));
+  await q.locator('#offline-card-dialog').waitFor({state:'visible',timeout:18000});
+  await tap(q,q.locator('#offline-card-close'));
+  await q.locator('#offline-card-dialog').waitFor({state:'hidden'});
+  await tap(q,q.locator('#field-close'));
+  await q.waitForFunction(()=>document.activeElement?.classList.contains('observe-guide'));
+  await tap(q,q.locator('#observe-close'));
+  await q.waitForFunction(()=>document.activeElement?.id==='observe-shortcut');
+  q=await revisit(m.context,m.errors,after);
+  await tap(q,q.locator('#observe-shortcut'));
+  let old=q.locator('#observe-past .observe-card').first();
   assert(await old.isVisible());
   await tap(q,old.getByRole('button',{name:'看到了',exact:true}));
   assert.match(await old.locator('.observe-outcome').textContent(),/看到了/);
   assert.equal((await read(q))[0].outcome,'seen');
-  await boot(q);
-  await tap(q,q.locator('#tonight-open'));
-  await tap(q,q.locator('#observe-open'));
+  q=await revisit(m.context,m.errors,after);
+  old=q.locator('#observe-past .observe-card').first();
+  await tap(q,q.locator('#observe-shortcut'));
   assert.match(await old.locator('.observe-outcome').textContent(),/看到了/);
   await tap(q,old.getByRole('button',{name:'移除',exact:true}));
   assert.equal((await read(q)).length,1);
   await tap(q,old.getByRole('button',{name:'确认移除',exact:true}));
   assert.equal((await read(q)).length,0);
+  assert.doesNotMatch(await q.locator('#observe-shortcut').textContent(),/· \d/);
   assert(await old.isHidden());
   assert.deepEqual(m.errors,[]);
   await m.context.close();
-  console.log('PASS phone viewport: saved list across reloads, observed history, confirm removal, no horizontal overflow');
+  console.log('PASS phone viewport: direct shortcut to guide and offline card, focus return, preserved history and removal');
 }finally{await browser.close();}

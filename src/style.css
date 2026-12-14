@@ -868,6 +868,7 @@ body.solid #city-go, body.solid .step {
 #field-cloud { grid-column: 1 / -1; margin: 0; color: var(--field-sub); font-size: 13px; }
 
 .tonight-header-actions { display: flex; align-items: center; gap: 5px; }
+#view-bar #observe-shortcut { border-color: #527b8b; color: #b9edee; min-height: 44px; white-space: nowrap; }
 #observe-open { min-height: 44px; padding: 5px 8px; white-space: nowrap; font-size: 13px; }
 .tonight-pass-actions button[data-saved="true"] { color: #ace7d7; border-color: #609a91; }
 .tonight-pass p.observe-save-note { flex: 1 0 100%; color: #a8e4d1; font-size: 12px; }
@@ -880,12 +881,13 @@ body.solid #city-go, body.solid .step {
   box-shadow: 0 24px 80px #000a;
 }
 #observe-dialog::backdrop { background: #020910e8; }
-#observe-dialog :focus-visible { outline: 2px solid #b8ffdf; outline-offset: 2px; }
+#observe-dialog :focus-visible, #view-bar #observe-shortcut:focus-visible { outline: 2px solid #b8ffdf; outline-offset: 2px; }
 .observe-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .observe-head h2 { font-size: clamp(25px, 6.5vw, 38px); margin: 4px 0 0; }
 #observe-close { min-width: 44px; min-height: 44px; font-size: 22px; padding: 0; }
 #observe-intro, #observe-status { color: #bbd2df; font-size: 13px; line-height: 1.45; margin: 8px 0; }
 #observe-status:empty { display: none; }
+#observe-future > .ghost { justify-self: start; min-height: 44px; }
 #observe-dialog section > h3 { margin: 10px 0 6px; font-size: 15px; color: #a9efdc; }
 .observe-results { display: grid; gap: 8px; color: #bad1dc; font-size: 13px; }
 .observe-card { border: 1px solid #345367; border-radius: 11px; padding: 10px 12px; background: #0d2130; }

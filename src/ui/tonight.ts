@@ -48,6 +48,7 @@ export function mountTonight(hooks: Hooks) {
       const name = targetName(item);
       return name === item.name ? name : `${name} · ${item.name}`;
     },
+    catalogAvailable: () => hooks.entries().length > 0,
     async recheck(item) {
       const satellite = hooks.entries().find(entry => entry.noradId === item.noradId);
       if (!satellite) return null;
@@ -66,6 +67,10 @@ export function mountTonight(hooks: Hooks) {
       openField(refreshed.row,item.place,zone,refreshed.window,button,null,notice);
     },
     changed() { if (dialog.open) render(); },
+    browse(from) {
+      if (dialog.open) query.focus({preventScroll:true});
+      else show(from,false);
+    },
   });
   const city = el<HTMLInputElement>('city');
   const query = el<HTMLInputElement>('target-query');
