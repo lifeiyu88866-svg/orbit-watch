@@ -7,6 +7,7 @@ export interface ExportedPrefs {
   pinned: number[];
   coords: { lat: number; lon: number; heightM: number } | null;
   visibleOnly: boolean;
+  theme: 'glass' | 'solid';
 }
 
 export function serializePrefs(prefs: Omit<ExportedPrefs, 'app' | 'version'>): string {
@@ -30,6 +31,7 @@ export function parsePrefs(text: string): ExportedPrefs | null {
       pinned: sanitizeWatchlist(doc.pinned).slice(-4),
       coords,
       visibleOnly: doc.visibleOnly === true,
+      theme: doc.theme === 'solid' ? 'solid' : 'glass',
     };
   } catch {
     return null;

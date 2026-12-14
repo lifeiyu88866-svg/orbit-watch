@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { meanElements, periodMinutes } from '../src/orbit/metrics';
+import { decayRisk } from '../src/orbit/metrics';
 import { asNumber } from '../src/orbit/metrics';
 import { propagateState, sampleOrbit, satrecFromOmm } from '../src/orbit/propagate';
 import { loadBundledEntries } from './helpers';
@@ -60,5 +61,13 @@ describe('ISS propagation from the bundled CelesTrak snapshot', () => {
     const elapsed = performance.now() - started;
     expect(ok).toBeGreaterThan(entries.length * 0.9);
     expect(elapsed).toBeLessThan(4000);
+  });
+});
+
+describe('decay risk band', () => {
+  it('bands by perigee altitude', () => {
+    expect(decayRisk(180)).toBe('high');
+    expect(decayRisk(320)).toBe('elevated');
+    expect(decayRisk(550)).toBe('low');
   });
 });

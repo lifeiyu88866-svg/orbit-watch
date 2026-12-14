@@ -60,7 +60,8 @@ describe('marker visibility', () => {
 describe('adaptive pixel ratio', () => {
   it('drops under sustained slow frames and recovers with headroom', () => {
     expect(adaptivePixelRatio(1.75, 80, 1.75)).toBe(1.5);
-    expect(adaptivePixelRatio(0.75, 80, 1.75)).toBe(0.75);
+    expect(adaptivePixelRatio(0.75, 80, 1.75)).toBe(0.6);
+    expect(adaptivePixelRatio(0.6, 80, 1.75)).toBe(0.6);
     expect(adaptivePixelRatio(1, 16, 1.75)).toBe(1.25);
     expect(adaptivePixelRatio(1.75, 16, 1.75)).toBe(1.75);
     expect(adaptivePixelRatio(1.25, 33, 1.75)).toBe(1.25);

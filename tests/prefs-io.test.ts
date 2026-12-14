@@ -5,11 +5,11 @@ describe('prefs export/import', () => {
   it('round-trips and sanitizes', () => {
     const text = serializePrefs({
       watchlist: [25544, 25994], pinned: [25544],
-      coords: { lat: 39.9, lon: 116.4, heightM: 44 }, visibleOnly: true,
+      coords: { lat: 39.9, lon: 116.4, heightM: 44 }, visibleOnly: true, theme: 'solid',
     });
     expect(parsePrefs(text)).toEqual({
       app: 'orbit-watch', version: 1, watchlist: [25544, 25994], pinned: [25544],
-      coords: { lat: 39.9, lon: 116.4, heightM: 44 }, visibleOnly: true,
+      coords: { lat: 39.9, lon: 116.4, heightM: 44 }, visibleOnly: true, theme: 'solid',
     });
   });
   it('rejects foreign or broken files and bad coords', () => {

@@ -7,7 +7,7 @@ export function drawDensity(
   title: string,
   latStep = 10,
   lonStep = 10,
-  lang: 'en' | 'zh' = 'en',
+  lang: string = 'en',
 ): void {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
