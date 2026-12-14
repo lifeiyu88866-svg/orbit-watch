@@ -2,12 +2,16 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Lang } from '../i18n';
 import {
-  distanceAU, heliocentricSceneAU, mapSolarPosition, sampleSolarOrbit,
+  distanceAU, heliocentricSceneAU, mapSolarPosition, sampleSolarOrbit, SATURN_RING_INNER_KM, SATURN_RING_OUTER_KM,
   SOLAR_BODIES, SOLAR_DAY_MS,
   type SolarBody, type SolarId, type SolarScale, type SolarVec,
 } from '../orbit/solar-system';
 import { makeSolarBodyGeometry, makeSaturnRingGeometry } from '../scene/solar-geometry';
 import { buildSolarLimb } from '../scene/solar-atmosphere';
+import {
+  addEarthNight, addSaturnRingShadow, makeEarthClouds, makeSaturnRingMaterial,
+  makeSolarPhotosphere, solarStudioDirection, SOLAR_DEFAULT_PHASE,
+} from '../scene/solar-materials';
 
 interface Hooks {
   language(): Lang;
@@ -18,9 +22,7 @@ interface Hooks {
 }
 type Mode = 'orbit' | 'inspect';
 
-const planetTexture = (body: SolarId) => body === 'earth'
-  ? '/textures/earth-day-preview.webp'
-  : `/textures/solar/${body}.webp`;
+const planetTexture = (body: SolarId) => `/textures/solar/${body}.webp`;
 
 function vector(p: SolarVec) { return new THREE.Vector3(p.x, p.y, p.z); }
 
@@ -37,6 +39,11 @@ export function mountSolarView(hooks: Hooks) {
   const scaleControl = get<HTMLSelectElement>('scale');
   const credits = get('credit');
   const planetNav = get('bodies');
+  const phase = get<HTMLInputElement>('phase');
+  const sunDirection = solarStudioDirection(SOLAR_DEFAULT_PHASE, new THREE.Vector3());
+  const localSun = new THREE.Vector3();
+  const inverseRotation = new THREE.Quaternion();
+  phase.value = String(SOLAR_DEFAULT_PHASE);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, .012, 180);
   const orbitGroup = new THREE.Group();
@@ -61,11 +68,17 @@ export function mountSolarView(hooks: Hooks) {
   const label = (b: SolarBody) => t(b.zh, b.en);
 
   scene.add(orbitGroup, detailGroup);
-  const key = new THREE.DirectionalLight(0xfff0da, 2.25);
-  key.position.set(3, 4, 4);
-  const fill = new THREE.DirectionalLight(0x9fc8ff, .64);
-  fill.position.set(-4, -1, -3);
-  scene.add(new THREE.HemisphereLight(0xd8e9ff, 0x1d2b49, .98), key, fill);
+  const key = new THREE.DirectionalLight(0xfff7ed, 2.85);
+  key.position.copy(sunDirection).multiplyScalar(5);
+  scene.add(new THREE.HemisphereLight(0xbfd5f8, 0x11141e, .16), key);
+
+  function syncSun() {
+    solarStudioDirection(Number(phase.value), sunDirection);
+    key.position.copy(sunDirection).multiplyScalar(5);
+    if (detail) localSun.copy(sunDirection).applyQuaternion(inverseRotation.copy(detail.quaternion).invert());
+    get('phase-value').textContent = `${phase.value}°`;
+    render();
+  }
 
   const markers = new THREE.SphereGeometry(1, 24, 16);
   const radius: Record<SolarId, number> = { sun: .55, mercury: .14, venus: .2, earth: .22, mars: .17, jupiter: .42, saturn: .35, uranus: .26, neptune: .24 };
@@ -155,8 +168,8 @@ export function mountSolarView(hooks: Hooks) {
     camera.up.set(0, 1, 0);
     if (mode === 'inspect') {
       const isSaturn = selected.id === 'saturn';
-      const distance = (isSaturn ? 6.9 : 4.1) / portrait;
-      camera.position.set(distance * .25, distance * .31, distance);
+      const distance = (isSaturn ? 5.98 : 3.58) / portrait;
+      camera.position.set(distance * .25, distance * (isSaturn ? .43 : .22), distance);
       controls.minDistance = isSaturn ? 2.7 : 1.35;
       controls.maxDistance = 32;
     } else {
@@ -211,14 +224,16 @@ export function mountSolarView(hooks: Hooks) {
     resize();
   }
 
-  function readTexture(url: string) {
-    let promise = textures.get(url);
+  function readTexture(url: string, linear = false) {
+    const key = `${url}:${linear}`;
+    let promise = textures.get(key);
     if (!promise) {
       promise = loader.loadAsync(url).then((map) => {
-        map.colorSpace = THREE.SRGBColorSpace;
+        map.colorSpace = linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+        map.anisotropy = Math.min(renderer?.capabilities.getMaxAnisotropy() || 1, 8);
         return map;
-      }).catch((error) => { textures.delete(url); throw error; });
-      textures.set(url, promise);
+      }).catch((error) => { textures.delete(key); throw error; });
+      textures.set(key, promise);
     }
     return promise;
   }
@@ -245,43 +260,74 @@ export function mountSolarView(hooks: Hooks) {
     // live subsolar longitude and the viewer is free to change camera angle.
     base.rotation.z = THREE.MathUtils.degToRad(body.tilt % 180);
     const material = body.id === 'sun'
-      ? new THREE.MeshBasicMaterial({ color: body.color })
-      : new THREE.MeshStandardMaterial({ color: body.color, roughness: .92, metalness: 0 });
+      ? makeSolarPhotosphere(null)
+      : new THREE.MeshStandardMaterial({ color: body.color, roughness: .94, metalness: 0 });
     const object = new THREE.Mesh(makeSolarBodyGeometry(body), material);
-    const limb = buildSolarLimb(body.id);
+    // Put Jupiter's Great Red Spot on the lit side of the initial view.
+    if (body.id === 'jupiter') object.rotation.y = -.66;
+    const limb = buildSolarLimb(body.id, sunDirection);
     limb.scale.y = body.polar / body.radius;
     base.add(object, limb);
-    let ringMaterial: THREE.MeshBasicMaterial | null = null;
-    if (body.id === 'saturn') {
-      ringMaterial = new THREE.MeshBasicMaterial({ color: 0xcebd93, transparent: true, opacity: .34, side: THREE.DoubleSide, depthWrite: false });
-      base.add(new THREE.Mesh(makeSaturnRingGeometry(body.radius), ringMaterial));
-    }
+    const isCurrent = () => loadToken === token && dialog.open && mode === 'inspect';
+    const ring = {
+      sun: localSun, inner: SATURN_RING_INNER_KM / body.radius, outer: SATURN_RING_OUTER_KM / body.radius,
+      polar: body.polar / body.radius,
+    };
+    const rings = body.id === 'saturn'
+      ? new THREE.Mesh(makeSaturnRingGeometry(body.radius), makeSaturnRingMaterial(null, ring))
+      : null;
+    if (rings) base.add(rings);
     detailGroup.add(base);
     detail = base;
     viewport.dataset.texture = 'loading';
-    const completed = [
+    syncSun();
+    const primary = [
       readTexture(planetTexture(body.id)).then((map) => {
-        if (loadToken !== token || !dialog.open || mode !== 'inspect') return;
+        if (!isCurrent()) return;
         material.map = map;
         material.color.setHex(0xffffff);
         material.needsUpdate = true;
         render();
       }),
     ];
-    if (ringMaterial) {
-      const ring = ringMaterial;
-      completed.push(readTexture('/textures/solar/saturn-rings.webp').then((map) => {
-        if (loadToken !== token || !dialog.open || mode !== 'inspect') return;
-        ring.map = map;
-        ring.opacity = .98;
-        ring.color.setHex(0xffffff);
-        ring.needsUpdate = true;
+    if (rings && material instanceof THREE.MeshStandardMaterial) {
+      primary.push(readTexture('/textures/solar/saturn-rings.webp').then((map) => {
+        if (!isCurrent()) return;
+        rings.material.map = map;
+        rings.material.opacity = 1;
+        rings.material.color.setHex(0xffffff);
+        rings.material.needsUpdate = true;
+        addSaturnRingShadow(material, map, ring);
         render();
       }));
     }
-    void Promise.allSettled(completed).then((outcomes) => {
-      if (loadToken !== token || !dialog.open || mode !== 'inspect') return;
-      viewport.dataset.texture = outcomes.every((outcome) => outcome.status === 'fulfilled') ? 'ready' : 'fallback';
+    const extras: Promise<void>[] = [];
+    if (body.id === 'earth' && material instanceof THREE.MeshStandardMaterial) {
+      const earthTex = (url: string, linear: boolean, set: (map: THREE.Texture) => void) =>
+        readTexture(url, linear).then((map) => {
+          if (isCurrent()) { set(map); render(); }
+        });
+      extras.push(earthTex('/textures/earth-normal.jpg', true, (map) => {
+        material.normalMap = map;
+        material.normalScale.set(.34, .34);
+        material.needsUpdate = true;
+      }), earthTex('/textures/earth-roughness.jpg', true, (map) => {
+        material.roughness = .92;
+        material.roughnessMap = map;
+        material.needsUpdate = true;
+      }), earthTex('/textures/earth-night-preview.webp', false, (map) => {
+        addEarthNight(material, map, localSun);
+      }), earthTex('/textures/solar/earth-clouds.webp', true, (map) => {
+        const clouds = new THREE.Mesh(makeSolarBodyGeometry(body), makeEarthClouds(map, sunDirection));
+        clouds.scale.setScalar(1.008);
+        clouds.renderOrder = 1;
+        base.add(clouds);
+      }));
+    }
+    void Promise.all([Promise.allSettled(primary), Promise.allSettled(extras)]).then(([outcomes, extras]) => {
+      if (!isCurrent()) return;
+      const mainReady = outcomes.every((outcome) => outcome.status === 'fulfilled');
+      viewport.dataset.texture = !mainReady ? 'fallback' : extras.some((r) => r.status === 'rejected') ? 'partial' : 'ready';
       paintText();
     });
   }
@@ -320,6 +366,11 @@ export function mountSolarView(hooks: Hooks) {
     inspectButton.setAttribute('aria-pressed', String(mode === 'inspect'));
     get('top-view').textContent = t('俯视', 'Top view');
     get('reset-view').textContent = t('重置视角', 'Reset view');
+    get('phase-label').textContent = t('光照角度', 'Lighting angle');
+    get('phase-field').hidden = mode !== 'inspect' || selected.id === 'sun' || viewError;
+    get('zoom').hidden = mode !== 'inspect' || viewError;
+    get('zoom-in').setAttribute('aria-label', t('放大近景', 'Zoom in'));
+    get('zoom-out').setAttribute('aria-label', t('缩小近景', 'Zoom out'));
     get('now').textContent = t('回到现在', 'Back to now');
     get('now').setAttribute('aria-label', get('now').textContent!);
     get('day-back').setAttribute('aria-label', t('后退一天', 'Back one day'));
@@ -356,8 +407,10 @@ export function mountSolarView(hooks: Hooks) {
         ? monthSpan()
         : viewport.dataset.texture === 'fallback'
           ? t('贴图未加载，当前显示形状示意。', 'The texture did not load; the model shows the body shape.')
-          : t('近景单独缩放；本视图不用于比较行星大小。表面纹理不是实时画面。',
-            'Each close-up is framed separately; not a size comparison. Surface textures are not live imagery.');
+          : viewport.dataset.texture === 'partial'
+            ? t('部分细节图层未加载。可旋转、缩放查看其余内容。', 'Some detail layers could not load. Rotate or zoom to inspect the available view.')
+            : t('拖动旋转，双指或 + / − 缩放。近景各自取景，纹理与光照不是实时状态。',
+              'Drag to orbit, pinch or use + / − to zoom. Views are framed independently; textures and lighting are illustrative.');
     const d = new Date(hooks.time());
     const dateString = Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 16).replace('T', ' ') : '—';
     get('time').textContent = `${dateString} UTC`;
@@ -453,6 +506,17 @@ export function mountSolarView(hooks: Hooks) {
   });
   get('top-view').addEventListener('click', () => home(true));
   get('reset-view').addEventListener('click', () => home());
+  phase.addEventListener('input', syncSun);
+  function zoomBy(factor: number) {
+    if (!controls || mode !== 'inspect') return;
+    const delta = camera.position.clone().sub(controls.target);
+    const distance = THREE.MathUtils.clamp(delta.length() * factor, controls.minDistance, controls.maxDistance);
+    camera.position.copy(controls.target).add(delta.setLength(distance));
+    controls.update();
+    render();
+  }
+  get('zoom-in').addEventListener('click', () => zoomBy(.80));
+  get('zoom-out').addEventListener('click', () => zoomBy(1.25));
   for (const [id, days] of [['month-back', -30], ['day-back', -1], ['day-forward', 1], ['month-forward', 30]] as const) {
     get(id).addEventListener('click', () => { hooks.step(days); refresh(hooks.time(), true); });
   }

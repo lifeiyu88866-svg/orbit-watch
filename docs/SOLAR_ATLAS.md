@@ -10,6 +10,15 @@ The **Solar system** button in the globe toolbar opens a 3D view of the Sun and 
 - Venus uses the cloud-top view; gaseous planets use cloud textures. The Sun view is the photosphere, not the solar interior. The built-in Earth–Moon view remains the one for their relative diameters, separations, and lunar orientation.
 - The normalized GL geometries and limb shaders were made with GPT‑6.3 Astra coding assistance. Sources, physical dimensions and ephemerides are not AI-generated.
 
+## Close-up lighting
+
+- Drag to orbit, pinch or scroll to zoom, or use the large **+ / −** buttons. **Lighting angle** changes the illustrative Sun direction independently of the camera and the simulation clock.
+- Earth uses separate day, cloud, night-light, surface-normal and roughness layers. Cloud and city-light patterns are static. The atmosphere fades around the terminator rather than forming an equally bright outline.
+- Saturn's planet and main rings cast shadows on one another in the chosen lighting. The render uses an ellipsoid ray test for planet shadows and ring-opacity sampling for ring shadows. [Cassini observations](https://science.nasa.gov/mission/cassini/science/rings/) illustrate these effects; the atlas does not reproduce a particular observation.
+- The Sun's modeled photosphere uses illustrative limb darkening. Neptune's texture is color-graded toward the softer blue in [modern Voyager reprocessing](https://www.ox.ac.uk/news/2024-01-05-new-images-reveal-what-neptune-and-uranus-really-look-0), not replaced with a scientific reconstruction. Smooth cloud decks are not embellished with invented craters or storms.
+
 ## Textures and rights
 
 Planet textures (Sun, Mercury, Venus clouds, Mars, Jupiter, Saturn, its ring alpha strip, Uranus and Neptune) are by [Solar System Scope / INOVE](https://www.solarsystemscope.com/textures/), distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and obtained from the same files mirrored on [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Solar_System_Scope). The images were resized and converted to WebP for the app. Earth reuses Orbit Watch's credited Earth day map. Solar System Scope notes that the palette is tuned for display and that some missing coverage is filled artistically; these are illustrative maps, not raw scientific rasters. Runtime credits are visible in the atlas footer. Individual planetary maps are fetched only when a close-up opens.
+
+The Sun, Mercury, Mars, Jupiter and Saturn use 3072 × 1536 derivatives of the source's 8K textures. The Earth day map is reduced to 4096 × 2048, and its separate [INOVE cloud layer](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_earth_clouds.jpg) is converted to a 3072 × 1536 grayscale density map. These assets are loaded on demand and do not add to the orbital view's initial fetches.

@@ -1,6 +1,6 @@
 /** Production smoke tests, using the shipped textures and two fresh browser contexts. */
 import assert from 'node:assert/strict';
-import {writeFile} from 'node:fs/promises';
+import {mkdir, writeFile} from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
 const startUrl = new URL(process.env.BASE_URL ?? 'http://127.0.0.1:4173/').href;
@@ -13,12 +13,15 @@ const browser = await chromium.launch({
 });
 
 async function fresh(viewport, mobile = false) {
-  const context = await browser.newContext({ viewport, locale: 'zh-CN', serviceWorkers: 'block', hasTouch: mobile, isMobile: mobile });
+  const context = await browser.newContext({ viewport, deviceScaleFactor: process.env.SOLAR_DETAIL_DIR ? 1.65 : 1, locale: 'zh-CN', serviceWorkers: 'block', hasTouch: mobile, isMobile: mobile });
   const page = await context.newPage();
   const requests = new Set();
   const errors = [];
   page.on('response', (response) => { if (response.ok()) requests.add(new URL(response.url()).pathname); });
   page.on('pageerror', (error) => errors.push(String(error)));
+  page.on('console', (message) => {
+    if (/THREE\.WebGLProgram|VALIDATE_STATUS|GL_INVALID|WebGL: INVALID/.test(message.text())) errors.push(message.text());
+  });
   await page.route('**/*', (r) => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
   // Pause the main globe's animation in headless software rendering; the
   // atlas still draws natively in response to input and texture loading.
@@ -40,11 +43,11 @@ async function tap(page, selector) {
 async function ready(page) {
   await page.waitForFunction(() => document.querySelector('#solar-viewport').dataset.texture === 'ready', null, { polling:120, timeout: 25_000 });
 }
-async function imageOf(page, locator) {
+async function imageOf(page, locator, scale = 1) {
   const clip = await page.locator(locator).boundingBox();
   if (!clip) throw Error(`No clip for ${locator}`);
   const cdp = await page.context().newCDPSession(page);
-  const {data} = await cdp.send('Page.captureScreenshot',{format:'png',clip:{...clip,scale:1},captureBeyondViewport:true});
+  const {data} = await cdp.send('Page.captureScreenshot',{format:'png',clip:{...clip,scale},captureBeyondViewport:true});
   await cdp.detach();
   return Buffer.from(data, 'base64');
 }
@@ -73,8 +76,12 @@ try {
   for (const id of bodies) {
     await activate(p, `#solar-bodies [data-body="${id}"]`);
     await ready(p);
-    const path = id === 'earth' ? '/textures/earth-day-preview.webp' : `/textures/solar/${id}.webp`;
+    const path = `/textures/solar/${id}.webp`;
     assert(d.requests.has(path), path);
+    if (process.env.SOLAR_DETAIL_DIR) {
+      await mkdir(process.env.SOLAR_DETAIL_DIR, {recursive:true});
+      await writeFile(process.env.SOLAR_DETAIL_DIR + '/' + id + '.png', await imageOf(p, viewer, 1.65));
+    }
     assert.match(await p.locator('#solar-diameter').textContent(), /[0-9].*km/);
     const loadedTitle = await p.locator('#solar-selected').textContent();
     assert.equal(await p.locator(`#solar-bodies [data-body="${id}"]`).textContent(), loadedTitle);
@@ -91,12 +98,24 @@ try {
   assert(!initialImage.equals(afterImage), 'Dragging the Saturn model must change the rendered view');
   await activate(p, '#solar-bodies [data-body="earth"]');
   await ready(p);
+  for (const asset of ['/textures/solar/earth-clouds.webp', '/textures/earth-night-preview.webp',
+    '/textures/earth-normal.jpg', '/textures/earth-roughness.jpg']) assert(d.requests.has(asset), asset);
+  const earthBefore = await imageOf(p, viewer);
+  await p.locator('#solar-phase').evaluate((input) => {
+    input.value = '112'; input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  assert.equal(await p.locator('#solar-phase-value').textContent(), '112°');
+  const earthPhase = await imageOf(p, viewer);
+  assert(!earthBefore.equals(earthPhase), 'Changing phase must change actual WebGL pixels');
+  if (process.env.SOLAR_DETAIL_DIR) await writeFile(process.env.SOLAR_DETAIL_DIR + '/earth-terminator.png', await imageOf(p, viewer, 1.65));
+  await activate(p, '#solar-zoom-in');
+  assert(!earthPhase.equals(await imageOf(p, viewer)), 'Zoom button must change actual WebGL pixels');
   await activate(p, '#solar-earth-moon');
   assert(await p.locator('#solar-dialog').isHidden());
   assert.equal(await p.locator('#stage').getAttribute('data-lunar-view'), 'pair');
   assert.deepEqual(d.errors, []);
   await d.context.close();
-  console.log('PASS desktop: nine textures, rings, both distance modes, shared time, real rotation and Earth–Moon handoff');
+  console.log('PASS desktop: nine bodies, rings, Earth layers, lighting, zoom, rotation, both orbit scales, time and Earth–Moon handoff');
 
   const m = await fresh({width:390,height:844},true);
   const q=m.page;
@@ -110,6 +129,8 @@ try {
   assert.match(await q.locator('#solar-mode-note').textContent(), /单独缩放/);
   const nearRect=await q.locator(viewer).boundingBox();
   assert(nearRect.width < 390);
+  assert(await q.locator('#solar-phase').isVisible());
+  await tap(q, '#solar-zoom-in');
   await tap(q, '#solar-day-forward');
   assert.match(await q.locator('#solar-time').textContent(), /2026-12-15/);
   await tap(q, '#solar-close');
@@ -119,5 +140,5 @@ try {
   assert.match(await q.locator('#solar-selected').textContent(), /火星/);
   assert.deepEqual(m.errors, []);
   await m.context.close();
-  console.log('PASS mobile fresh context: no horizontal overflow, touch selection and navigation, independent scale note, date step, close/reopen');
+  console.log('PASS mobile fresh context: no horizontal overflow, touch selection and zoom, lighting control, date step, close/reopen');
 } finally { await browser.close(); }

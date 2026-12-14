@@ -377,6 +377,10 @@
           <div id="solar-viewport" class="solar-viewport" data-view="orbit">
             <div id="solar-labels" aria-hidden="true"></div>
             <span id="solar-mode-note" aria-hidden="true"></span>
+            <div id="solar-zoom" hidden>
+              <button id="solar-zoom-out" class="ghost" type="button" aria-label="Zoom out">−</button>
+              <button id="solar-zoom-in" class="ghost" type="button" aria-label="Zoom in">+</button>
+            </div>
           </div>
           <aside class="solar-sheet">
             <h3 id="solar-selected"></h3><p id="solar-description"></p>
@@ -385,6 +389,10 @@
               <div><dt id="solar-distance-title">Distance from Sun</dt><dd id="solar-distance"></dd></div>
               <div><dt id="solar-period-title">Orbital period</dt><dd id="solar-period"></dd></div>
             </dl>
+            <label class="solar-phase" id="solar-phase-field" hidden>
+              <span id="solar-phase-label">Lighting angle</span><output id="solar-phase-value" for="solar-phase"></output>
+              <input id="solar-phase" type="range" min="15" max="160" step="1" aria-labelledby="solar-phase-label">
+            </label>
             <button id="solar-earth-moon" class="ghost" type="button">Open Earth–Moon</button>
           </aside>
         </div>
