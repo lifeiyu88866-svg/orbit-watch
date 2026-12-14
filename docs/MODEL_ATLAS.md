@@ -19,3 +19,9 @@ The browser ships 13 local GLB assets. It lazy-loads the selected spacecraft or 
 The globe starts with smaller WebP Earth maps and the NASA-derived lightweight ISS model (`iss-preview.glb`), keeping the craft’s shape without the full close-up mesh and textures. Zooming into Earth (or turning on 4K mode) loads the detailed terrain and Earth maps. The full ISS asset is retained for the gallery and 4K orbit view. The Moon’s detailed terrain and full texture load only in the lunar close-up or gallery, not in the first globe frame. All positions and relative scales remain unchanged.
 
 On phone-width displays the lunar control panel is placed below the canvas rather than covering it. The wider layout keeps the controls over the view.
+
+## Earth street imagery
+
+The **Street imagery** button opens a flat, interactive imagery close-up without changing the orbit or simulation clock. It starts at a selected observing city (or a Singapore example) and supports drag/arrow panning, zoom 13–18 and optional roads and place labels. The scale reads nominal metres per displayed Web Mercator pixel, not the guaranteed resolution of the input imagery. Esri tiles may be missing or older than the current scene; they are not live photographs or geometric buildings.
+
+The 3D globe’s nearby imagery is requested centre-first with bounded concurrency. Tiles that have not arrived leave the globe beneath them visible; the last usable patch is kept while a nearby replacement begins to load.

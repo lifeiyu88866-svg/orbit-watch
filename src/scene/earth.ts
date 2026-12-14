@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 
 import { frameModel, loadModel, planetGeometry, spacecraftModelFor, type SpacecraftId, type ModelAssetId } from './model-library';
+import { imageTileUrl, mercatorPixel, metresPerPixel, pixelLatLon, runTileQueue, tileImage, TILE_SIZE, wrapTileX } from './imagery-tiles';
 import type { GeoPoint } from '../types';
 import { EARTH_RADIUS_KM, adaptivePixelRatio, footprintRing, isVisibleFromCamera, latLonAltToScene } from '../orbit/geo';
 import { lunarFrameRotation, type LunarSystem } from '../orbit/lunar-system';
@@ -611,6 +612,8 @@ export class EarthView {
   private tileCheckAt = 0;
   private patchMesh: THREE.Mesh | null = null;
   private patchKey = '';
+  private patchEpoch = 0;
+  private patchRetryAt = 0;
   private lunarView: LunarView = 'globe';
   private moonShown = true;
   private moonFrame: number | null = null;
@@ -1848,125 +1851,109 @@ export class EarthView {
   private updateStreetPatch(): void {
     const dist = this.camera.position.length();
     if (dist >= 1.14) {
+      this.patchKey = '';
+      this.patchEpoch += 1;
       if (this.patchMesh) this.patchMesh.visible = false;
       this.tileEl.style.display = 'none';
       return;
     }
     const zoom = dist > 1.10 ? 13 : dist > 1.07 ? 14 : dist > 1.05 ? 15 : dist > 1.04 ? 16 : dist > 1.03 ? 17 : 18;
     const dir = this.camera.position.clone().normalize();
-    const lat = (Math.asin(dir.y) * 180) / Math.PI;
-    const lon = (Math.atan2(-dir.z, dir.x) * 180) / Math.PI;
+    const lat = THREE.MathUtils.radToDeg(Math.asin(dir.y));
+    const lon = THREE.MathUtils.radToDeg(Math.atan2(-dir.z, dir.x));
     const n = 2 ** zoom;
-    const cx = Math.floor(((lon + 180) / 360) * n);
-    const latRad = (Math.max(-85, Math.min(85, lat)) * Math.PI) / 180;
-    const cy = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
-    const grid = this.highQuality ? 32 : 16;
-    const key = `${zoom}/${cy}/${cx}/${grid}`;
-    if (key === this.patchKey && this.patchMesh) {
-      this.patchMesh.visible = true;
-      return;
-    }
+    const pix = mercatorPixel(lat, lon, zoom);
+    const cx = Math.floor(pix.x / TILE_SIZE);
+    const cy = Math.min(n - 1, Math.max(0, Math.floor(pix.y / TILE_SIZE)));
+    const grid = this.highQuality ? 12 : 8;
+    const key = `${zoom}/${cy}/${cx}/${grid}/${this.labelsOn}`;
+    if (key === this.patchKey && (!this.patchRetryAt || performance.now() < this.patchRetryAt)) return;
     this.patchKey = key;
+    this.patchRetryAt = 0;
+    const epoch = ++this.patchEpoch;
+    const current = () => this.patchEpoch === epoch && this.patchKey === key && this.lunarView === 'globe';
     const canvas = document.createElement('canvas');
-    canvas.width = grid * 256;
-    canvas.height = grid * 256;
+    canvas.width = grid * TILE_SIZE;
+    canvas.height = grid * TILE_SIZE;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.fillStyle = '#0a1622';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // Unavailable cells remain transparent. The imagery already on Earth
+    // shows through while a new close-up patch loads.
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     tex.minFilter = THREE.LinearMipmapLinearFilter;
-    tex.generateMipmaps = true;
-    // Load centre tiles first so the view sharpens where the user looks.
-    const cells: Array<[number, number]> = [];
-    for (let dy = 0; dy < grid; dy += 1) {
-      for (let dx = 0; dx < grid; dx += 1) cells.push([dx, dy]);
-    }
-    cells.sort((a, b) => {
-      const da = (a[0] - grid / 2) ** 2 + (a[1] - grid / 2) ** 2;
-      const db = (b[0] - grid / 2) ** 2 + (b[1] - grid / 2) ** 2;
-      return da - db;
-    });
-    // Batch texture uploads: a 32x32 patch is 1024 tiles x 3 layers, and
-    // flagging needsUpdate per image re-uploads the whole 8192 canvas each
-    // time. Coalesce to at most one upload per 120 ms (first tiles sooner).
+    const centre = pixelLatLon(cx * TILE_SIZE, cy * TILE_SIZE, zoom);
+    const cLat = THREE.MathUtils.degToRad(centre.lat);
+    const cLon = THREE.MathUtils.degToRad(centre.lon);
+    const centreDir = new THREE.Vector3(Math.cos(cLat) * Math.cos(cLon), Math.sin(cLat), -Math.cos(cLat) * Math.sin(cLon));
+    const north = new THREE.Vector3(-Math.sin(cLat) * Math.cos(cLon), Math.cos(cLat), Math.sin(cLat) * Math.sin(cLon));
+    const east = new THREE.Vector3().crossVectors(north, centreDir).normalize();
+    const mPerPixel = metresPerPixel(centre.lat, zoom);
+    const size = mPerPixel * TILE_SIZE * grid / (1000 * EARTH_RADIUS_KM);
+    let attached = false;
     let uploadTimer: ReturnType<typeof setTimeout> | null = null;
-    let drawn = 0;
-    const scheduleUpload = () => {
-      if (this.patchKey !== key) return;
-      if (drawn <= 12) { tex.needsUpdate = true; return; }
-      if (uploadTimer) return;
-      uploadTimer = setTimeout(() => {
-        uploadTimer = null;
-        if (this.patchKey === key) tex.needsUpdate = true;
-      }, 120);
-    };
-    const loadTile = (dx: number, dy: number, attempt: number) => {
-      const tx = ((cx - grid / 2 + dx) % n + n) % n;
-      const ty = cy - grid / 2 + dy;
-      if (ty < 0 || ty >= n) return;
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        if (this.patchKey !== key) return;
-        ctx.drawImage(img, dx * 256, dy * 256, 256, 256);
-        drawn += 1;
-        scheduleUpload();
-        // Roads + place labels overlay on top of imagery.
-        for (const layer of this.labelsOn ? ['World_Transportation', 'World_Boundaries_and_Places'] : []) {
-          const overlay = new Image();
-          overlay.crossOrigin = 'anonymous';
-          overlay.onload = () => {
-            if (this.patchKey !== key) return;
-            ctx.drawImage(overlay, dx * 256, dy * 256, 256, 256);
-            drawn += 1;
-            scheduleUpload();
-          };
-          overlay.src = `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/${layer}/MapServer/tile/${zoom}/${ty}/${tx}`;
+    const redraw = () => {
+      if (!attached) {
+        if (this.patchMesh) {
+          this.scene.remove(this.patchMesh);
+          this.patchMesh.geometry.dispose();
+          const oldMat = this.patchMesh.material as THREE.MeshBasicMaterial;
+          oldMat.map?.dispose();
+          oldMat.dispose();
         }
-      };
-      img.onerror = () => {
-        if (attempt === 0 && this.patchKey === key) {
-          setTimeout(() => loadTile(dx, dy, 1), 1500);
-        }
-      };
-      img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
+        this.patchMesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size),
+          new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+        this.patchMesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(east, north, centreDir));
+        this.patchMesh.position.copy(centreDir).multiplyScalar(1.004);
+        this.scene.add(this.patchMesh);
+        this.tileEl.textContent = `Esri · z${zoom} · ~${mPerPixel.toFixed(1)} m/px (map scale)`;
+        this.tileEl.style.display = '';
+        this.tileLabel.position.copy(centreDir).multiplyScalar(1.012);
+        tex.needsUpdate = true;
+        attached = true;
+      } else if (!uploadTimer) {
+        uploadTimer = setTimeout(() => {
+          uploadTimer = null;
+          if (current()) tex.needsUpdate = true;
+        }, 110);
+      }
     };
-    for (const [dx, dy] of cells) loadTile(dx, dy, 0);
-    const centerLon = ((cx / n) * 360 - 180);
-    const centerLat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * cy) / n))) * 180) / Math.PI;
-    const cLat = (centerLat * Math.PI) / 180;
-    const cLon = (centerLon * Math.PI) / 180;
-    const centerDir = new THREE.Vector3(
-      Math.cos(cLat) * Math.cos(cLon), Math.sin(cLat), -Math.cos(cLat) * Math.sin(cLon),
-    );
-    const north = new THREE.Vector3(
-      -Math.sin(cLat) * Math.cos(cLon), Math.cos(cLat), Math.sin(cLat) * Math.sin(cLon),
-    );
-    const east = new THREE.Vector3().crossVectors(north, centerDir).normalize();
-    const tileKm = (40075 * Math.cos(cLat)) / n;
-    const size = (tileKm * grid) / 6371;
-    if (this.patchMesh) {
-      this.scene.remove(this.patchMesh);
-      this.patchMesh.geometry.dispose();
-      const oldMat = this.patchMesh.material as THREE.MeshBasicMaterial;
-      oldMat.map?.dispose();
-      oldMat.dispose();
+    const jobs: { x: number; y: number; dx: number; dy: number }[] = [];
+    for (let dy = 0; dy < grid; dy += 1) {
+      for (let dx = 0; dx < grid; dx += 1) {
+        const x = wrapTileX(cx - grid / 2 + dx, zoom);
+        const y = cy - grid / 2 + dy;
+        if (y >= 0 && y < n) jobs.push({ x, y, dx, dy });
+      }
     }
-    this.patchMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(size, size),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 1 }),
-    );
-    const basis = new THREE.Matrix4().makeBasis(east, north, centerDir);
-    this.patchMesh.quaternion.setFromRotationMatrix(basis);
-    this.patchMesh.position.copy(centerDir).multiplyScalar(1.004);
-    this.scene.add(this.patchMesh);
-    const metresPerPixel = (40075016 * Math.cos(cLat)) / (n * 256);
-    this.tileEl.textContent = `z${zoom} · ${metresPerPixel.toFixed(2)} m/px · ${centerLat.toFixed(4)}, ${centerLon.toFixed(4)}`;
-    this.tileEl.style.display = '';
-    this.tileLabel.position.copy(centerDir).multiplyScalar(1.012);
+    jobs.sort((a, b) => (a.dx - grid / 2 + .5) ** 2 + (a.dy - grid / 2 + .5) ** 2
+      - (b.dx - grid / 2 + .5) ** 2 - (b.dy - grid / 2 + .5) ** 2);
+    const drawn = new Set<(typeof jobs)[number]>();
+    void runTileQueue(jobs, 6, current, async (tile) => {
+      const image = await tileImage(imageTileUrl('imagery', zoom, tile.x, tile.y), true);
+      if (!image || !current()) return;
+      ctx.drawImage(image, tile.dx * TILE_SIZE, tile.dy * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+      drawn.add(tile);
+      redraw();
+    }).then(async () => {
+      if (!attached) {
+        tex.dispose();
+        if (current()) this.patchRetryAt = performance.now() + 12_000;
+        return;
+      }
+      if (this.labelsOn && current()) {
+        await runTileQueue(jobs.filter((tile) => drawn.has(tile)), 4, current, async (tile) => {
+          for (const kind of ['road', 'place'] as const) {
+            if (!current()) return;
+            const image = await tileImage(imageTileUrl(kind, zoom, tile.x, tile.y), true);
+            if (!image || !current()) continue;
+            ctx.drawImage(image, tile.dx * TILE_SIZE, tile.dy * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+            redraw();
+          }
+        });
+      }
+    });
   }
 
   render(): void {
@@ -2013,10 +2000,22 @@ export class EarthView {
     const modelScale = Math.max(0.012, this.camera.position.length() * 0.016);
     this.satModel.scale.setScalar(modelScale);
     const globe = this.lunarView === 'globe';
+    if (globe) {
+      const near = this.camera.position.length() < 1.12 ? .003 : .02;
+      if (this.camera.near !== near) {
+        this.camera.near = near;
+        this.camera.updateProjectionMatrix();
+      }
+    }
     if (globe && (this.highQuality || this.camera.position.length() < 2.15)) this.loadEarthDetail();
     this.sats.visible = globe;
     this.shellPoints.visible = globe && this.shellCount > 0;
     this.ground.visible = globe;
+    if (!globe && this.patchMesh) {
+      this.patchMesh.visible = false;
+      this.patchKey = '';
+      this.tileEl.style.display = 'none';
+    }
     this.compareTracks.visible = globe;
     if (this.ellipse) this.ellipse.visible = globe;
     if (this.footprint) this.footprint.visible = globe;

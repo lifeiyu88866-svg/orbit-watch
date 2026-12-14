@@ -507,3 +507,30 @@ body.solid #city-go, body.solid .step {
     max-width: 100%;
   }
 }
+
+.surface-open { border-color: #87d7c7; color: #c1ffed; }
+#surface-dialog {
+  width: min(850px, calc(100% - 18px)); max-height: calc(100dvh - 18px); overflow: auto;
+  padding: clamp(11px, 2.7vw, 22px); border: 1px solid #43746e; border-radius: 16px;
+  color: var(--text); background: #0b1b23; box-shadow: 0 26px 80px #000a;
+}
+#surface-dialog::backdrop { background: #02090dc9; }
+.surface-header { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+.surface-header small { color: #9fe1d0; font-size: 11px; letter-spacing: .12em; }
+.surface-header h2 { font-size: clamp(22px, 5vw, 32px); margin: 4px 0 10px; }
+.surface-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 9px; }
+.surface-actions button, #surface-close { min-height: 42px; min-width: 42px; }
+#surface-scale { flex: 1 1 210px; margin: 2px 0; color: #b8ddda; font-size: 12px; overflow-wrap: anywhere; }
+.surface-viewport { position: relative; height: clamp(245px, 53dvh, 480px); overflow: hidden;
+  background: radial-gradient(ellipse at center, #243c42, #0a181e); border-radius: 9px; touch-action: none; cursor: grab; }
+.surface-viewport:active { cursor: grabbing; }
+#surface-dialog :focus-visible { outline: 2px solid #a5f4e0; outline-offset: 2px; }
+.surface-world, .surface-world img { position: absolute; inset: 0; pointer-events: none; }
+.surface-world img { width: 256px; height: 256px; }
+#surface-status { position: absolute; z-index: 1; left: 8px; bottom: 5px; margin: 0; pointer-events: none;
+  background: #061619d9; color: #d8fee9; border-radius: 5px; padding: 5px; }
+#surface-status:empty { display: none; }
+.surface-footer p { margin: 7px 0 0; font-size: 12px; color: #add2d3; line-height: 1.4; }
+
+.surface-overlay { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; font-size: 13px; }
+.surface-reference { z-index: 1; }

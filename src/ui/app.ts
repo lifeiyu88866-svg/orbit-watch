@@ -40,6 +40,7 @@ import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
 import { spacecraftModelFor } from '../scene/model-library';
 import { mountModelViewer } from './model-viewer';
+import { mountSurfaceImagery } from './surface-imagery';
 
 interface PlaceView {
   lat: number;
@@ -361,6 +362,8 @@ export async function startApp(): Promise<void> {
       detail: `${translate(lang, 'userCoords')}\n${observer.tzNote}`,
     };
   };
+
+  const surfaceImagery = mountSurfaceImagery({ language: () => lang, start: placeOf });
 
   const paintChrome = () => {
     els.play.textContent = playing ? translate(lang, 'pause') : translate(lang, 'play');
@@ -1422,6 +1425,7 @@ export async function startApp(): Promise<void> {
     lang = els.lang.value as Lang;
     applyLanguage(lang);
     modelViewer.translate();
+    surfaceImagery.localize();
     paintLunar();
     renderConsole();
     paintChrome();
@@ -1594,7 +1598,7 @@ export async function startApp(): Promise<void> {
   });
 
   window.addEventListener('keydown', (event) => {
-    if (event.defaultPrevented || modelViewer.isOpen()) return;
+    if (event.defaultPrevented || modelViewer.isOpen() || surfaceImagery.isOpen()) return;
     const target = event.target as HTMLElement | null;
     if (event.key === ' ' && target?.closest('button, a[href]')) return;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return;
@@ -2835,7 +2839,7 @@ export async function startApp(): Promise<void> {
   let fpsSince = performance.now();
   let lastReal = performance.now();
   const frame = (now: number) => {
-    if (modelViewer.isOpen()) {
+    if (modelViewer.isOpen() || surfaceImagery.isOpen()) {
       lastReal = now;
       requestAnimationFrame(frame);
       return;
