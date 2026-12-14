@@ -10,7 +10,7 @@ export interface ScreenObject {
 }
 
 export interface ScreenOptions {
-  lang?: 'en' | 'zh';
+  lang?: string;
   startMs: number;
   windowMinutes: number;
   stepSec: number;
@@ -212,7 +212,7 @@ export interface ScreenInputObject {
 }
 
 export interface RunScreeningOptions {
-  lang?: 'en' | 'zh';
+  lang?: string;
   startMs: number;
   windowMinutes: number;
   coarseStepSec: number;

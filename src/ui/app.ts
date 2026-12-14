@@ -1,7 +1,7 @@
 import type { City, Pass } from '../types';
 import type { PassForecast } from '../orbit/passes';
 import { lookAt, nextPassCountdown } from '../orbit/passes';
-import { asNumber, meanElements, periodMinutes } from '../orbit/metrics';
+import { asNumber, decayRisk, meanElements, periodMinutes } from '../orbit/metrics';
 import { latLonAltToScene } from '../orbit/geo';
 import { compareOrbits, type OrbitSnapshot } from '../orbit/compare';
 import { binDensity, type DensityCell } from '../orbit/density';
@@ -23,6 +23,7 @@ import { ScreeningClient } from '../orbit/screening-client';
 import { ShellClient } from '../orbit/shell-client';
 import { propagateState, sampleOrbit, satrecFromOmm, type StateVector } from '../orbit/propagate';
 import { sunDirectionScene } from '../orbit/sun';
+import { moonPhase } from '../orbit/moon';
 import { loadCityIndex, nearestCity, resolveLocal, suggestCities, type CityIndex } from '../data/cities';
 import { EXTRA_GROUPS, searchNominatim, type OsmPlace } from '../data/celestrak';
 import { Catalog, filterSatellites, type CatalogSort, type OrbitRegime } from '../data/catalog';
@@ -34,6 +35,7 @@ import { drawDensity } from './density-view';
 import { drawDistribution, type DistroPoint } from './distribution';
 import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } from '../data/status';
 import { applyLanguage, detectLanguage, translate, type Lang } from '../i18n';
+import { fetchIpLocation, type IpLocation } from '../data/ip-location';
 import { formatDuration, formatInstant, formatNumber, formatOffset , nextPassInMs, reminderDelayMs } from './format';
 import { EarthView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
@@ -63,8 +65,14 @@ function must<T extends HTMLElement>(id: string): T {
 export async function startApp(): Promise<void> {
   const els = {
     pill: must<HTMLButtonElement>('status-pill'),
-    lang: must<HTMLButtonElement>('lang-btn'),
+    ipInfo: must<HTMLButtonElement>('ip-info'),
+    wallClock: must<HTMLElement>('wall-clock'),
+    kpInfo: must<HTMLElement>('kp-info'),
+    fps: must<HTMLElement>('fps'),
+    lang: must<HTMLSelectElement>('lang-select'),
     fullscreen: must<HTMLButtonElement>('fullscreen'),
+    themeToggle: must<HTMLButtonElement>('theme-toggle'),
+    qualityToggle: must<HTMLButtonElement>('quality-toggle'),
     refresh: must<HTMLButtonElement>('refresh'),
     search: must<HTMLInputElement>('search'),
     watchOnly: must<HTMLInputElement>('watch-only'),
@@ -197,13 +205,18 @@ export async function startApp(): Promise<void> {
   let observer: Observer | null = null;
   let pinned: number[] = [];
   let watchlist: number[] = [];
+  let theme: 'glass' | 'solid' = 'glass';
+  const applyTheme = () => {
+    document.body.classList.toggle('solid', theme === 'solid');
+    els.themeToggle.textContent = translate(lang, theme === 'glass' ? 'themeGlass' : 'themeSolid');
+  };
   const PREFS_KEY = 'orbit-watch-prefs';
   const savePrefs = () => {
     try {
       const coords = observer?.kind === 'coords'
         ? { lat: observer.lat, lon: observer.lon, heightM: observer.heightM }
         : null;
-      localStorage.setItem(PREFS_KEY, JSON.stringify({ coords, visibleOnly: els.visibleOnly.checked, pinned, watchlist }));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ coords, visibleOnly: els.visibleOnly.checked, pinned, watchlist, theme }));
     } catch {
       // storage unavailable; preferences simply do not persist
     }
@@ -214,8 +227,10 @@ export async function startApp(): Promise<void> {
       visibleOnly?: boolean;
       pinned?: number[];
       watchlist?: number[];
+      theme?: string;
     } | null;
     if (prefs?.visibleOnly) els.visibleOnly.checked = true;
+    if (prefs?.theme === 'solid') theme = 'solid';
     watchlist = sanitizeWatchlist(prefs?.watchlist);
     if (Array.isArray(prefs?.pinned)) {
       pinned = prefs.pinned.filter((id) => Number.isInteger(id) && id > 0).slice(-4);
@@ -347,7 +362,7 @@ export async function startApp(): Promise<void> {
     els.fullscreen.textContent = document.fullscreenElement
       ? translate(lang, 'exitFullscreen')
       : translate(lang, 'fullscreen');
-    els.lang.textContent = lang === 'en' ? '中文' : 'EN';
+    els.lang.value = lang;
     document.body.classList.toggle('region', els.modeRegion.checked);
   };
 
@@ -743,7 +758,8 @@ export async function startApp(): Promise<void> {
     els.lat.textContent = state ? `${formatNumber(state.latDeg, 3)}°` : '—';
     els.lon.textContent = state ? `${formatNumber(state.lonDeg, 3)}°` : '—';
     els.apo.textContent = `${formatNumber(mean.apoKm, 1)} km`;
-    els.peri.textContent = `${formatNumber(mean.periKm, 1)} km`;
+    const risk = decayRisk(mean.periKm);
+    els.peri.textContent = `${formatNumber(mean.periKm, 1)} km${risk === 'low' ? '' : ` · ${translate(lang, risk === 'high' ? 'decayHigh' : 'decayElevated')}`}`;
     els.ecc.textContent = formatNumber(ecc, 7);
     const sunSatrec = catalog.satrecFor(selectedId);
     const sunPv = sunSatrec ? propagate(sunSatrec, date) : null;
@@ -986,12 +1002,156 @@ export async function startApp(): Promise<void> {
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
+  let lastIp: IpLocation | null = null;
+  const paintIp = async () => {
+    const loc = await fetchIpLocation();
+    lastIp = loc;
+    if (!loc) {
+      els.ipInfo.textContent = translate(lang, 'ipFailed');
+      return;
+    }
+    const place = [loc.city, loc.region, loc.country].filter(Boolean).join(', ');
+    els.ipInfo.textContent = `${loc.ip} · ${place} · ${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}`;
+    els.ipInfo.title = lang === 'zh'
+      ? '当前出口 IP 及其大致位置（开代理/VPN 时为节点位置，非 GPS）；点击设为观测点并刷新'
+      : 'Current exit IP and approximate location (proxy/VPN node when active, not GPS); click to set as observer and refresh';
+  };
+  els.ipInfo.addEventListener('click', () => {
+    if (lastIp) {
+      els.coordLat.value = lastIp.lat.toFixed(4);
+      els.coordLon.value = lastIp.lon.toFixed(4);
+      els.coordGo.click();
+    }
+    void paintIp();
+  });
+  const paintClock = () => {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const locale = lang === 'zh' ? 'zh-CN' : lang;
+    const date = now.toLocaleDateString(locale, { month: 'short', day: 'numeric', weekday: 'short' });
+    els.wallClock.textContent = `${date} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} · UTC ${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}:${pad(now.getUTCSeconds())}`;
+  };
+  paintClock();
+  window.setInterval(paintClock, 1000);
+  void paintIp();
+  window.setInterval(() => void paintIp(), 60_000);
+  let highQuality = false;
+  let modelOn = true;
+  let cloudsOn = true;
+  let labelsOn = true;
+  const loadKp = async () => {
+    try {
+      const rows = await (await fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json')).json();
+      const last = rows[rows.length - 1];
+      const kp = Number(last.Kp);
+      const level = kp >= 7 ? 'G3+ storm' : kp >= 5 ? 'G1 storm' : kp >= 4 ? 'active' : 'quiet';
+      els.kpInfo.textContent = `Kp ${kp.toFixed(1)} · ${level}`;
+    } catch { els.kpInfo.textContent = 'Kp —'; }
+  };
+  void loadKp();
+  window.setInterval(() => void loadKp(), 30 * 60 * 1000);
+  let radarOn = false;
+  let quakesOn = false;
+  let flightsOn = false;
+  let auroraOn = false;
+  let graticuleOn = true;
+  let starsOn = true;
+  let atmosOn = true;
+  let moonOn = true;
+  let autoRotate = false;
+  try {
+    if (localStorage.getItem('orbit-watch-model') === 'off') {
+      modelOn = false;
+      earth?.setModelVisible(false);
+    }
+    if (localStorage.getItem('orbit-watch-clouds') === 'off') {
+      cloudsOn = false;
+      earth?.setCloudsVisible(false);
+    }
+    if (localStorage.getItem('orbit-watch-atmos') === 'off') {
+      atmosOn = false;
+      earth?.setAtmosVisible(false);
+    }
+    if (localStorage.getItem('orbit-watch-stars') === 'off') {
+      starsOn = false;
+      earth?.setStarsVisible(false);
+    }
+    if (localStorage.getItem('orbit-watch-graticule') === 'off') {
+      graticuleOn = false;
+      earth?.setGraticuleVisible(false);
+    }
+    if (localStorage.getItem('orbit-watch-moon') === 'off') {
+      moonOn = false;
+      earth?.setMoonVisible(false);
+    }
+    if (localStorage.getItem('orbit-watch-rotate') === 'on') {
+      autoRotate = true;
+      earth?.setAutoRotate(true);
+    }
+  } catch {
+    // storage unavailable
+  }
+  const syncLayers = () => {
+    const state: Record<string, boolean> = {
+      labels: labelsOn, radar: radarOn, quakes: quakesOn, flights: flightsOn,
+      aurora: auroraOn, clouds: cloudsOn, stars: starsOn, graticule: graticuleOn,
+    };
+    document.querySelectorAll<HTMLButtonElement>('.layer-btn[data-layer]').forEach((btn) => {
+      btn.classList.toggle('active', Boolean(state[btn.dataset.layer ?? '']));
+    });
+  };
+  const toggleLayer = (name: string) => {
+    if (name === 'labels') { labelsOn = !labelsOn; earth?.setLabelsVisible(labelsOn); }
+    if (name === 'radar') { radarOn = !radarOn; void earth?.setRadarVisible(radarOn); }
+    if (name === 'quakes') { quakesOn = !quakesOn; void earth?.setQuakesVisible(quakesOn); }
+    if (name === 'flights') { flightsOn = !flightsOn; void earth?.setFlightsVisible(flightsOn); }
+    if (name === 'aurora') { auroraOn = !auroraOn; void earth?.setAuroraVisible(auroraOn); }
+    if (name === 'clouds') { cloudsOn = !cloudsOn; earth?.setCloudsVisible(cloudsOn); }
+    if (name === 'stars') { starsOn = !starsOn; earth?.setStarsVisible(starsOn); }
+    if (name === 'graticule') { graticuleOn = !graticuleOn; earth?.setGraticuleVisible(graticuleOn); }
+    syncLayers();
+  };
+  document.querySelectorAll<HTMLButtonElement>('.layer-btn[data-layer]').forEach((btn) => {
+    btn.addEventListener('click', () => toggleLayer(btn.dataset.layer ?? ''));
+  });
+  syncLayers();
+  window.setInterval(() => { if (flightsOn) void earth?.setFlightsVisible(true); }, 60_000);
+  window.setInterval(() => { if (quakesOn) void earth?.setQuakesVisible(true); }, 600_000);
+  window.setInterval(() => { if (auroraOn) void earth?.setAuroraVisible(true); }, 600_000);
+  const applyQuality = () => {
+    earth?.setQuality(highQuality);
+    els.qualityToggle.textContent = highQuality ? '4K ✓' : '4K';
+    els.qualityToggle.classList.toggle('ok', highQuality);
+    try {
+      localStorage.setItem('orbit-watch-quality', highQuality ? '4k' : 'auto');
+    } catch {
+      // storage unavailable
+    }
+  };
+  els.qualityToggle.addEventListener('click', () => {
+    highQuality = !highQuality;
+    applyQuality();
+  });
+  try {
+    if (localStorage.getItem('orbit-watch-quality') === '4k') {
+      highQuality = true;
+      applyQuality();
+    }
+  } catch {
+    // storage unavailable
+  }
+  els.themeToggle.addEventListener('click', () => {
+    theme = theme === 'glass' ? 'solid' : 'glass';
+    applyTheme();
+    savePrefs();
+  });
+  applyTheme();
   els.prefsExport.addEventListener('click', () => {
     const coords = observer?.kind === 'coords'
       ? { lat: observer.lat, lon: observer.lon, heightM: observer.heightM }
       : null;
     const blob = new Blob(
-      [serializePrefs({ watchlist, pinned, coords, visibleOnly: els.visibleOnly.checked })],
+      [serializePrefs({ watchlist, pinned, coords, visibleOnly: els.visibleOnly.checked, theme })],
       { type: 'application/json;charset=utf-8' },
     );
     const url = URL.createObjectURL(blob);
@@ -1015,6 +1175,8 @@ export async function startApp(): Promise<void> {
       watchlist = prefs.watchlist;
       pinned = prefs.pinned;
       els.visibleOnly.checked = prefs.visibleOnly;
+      theme = prefs.theme;
+      applyTheme();
       if (prefs.coords) {
         els.coordLat.value = String(prefs.coords.lat);
         els.coordLon.value = String(prefs.coords.lon);
@@ -1064,7 +1226,7 @@ export async function startApp(): Promise<void> {
   });
   els.focusCity.addEventListener('click', () => {
     const view = placeOf();
-    if (view) earth?.focus(view.lat, view.lon);
+    if (view) earth?.focus(view.lat, view.lon, 1.05);
   });
   els.city.addEventListener('input', () => {
     if (!cityIndex) return;
@@ -1248,8 +1410,9 @@ export async function startApp(): Promise<void> {
     paintChrome();
   });
   document.addEventListener('fullscreenchange', () => paintChrome());
-  els.lang.addEventListener('click', () => {
-    lang = lang === 'en' ? 'zh' : 'en';
+  els.lang.value = lang;
+  els.lang.addEventListener('change', () => {
+    lang = els.lang.value as Lang;
     applyLanguage(lang);
     renderConsole();
     paintChrome();
@@ -1328,6 +1491,89 @@ export async function startApp(): Promise<void> {
     if (event.key === 'f' || event.key === 'F') {
       els.fullscreen.click();
     }
+    if (event.key === 't' || event.key === 'T') {
+      els.themeToggle.click();
+    }
+    if (event.key === 'q' || event.key === 'Q') {
+      els.qualityToggle.click();
+    }
+    if (event.key === 'm' || event.key === 'M') {
+      modelOn = !modelOn;
+      earth?.setModelVisible(modelOn);
+      try { localStorage.setItem('orbit-watch-model', modelOn ? 'on' : 'off'); } catch { /* ignore */ }
+    }
+    if (event.key === 'l' || event.key === 'L') {
+      earth?.focusMoon();
+    }
+    if (event.key === 'p' || event.key === 'P') {
+      must<HTMLButtonElement>('snapshot').click();
+    }
+    if (event.key === 'o' || event.key === 'O') {
+      autoRotate = !autoRotate;
+      earth?.setAutoRotate(autoRotate);
+      try { localStorage.setItem('orbit-watch-rotate', autoRotate ? 'on' : 'off'); } catch { /* ignore */ }
+    }
+    if (event.key === 'r' || event.key === 'R') {
+      earth?.resetView();
+    }
+    if (event.key === 'n' || event.key === 'N') {
+      moonOn = !moonOn;
+      earth?.setMoonVisible(moonOn);
+      try { localStorage.setItem('orbit-watch-moon', moonOn ? 'on' : 'off'); } catch { /* ignore */ }
+    }
+    if (event.key === 'a' || event.key === 'A') {
+      atmosOn = !atmosOn;
+      earth?.setAtmosVisible(atmosOn);
+      try { localStorage.setItem('orbit-watch-atmos', atmosOn ? 'on' : 'off'); } catch { /* ignore */ }
+    }
+    if (event.key === 's' || event.key === 'S') {
+      starsOn = !starsOn;
+      earth?.setStarsVisible(starsOn);
+      try { localStorage.setItem('orbit-watch-stars', starsOn ? 'on' : 'off'); } catch { /* ignore */ }
+    }
+    if (event.key === 'g' || event.key === 'G') {
+      graticuleOn = !graticuleOn;
+      earth?.setGraticuleVisible(graticuleOn);
+      try { localStorage.setItem('orbit-watch-graticule', graticuleOn ? 'on' : 'off'); } catch { /* ignore */ }
+    }
+    if (event.key === 'u' || event.key === 'U') {
+      auroraOn = !auroraOn;
+      void earth?.setAuroraVisible(auroraOn);
+    }
+    if (event.key === 'j' || event.key === 'J') {
+      flightsOn = !flightsOn;
+      void earth?.setFlightsVisible(flightsOn);
+    }
+    if (event.key === 'e' || event.key === 'E') {
+      quakesOn = !quakesOn;
+      void earth?.setQuakesVisible(quakesOn);
+    }
+    if (event.key === 'v' || event.key === 'V') {
+      radarOn = !radarOn;
+      void earth?.setRadarVisible(radarOn);
+    }
+    if (/^[1-9]$/.test(event.key) && earth) {
+      const slot = `orbit-watch-view-${event.key}`;
+      if (event.shiftKey) {
+        try { localStorage.setItem(slot, JSON.stringify(earth.getView())); } catch { /* ignore */ }
+      } else {
+        try {
+          const saved = JSON.parse(localStorage.getItem(slot) ?? 'null');
+          if (saved) earth.focus(saved.lat, saved.lon, saved.dist);
+        } catch { /* ignore */ }
+      }
+    }
+    if (event.key === 'b' || event.key === 'B') {
+      labelsOn = !labelsOn;
+      earth?.setLabelsVisible(labelsOn);
+      try { localStorage.setItem('orbit-watch-labels', labelsOn ? 'on' : 'off'); } catch { /* ignore */ }
+    }
+    if (event.key === 'c' || event.key === 'C') {
+      cloudsOn = !cloudsOn;
+      earth?.setCloudsVisible(cloudsOn);
+      try { localStorage.setItem('orbit-watch-clouds', cloudsOn ? 'on' : 'off'); } catch { /* ignore */ }
+    }
+    syncLayers();
     if ((event.key === 'w' || event.key === 'W') && selectedId) {
       watchlist = toggleWatchlist(watchlist, selectedId);
       savePrefs();
@@ -2463,6 +2709,8 @@ export async function startApp(): Promise<void> {
     });
 
   let lastPanel = 0;
+  let fpsFrames = 0;
+  let fpsSince = performance.now();
   let lastReal = performance.now();
   const frame = (now: number) => {
     const dt = Math.min(0.05, (now - lastReal) / 1000);
@@ -2547,10 +2795,17 @@ export async function startApp(): Promise<void> {
       marker.altKm = state.altKm;
       marker.role = id === 25544 ? 'iss' : id === selectedId ? 'selected' : 'sat';
       marker.selected = id === selectedId;
+      marker.name = catalog.byId.get(id)?.name ?? '';
       markerCount += 1;
     }
     const markers = markerPool.slice(0, markerCount);
     earth?.setSun(sunDirectionScene(date));
+    earth?.setMoonDate(date.getTime());
+    const phase = moonPhase(date);
+    const moonInfo = document.getElementById('moon-info');
+    if (moonInfo) {
+      moonInfo.textContent = `Moon age ${phase.ageDays.toFixed(1)} d · ${Math.round(phase.illumination * 100)}% lit`;
+    }
     earth?.syncMarkers(markers);
     updateTracks(date);
     const historyMinutes = Number(els.historyWindow.value) || 90;
@@ -2578,18 +2833,32 @@ export async function startApp(): Promise<void> {
       drawMap();
       paintLayers();
     }
-    if (!scrubbing) els.scrub.value = String(timeToSlider(simMs));
+    if (!scrubbing) {
+      const slider = String(timeToSlider(simMs));
+      if (els.scrub.value !== slider) els.scrub.value = slider;
+    }
     const offset = simMs - Date.now();
     const realtime = followNow && (!playing || speed === 1);
-    els.clock.textContent = formatUtc(simMs);
-    els.clockMode.textContent = realtime ? translate(lang, 'realtime') : `${translate(lang, 'simulated')} ${formatOffset(offset, lang)}`;
-    els.clockMode.className = realtime ? 'live' : '';
+    const clockText = formatUtc(simMs);
+    if (els.clock.textContent !== clockText) els.clock.textContent = clockText;
+    const modeText = realtime ? translate(lang, 'realtime') : `${translate(lang, 'simulated')} ${formatOffset(offset, lang)}`;
+    if (els.clockMode.textContent !== modeText) els.clockMode.textContent = modeText;
+    const modeClass = realtime ? 'live' : '';
+    if (els.clockMode.className !== modeClass) els.clockMode.className = modeClass;
     if (now - lastPanel > 150) {
       paintMetrics(date);
       paintBanner();
       lastPanel = now;
     }
     earth?.render();
+    fpsFrames += 1;
+    if (now - fpsSince >= 500) {
+      const fps = Math.round((fpsFrames * 1000) / (now - fpsSince));
+      els.fps.textContent = `${fps} FPS`;
+      els.fps.className = `pill num ${fps >= 50 ? 'ok' : fps >= 25 ? 'warn' : 'bad'}`;
+      fpsFrames = 0;
+      fpsSince = now;
+    }
     if (now - lastHashAt > 1000) {
       lastHashAt = now;
       const external = parseUrlState(window.location.hash);

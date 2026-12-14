@@ -29,3 +29,10 @@ export function parseEpochMs(epoch: string): number {
   const withZone = /[zZ]$|[+-]\d\d:?\d\d$/.test(trimmed) ? trimmed : `${trimmed}Z`;
   return Date.parse(withZone);
 }
+
+/** Rough decay-risk band from mean perigee altitude. Not a reentry prediction. */
+export function decayRisk(periKm: number): 'high' | 'elevated' | 'low' {
+  if (periKm < 250) return 'high';
+  if (periKm < 400) return 'elevated';
+  return 'low';
+}

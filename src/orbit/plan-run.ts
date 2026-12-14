@@ -13,7 +13,7 @@ export interface PlanInputItem {
 }
 
 export interface RunPlanOptions {
-  lang?: 'en' | 'zh';
+  lang?: string;
   observer: ObserverSite;
   observerLabel: string | null;
   startMs: number;

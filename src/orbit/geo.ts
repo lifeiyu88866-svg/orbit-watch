@@ -48,8 +48,8 @@ export function isVisibleFromCamera(point: SceneVec, camera: SceneVec, occluderR
  * is clear headroom, and never exceeds the display ratio cap.
  */
 export function adaptivePixelRatio(current: number, frameMs: number, maxRatio: number): number {
-  if (frameMs > 50 && current > 0.75) return Math.max(0.75, current - 0.25);
-  if (frameMs < 20 && current < maxRatio) return Math.min(maxRatio, current + 0.25);
+  if (frameMs > 34 && current > 0.6) return Math.max(0.6, current - 0.25);
+  if (frameMs < 17 && current < maxRatio) return Math.min(maxRatio, current + 0.25);
   return current;
 }
 

@@ -41,7 +41,7 @@ export function observationPlan(args: {
   minElevationDeg: number;
   mode: string;
   items: PlanItem[];
-  lang?: 'en' | 'zh';
+  lang?: string;
 }): ObservationPlan {
   const assumptions = args.lang === 'zh'
     ? [
