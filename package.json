@@ -15,6 +15,7 @@
     "test": "vitest run",
     "prepare-data": "node scripts/prepare-data.mjs",
     "typecheck": "tsc --noEmit",
+    "check:observing": "node scripts/check-observing.mjs",
     "browser-check": "node scripts/browser-check.mjs",
     "verify-legacy": "node scripts/verify-legacy.mjs",
     "dist:win": "npm run build && electron-builder --win portable",

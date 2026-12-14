@@ -453,6 +453,8 @@ export function mountTonight(hooks: Hooks) {
   dialog.addEventListener('close', () => {
     serial += 1;
     weather.cancel();
+    // A queued close event must not close the list just opened from the globe.
+    if (plans.isStandaloneOpen()) return;
     guide.close();
     plans.close();
     if (!handingOff) opener.focus({preventScroll: true});

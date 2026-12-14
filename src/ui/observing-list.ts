@@ -216,5 +216,6 @@ export function mountObservingList(opts: Options) {
   });
   localize();
 
-  return { add, find, show, localize, close:()=>{ if(dialog.open)dialog.close(); } };
+  return { add, find, show, localize, isStandaloneOpen:()=>dialog.open && launch===shortcut,
+    close:()=>{ if(dialog.open)dialog.close(); } };
 }
