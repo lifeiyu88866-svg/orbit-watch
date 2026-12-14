@@ -625,3 +625,15 @@ body.solid #city-go, body.solid .step {
 .solar-phase input {
   grid-column: 1 / -1; width: 100%; margin: 0; min-height: 32px; accent-color: #efc58f;
 }
+
+.solar-terrain {
+  display: grid; gap: 5px; padding: 9px 0 11px; border-top: 1px solid #2f465a;
+  color: #bcd1de; font-size: 12px;
+}
+.solar-terrain[hidden], #solar-landmarks[hidden] { display: none; }
+.solar-terrain select {
+  width: 100%; min-height: 38px; padding: 4px 7px; color: #e4edf6; background: #13263a;
+}
+.solar-terrain small { color: #96b0c5; }
+#solar-landmarks { display: flex; gap: 5px; flex-wrap: wrap; }
+#solar-landmarks button { min-height: 40px; padding: 5px 8px; font-size: 12px; }

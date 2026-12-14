@@ -393,6 +393,16 @@
               <span id="solar-phase-label">Lighting angle</span><output id="solar-phase-value" for="solar-phase"></output>
               <input id="solar-phase" type="range" min="15" max="160" step="1" aria-labelledby="solar-phase-label">
             </label>
+            <div id="solar-terrain-field" class="solar-terrain" hidden>
+              <label for="solar-terrain" id="solar-terrain-label">Terrain relief</label>
+              <select id="solar-terrain" class="ghost" aria-describedby="solar-terrain-source">
+                <option value="0">Off</option>
+                <option value="1">Actual height (1×)</option>
+                <option value="4" selected>Enhanced relief (4×)</option>
+              </select>
+              <small id="solar-terrain-source"></small>
+              <div id="solar-landmarks"></div>
+            </div>
             <button id="solar-earth-moon" class="ghost" type="button">Open Earth–Moon</button>
           </aside>
         </div>

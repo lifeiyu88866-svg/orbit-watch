@@ -13,7 +13,7 @@ const browser = await chromium.launch({
 });
 
 async function fresh(viewport, mobile = false) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: process.env.SOLAR_DETAIL_DIR ? 1.65 : 1, locale: 'zh-CN', serviceWorkers: 'block', hasTouch: mobile, isMobile: mobile });
+  const context = await browser.newContext({ viewport, deviceScaleFactor: (process.env.SOLAR_DETAIL_DIR || process.env.SOLAR_TERRAIN_DIR) ? 1.65 : 1, locale: 'zh-CN', serviceWorkers: 'block', hasTouch: mobile, isMobile: mobile });
   const page = await context.newPage();
   const requests = new Set();
   const errors = [];
@@ -85,6 +85,26 @@ try {
     assert.match(await p.locator('#solar-diameter').textContent(), /[0-9].*km/);
     const loadedTitle = await p.locator('#solar-selected').textContent();
     assert.equal(await p.locator(`#solar-bodies [data-body="${id}"]`).textContent(), loadedTitle);
+    if (id === 'mercury' || id === 'mars') {
+      assert(d.requests.has('/textures/solar/' + id + '-elevation.webp'));
+      assert(d.requests.has('/textures/solar/' + id + '-slopes.webp'));
+      assert.equal(await p.locator(viewer).getAttribute('data-terrain'), 'ready');
+      const beforeFocus = await imageOf(p, viewer);
+      await activate(p, '#solar-landmarks > button:first-child');
+      const focused = await imageOf(p, viewer);
+      assert(!beforeFocus.equals(focused), 'Landmark must move the real globe camera');
+      assert.equal(await p.locator('#solar-terrain').inputValue(), '4');
+      await p.locator('#solar-terrain').selectOption('0');
+      assert(!focused.equals(await imageOf(p, viewer)), 'Relief must affect the rendered pixels');
+      if (process.env.SOLAR_TERRAIN_DIR) {
+        await mkdir(process.env.SOLAR_TERRAIN_DIR, {recursive:true});
+        await writeFile(process.env.SOLAR_TERRAIN_DIR + '/' + id + '-flat.png', await imageOf(p, viewer, 1.5));
+      }
+      await p.locator('#solar-terrain').selectOption('1');
+      assert.equal(await p.locator('#solar-terrain').inputValue(), '1');
+      await p.locator('#solar-terrain').selectOption('4');
+      if (process.env.SOLAR_TERRAIN_DIR) await writeFile(process.env.SOLAR_TERRAIN_DIR + '/' + id + '-terrain.png', await imageOf(p, viewer, 1.5));
+    }
   }
   assert(d.requests.has('/textures/solar/saturn-rings.webp'));
   await activate(p, '#solar-bodies [data-body="saturn"]');
@@ -115,7 +135,7 @@ try {
   assert.equal(await p.locator('#stage').getAttribute('data-lunar-view'), 'pair');
   assert.deepEqual(d.errors, []);
   await d.context.close();
-  console.log('PASS desktop: nine bodies, rings, Earth layers, lighting, zoom, rotation, both orbit scales, time and Earth–Moon handoff');
+  console.log('PASS desktop: nine bodies, real DEMs, landmark cameras and relief pixels, rings, Earth layers, lighting, zoom, rotation, orbits and Earth–Moon handoff');
 
   const m = await fresh({width:390,height:844},true);
   const q=m.page;
@@ -130,6 +150,9 @@ try {
   const nearRect=await q.locator(viewer).boundingBox();
   assert(nearRect.width < 390);
   assert(await q.locator('#solar-phase').isVisible());
+  await q.locator('#solar-terrain').selectOption('1');
+  assert.equal(await q.locator('#solar-terrain').inputValue(), '1');
+  await tap(q, '#solar-landmarks > button:first-child');
   await tap(q, '#solar-zoom-in');
   await tap(q, '#solar-day-forward');
   assert.match(await q.locator('#solar-time').textContent(), /2026-12-15/);

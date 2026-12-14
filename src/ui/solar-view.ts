@@ -12,6 +12,10 @@ import {
   addEarthNight, addSaturnRingShadow, makeEarthClouds, makeSaturnRingMaterial,
   makeSolarPhotosphere, solarStudioDirection, SOLAR_DEFAULT_PHASE,
 } from '../scene/solar-materials';
+import {
+  applyPlanetTerrain, DEFAULT_TERRAIN_FACTOR, setTerrainFactor, SOLAR_TERRAIN, terrainLocation,
+  type TerrainFactor,
+} from '../scene/solar-terrain';
 
 interface Hooks {
   language(): Lang;
@@ -23,6 +27,10 @@ interface Hooks {
 type Mode = 'orbit' | 'inspect';
 
 const planetTexture = (body: SolarId) => `/textures/solar/${body}.webp`;
+const LANDMARKS = {
+  mars: [[18.65, -133.8, '奥林帕斯山', 'Olympus Mons'], [-14, -64, '水手谷', 'Valles Marineris']],
+  mercury: [[30.5, 162.7, '卡洛里斯盆地', 'Caloris Basin']],
+} as const;
 
 function vector(p: SolarVec) { return new THREE.Vector3(p.x, p.y, p.z); }
 
@@ -40,6 +48,14 @@ export function mountSolarView(hooks: Hooks) {
   const credits = get('credit');
   const planetNav = get('bodies');
   const phase = get<HTMLInputElement>('phase');
+  const terrainControl = get<HTMLSelectElement>('terrain');
+  const landmarks = get('landmarks');
+  let terrainFactor = DEFAULT_TERRAIN_FACTOR;
+  let terrainObject: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
+  let terrainBody: SolarBody | null = null;
+  let paintedLandmarks: SolarId | null = null;
+  const yAxis = new THREE.Vector3(0, 1, 0);
+  let focusYaw = 0;
   const sunDirection = solarStudioDirection(SOLAR_DEFAULT_PHASE, new THREE.Vector3());
   const localSun = new THREE.Vector3();
   const inverseRotation = new THREE.Quaternion();
@@ -74,6 +90,7 @@ export function mountSolarView(hooks: Hooks) {
 
   function syncSun() {
     solarStudioDirection(Number(phase.value), sunDirection);
+    sunDirection.applyAxisAngle(yAxis, focusYaw);
     key.position.copy(sunDirection).multiplyScalar(5);
     if (detail) localSun.copy(sunDirection).applyQuaternion(inverseRotation.copy(detail.quaternion).invert());
     get('phase-value').textContent = `${phase.value}°`;
@@ -167,6 +184,7 @@ export function mountSolarView(hooks: Hooks) {
     controls.target.set(0, 0, 0);
     camera.up.set(0, 1, 0);
     if (mode === 'inspect') {
+      focusYaw = 0;
       const isSaturn = selected.id === 'saturn';
       const distance = (isSaturn ? 5.98 : 3.58) / portrait;
       camera.position.set(distance * .25, distance * (isSaturn ? .43 : .22), distance);
@@ -181,7 +199,20 @@ export function mountSolarView(hooks: Hooks) {
       controls.maxDistance = 230;
     }
     controls.update();
-    render();
+    if (mode === 'inspect') syncSun();
+    else render();
+  }
+
+  function focusTerrain(lat: number, lon: number) {
+    if (!terrainObject || !terrainBody || !controls) return;
+    const point = terrainObject.localToWorld(terrainLocation(terrainBody, lat, lon));
+    const portrait = Math.min(1, Math.max(.53, camera.aspect));
+    controls.target.set(0, 0, 0);
+    camera.position.copy(point).setLength(2.86 / portrait);
+    focusYaw = Math.atan2(point.x, point.z) - THREE.MathUtils.degToRad(15);
+    phase.value = '67';
+    controls.update();
+    syncSun();
   }
 
   function ensureRenderer() {
@@ -239,6 +270,9 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function clearDetail() {
+    terrainObject = null;
+    terrainBody = null;
+    viewport.dataset.terrain = 'none';
     if (!detail) return;
     detailGroup.remove(detail);
     detail.traverse((child) => {
@@ -255,6 +289,7 @@ export function mountSolarView(hooks: Hooks) {
     const token = ++loadToken;
     clearDetail();
     const body = selected;
+    const terrain = SOLAR_TERRAIN[body.id];
     const base = new THREE.Group();
     // Obliquity is used for presentation; the texture is not phased to a
     // live subsolar longitude and the viewer is free to change camera angle.
@@ -262,9 +297,11 @@ export function mountSolarView(hooks: Hooks) {
     const material = body.id === 'sun'
       ? makeSolarPhotosphere(null)
       : new THREE.MeshStandardMaterial({ color: body.color, roughness: .94, metalness: 0 });
-    const object = new THREE.Mesh(makeSolarBodyGeometry(body), material);
+    const object = new THREE.Mesh(makeSolarBodyGeometry(body, terrain ? 256 : 128), material);
     // Put Jupiter's Great Red Spot on the lit side of the initial view.
     if (body.id === 'jupiter') object.rotation.y = -.66;
+    if (body.id === 'mars') object.rotation.y = .34;
+    if (body.id === 'mercury') object.rotation.y = 2.15;
     const limb = buildSolarLimb(body.id, sunDirection);
     limb.scale.y = body.polar / body.radius;
     base.add(object, limb);
@@ -284,6 +321,12 @@ export function mountSolarView(hooks: Hooks) {
     const primary = [
       readTexture(planetTexture(body.id)).then((map) => {
         if (!isCurrent()) return;
+        if (body.id === 'mercury') {
+          // The older imagery starts at 0°E. Match the DEM's -180° seam.
+          map.wrapS = THREE.RepeatWrapping;
+          map.offset.x = .5;
+          map.needsUpdate = true;
+        }
         material.map = map;
         material.color.setHex(0xffffff);
         material.needsUpdate = true;
@@ -302,6 +345,24 @@ export function mountSolarView(hooks: Hooks) {
       }));
     }
     const extras: Promise<void>[] = [];
+    if (terrain && material instanceof THREE.MeshStandardMaterial) {
+      viewport.dataset.terrain = 'loading';
+      extras.push(Promise.all([
+        readTexture(`/textures/solar/${body.id}-elevation.webp`, true),
+        readTexture(`/textures/solar/${body.id}-slopes.webp`, true),
+      ]).then(([height, slope]) => {
+        if (!isCurrent()) return;
+        applyPlanetTerrain(material, height, slope);
+        setTerrainFactor(material, terrain, body.radius, terrainFactor);
+        terrainObject = object as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+        terrainBody = body;
+        viewport.dataset.terrain = 'ready';
+        render();
+      }).catch((err) => {
+        if (isCurrent()) viewport.dataset.terrain = 'unavailable';
+        throw err;
+      }));
+    }
     if (body.id === 'earth' && material instanceof THREE.MeshStandardMaterial) {
       const earthTex = (url: string, linear: boolean, set: (map: THREE.Texture) => void) =>
         readTexture(url, linear).then((map) => {
@@ -368,6 +429,37 @@ export function mountSolarView(hooks: Hooks) {
     get('reset-view').textContent = t('重置视角', 'Reset view');
     get('phase-label').textContent = t('光照角度', 'Lighting angle');
     get('phase-field').hidden = mode !== 'inspect' || selected.id === 'sun' || viewError;
+    const terrain = SOLAR_TERRAIN[selected.id];
+    const terrainVisible = mode === 'inspect' && !viewError && !!terrain;
+    get('terrain-field').hidden = !terrainVisible;
+    terrainControl.disabled = viewport.dataset.terrain !== 'ready';
+    get('terrain-label').textContent = t('地形起伏', 'Terrain relief');
+    terrainControl.options[0].text = t('关闭地形', 'Terrain off');
+    terrainControl.options[1].text = t('实际高程（1×）', 'Actual height (1×)');
+    terrainControl.options[2].text = t('增强起伏（4×）', 'Enhanced relief (4×)');
+    get('terrain-source').textContent = viewport.dataset.terrain === 'unavailable'
+      ? t('地形未加载', 'Terrain unavailable')
+      : viewport.dataset.terrain === 'loading'
+        ? t('正在加载实测高程…', 'Loading measured elevations…')
+        : terrain?.source ?? '';
+    const showLandmarks = terrainVisible && viewport.dataset.terrain === 'ready'
+      && (selected.id === 'mars' || selected.id === 'mercury');
+    if (showLandmarks && (selected.id === 'mars' || selected.id === 'mercury')) {
+      if (paintedLandmarks !== selected.id || landmarks.dataset.lang !== hooks.language()) {
+        const buttons = LANDMARKS[selected.id].map(([lat, lon, zh, en]) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'ghost';
+          button.textContent = t(zh, en);
+          button.addEventListener('click', () => focusTerrain(lat, lon));
+          return button;
+        });
+        landmarks.replaceChildren(...buttons);
+        landmarks.dataset.lang = hooks.language();
+        paintedLandmarks = selected.id;
+      }
+      landmarks.hidden = false;
+    } else landmarks.hidden = true;
     get('zoom').hidden = mode !== 'inspect' || viewError;
     get('zoom-in').setAttribute('aria-label', t('放大近景', 'Zoom in'));
     get('zoom-out').setAttribute('aria-label', t('缩小近景', 'Zoom out'));
@@ -507,6 +599,13 @@ export function mountSolarView(hooks: Hooks) {
   get('top-view').addEventListener('click', () => home(true));
   get('reset-view').addEventListener('click', () => home());
   phase.addEventListener('input', syncSun);
+  terrainControl.addEventListener('change', () => {
+    const value = Number(terrainControl.value);
+    terrainFactor = value === 0 || value === 1 ? value : DEFAULT_TERRAIN_FACTOR;
+    if (!terrainObject || !terrainBody) return;
+    setTerrainFactor(terrainObject.material, SOLAR_TERRAIN[terrainBody.id]!, terrainBody.radius, terrainFactor);
+    render();
+  });
   function zoomBy(factor: number) {
     if (!controls || mode !== 'inspect') return;
     const delta = camera.position.clone().sub(controls.target);
