@@ -9,6 +9,7 @@ import { groundProjection } from '../orbit/groundtrack';
 import { compareLegacySets, downsampleSets, loadLegacyArchive, summarizeLegacySets, yearlyFirstSets, type TleSet } from '../orbit/legacy';
 import { sampleHistory } from '../orbit/history';
 import { runForecast, runPlan } from '../orbit/plan-run';
+import { mountTonight } from './tonight';
 import { isSunlit, sunDirectionEci } from '../orbit/visibility';
 import { sampleSkyPath, skyPointXY } from '../orbit/sky';
 import { passesToIcs } from '../orbit/ics';
@@ -914,6 +915,50 @@ export async function startApp(): Promise<void> {
     schedulePasses();
   };
 
+  const tonight = mountTonight({
+    language: () => lang,
+    place: placeOf,
+    search: (query) => {
+      if (!cityIndex) return null;
+      const match = resolveLocal(cityIndex, query);
+      if (match.chosen) return [match.chosen];
+      if (match.options.length) return match.options.slice(0, 8);
+      return suggestCities(cityIndex, query, 8);
+    },
+    choose: (city) => chooseSuggestion({ kind: 'city', city }),
+    entries: () => catalog.entries,
+    current: () => selectedId,
+    forecast: async (item, options) => {
+      try {
+        if (!screeningClient) screeningClient = new ScreeningClient();
+        return (await screeningClient.forecast(item, options)).forecast;
+      } catch {
+        return runForecast(item, options);
+      }
+    },
+    preview: (id, peak, place) => {
+      selectedId = id;
+      playing = false;
+      followNow = false;
+      simMs = peak;
+      trackKey = '';
+      lastHistoryKey = '';
+      covered = false;
+      ensureSpan();
+      els.viewGlobe.click();
+      earth?.focus(place.lat, place.lon);
+      propOne(id, new Date(peak));
+      paintList();
+      paintChrome();
+      paintMetrics(new Date(peak));
+      ensureSatcat();
+      schedulePasses();
+      const stage = must('stage');
+      stage.scrollIntoView({ block: 'center' });
+      els.viewGlobe.focus({ preventScroll: true });
+    },
+  });
+
   const commitCity = async (query: string) => {
     const trimmed = query.trim();
     if (!trimmed) return;
@@ -1428,6 +1473,7 @@ export async function startApp(): Promise<void> {
     modelViewer.translate();
     surfaceImagery.localize();
     solarViewer.localize();
+    tonight.localize();
     paintLunar();
     renderConsole();
     paintChrome();
@@ -1608,7 +1654,7 @@ export async function startApp(): Promise<void> {
   });
 
   window.addEventListener('keydown', (event) => {
-    if (event.defaultPrevented || modelViewer.isOpen() || surfaceImagery.isOpen() || solarViewer.isOpen()) return;
+    if (event.defaultPrevented || modelViewer.isOpen() || surfaceImagery.isOpen() || solarViewer.isOpen() || tonight.isOpen()) return;
     const target = event.target as HTMLElement | null;
     if (event.key === ' ' && target?.closest('button, a[href]')) return;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return;
@@ -2498,6 +2544,7 @@ export async function startApp(): Promise<void> {
     paintBanner();
     ensureSatcat();
     schedulePasses();
+    tonight.catalogReady();
   });
 
   const rebuildStarlink = () => {
@@ -2839,6 +2886,7 @@ export async function startApp(): Promise<void> {
   const citiesPromise = loadCityIndex()
     .then((index) => {
       cityIndex = index;
+      tonight.citiesReady();
     })
     .catch(() => {
       els.cityNote.textContent = translate(lang, 'citiesFail');
@@ -2849,7 +2897,7 @@ export async function startApp(): Promise<void> {
   let fpsSince = performance.now();
   let lastReal = performance.now();
   const frame = (now: number) => {
-    if (modelViewer.isOpen() || surfaceImagery.isOpen()) {
+    if (modelViewer.isOpen() || surfaceImagery.isOpen() || tonight.isOpen()) {
       lastReal = now;
       requestAnimationFrame(frame);
       return;

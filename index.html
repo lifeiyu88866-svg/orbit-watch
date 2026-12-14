@@ -107,6 +107,7 @@
         <canvas id="distro" hidden></canvas>
         <div id="labels"></div>
         <div id="view-bar">
+          <button id="tonight-open" class="ghost tonight-open" type="button" aria-haspopup="dialog" aria-controls="tonight-dialog">Tonight’s sky</button>
           <button id="view-globe" class="ghost on" type="button" data-i18n="viewGlobe">Globe</button>
           <button id="surface-open" class="ghost surface-open" type="button" aria-haspopup="dialog" aria-controls="surface-dialog">Street imagery</button>
           <button id="solar-open" class="ghost solar-open" type="button" aria-haspopup="dialog" aria-controls="solar-dialog">Solar system</button>
@@ -195,6 +196,7 @@
         </div>
         <section id="module-passes" class="passes">
           <h2 data-i18n="passTitle">Pass prediction</h2>
+          <button id="tonight-current" class="ghost tonight-open" type="button" aria-haspopup="dialog" aria-controls="tonight-dialog">Tonight for this satellite</button>
           <div class="city-box">
             <input id="city-input" type="text" data-i18n-placeholder="cityPh" placeholder="City, e.g. 北京 / Shanghai / Singapore" autocomplete="off" />
             <button id="city-go" type="button" data-i18n="resolve">Resolve</button>
@@ -357,6 +359,41 @@
           <button id="help-close" type="button" data-i18n="close">Close</button>
         </div>
       </div>
+      <dialog id="tonight-dialog" aria-labelledby="tonight-title" aria-describedby="tonight-intro">
+        <header class="tonight-head">
+          <div><p class="tonight-kicker">ORBIT WATCH / FIELD GUIDE</p><h2 id="tonight-title">Tonight’s sky</h2></div>
+          <button id="tonight-close" class="ghost" type="button" aria-label="Close" autofocus>×</button>
+        </header>
+        <p id="tonight-intro"></p>
+        <div class="tonight-pickers">
+          <form id="tonight-form">
+            <label id="tonight-city-label" for="tonight-city">Observing city</label>
+            <div class="tonight-input">
+              <input id="tonight-city" type="search" maxlength="120" required autocomplete="off">
+              <button id="tonight-search" class="ghost" type="submit">Find city</button>
+            </div>
+            <div id="tonight-cities" class="tonight-chips"></div>
+            <div id="tonight-choices" class="tonight-choices" aria-live="polite"></div>
+          </form>
+          <form id="tonight-target-form">
+            <label id="tonight-target-label" for="tonight-target-query">Satellite</label>
+            <div class="tonight-input">
+              <input id="tonight-target-query" type="search" maxlength="64" required autocomplete="off">
+              <button id="tonight-target-search" class="ghost" type="submit">Find satellite</button>
+            </div>
+            <div id="tonight-targets" class="tonight-chips"></div>
+            <div id="tonight-target-choices" class="tonight-choices" aria-live="polite"></div>
+          </form>
+        </div>
+        <div class="tonight-controls">
+          <label><input id="tonight-visible" type="checkbox" checked> <span id="tonight-visible-label">Good lighting only</span></label>
+          <label><span id="tonight-sort-label">Sort</span> <select id="tonight-order"><option value="earliest">Earliest first</option><option value="highest">Highest first</option></select></label>
+        </div>
+        <p id="tonight-place"></p>
+        <p id="tonight-status" role="status"></p>
+        <section id="tonight-results" aria-label="Predicted passes"></section>
+        <p id="tonight-note"></p>
+      </dialog>
       <dialog id="solar-dialog" aria-labelledby="solar-title" aria-describedby="solar-caption">
         <header class="solar-head">
           <div><p class="solar-eyebrow">ORBIT WATCH <span> / </span> SOLAR ATLAS</p>

@@ -675,3 +675,63 @@ body.solid #city-go, body.solid .step {
 #solar-seek { width: 100%; min-height: 38px; margin: 0; accent-color: #efc58f; }
 #solar-replay-time { min-width: 91px; color: #ffe1ad; font: 12px ui-monospace, monospace; text-align: right; }
 #solar-observation-image video { width: 100%; height: 100%; object-fit: contain; }
+
+/* Tonight’s field guide: a short observation flow on touch and desktop. */
+#view-bar #tonight-open, .tonight-open { border-color: #60caba; color: #b5ffec; background: #104037; font-weight: 700; }
+#view-bar #tonight-open { min-height: 44px; white-space: nowrap; }
+#tonight-current { margin-bottom: 9px; min-height: 44px; }
+#tonight-dialog {
+  width: min(760px, calc(100% - 18px)); max-height: calc(100dvh - 18px);
+  padding: clamp(12px, 3vw, 24px); overflow: auto; overscroll-behavior: contain;
+  color: var(--text); border: 1px solid #416f81; border-radius: 18px;
+  background: radial-gradient(ellipse at top right, #163443, transparent 65%), #0a1723;
+  box-shadow: 0 24px 80px #000a;
+}
+#tonight-dialog::backdrop { background: #020910cd; }
+#tonight-dialog :focus-visible, .tonight-open:focus-visible { outline: 2px solid #b8ffdf; outline-offset: 2px; }
+.tonight-head { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+.tonight-head h2 { margin: 4px 0 0; font-size: clamp(25px, 6.2vw, 41px); line-height: 1.06; }
+.tonight-kicker { color: #9df3d8; font-size: 10px; letter-spacing: .15em; margin: 0; }
+#tonight-close { min-width: 44px; min-height: 44px; padding: 0; font-size: 22px; }
+#tonight-intro, #tonight-status, #tonight-note { color: #b5cfdd; line-height: 1.45; }
+#tonight-intro { margin: 8px 0 10px; font-size: 13px; }
+.tonight-pickers { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.tonight-pickers form { min-width: 0; padding: 9px; border: 1px solid #2d4d61; border-radius: 10px; background: #0c2030; }
+.tonight-pickers label { display: block; font-size: 13px; font-weight: 650; margin-bottom: 6px; }
+.tonight-input { display: flex; gap: 5px; }
+.tonight-input input, #tonight-order {
+  color: var(--text); background: #091827; border: 1px solid #4c6c80; border-radius: 7px; padding: 8px;
+}
+.tonight-input input { min-width: 0; width: 100%; min-height: 44px; font-size: 16px; }
+.tonight-input button { flex: 0 0 auto; min-height: 44px; white-space: nowrap; padding: 6px 8px; }
+.tonight-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.tonight-chips button { min-height: 36px; padding: 4px 8px; font-size: 12px; border-radius: 99px; }
+.tonight-chips button[aria-pressed="true"] { background: #12423c; border-color: #86dec8; color: #bbffe8; }
+.tonight-choices:not(:empty) { display: grid; gap: 4px; margin-top: 8px; font-size: 13px; }
+.tonight-choices button { text-align: left; min-height: 44px; overflow-wrap: anywhere; }
+.tonight-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 15px; margin: 7px 0 1px; font-size: 13px; }
+.tonight-controls label { display: inline-flex; min-height: 42px; align-items: center; gap: 6px; }
+.tonight-controls input { width: 17px; height: 17px; accent-color: #8debd1; }
+#tonight-order { min-height: 39px; max-width: 100%; }
+#tonight-place { color: #9df3d8; margin: 4px 0; font-size: 12px; overflow-wrap: anywhere; }
+#tonight-status { margin: 5px 0 8px; font-size: 13px; }
+#tonight-note { font-size: 12px; margin: 11px 0 2px; }
+#tonight-results { display: grid; gap: 8px; }
+#tonight-results > button { justify-self: start; min-height: 44px; }
+.tonight-pass {
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 8px;
+  padding: 11px; border: 1px solid #315065; border-radius: 11px; background: #0b2030;
+}
+.tonight-pass h3 { margin: 0 0 3px; font-size: 16px; overflow-wrap: anywhere; }
+.tonight-badge { font-size: 12px; color: #ffdda9; }
+.tonight-badge.possible { color: #9df3d8; }
+.tonight-peak { display: block; margin-top: 4px; font-size: clamp(20px, 5vw, 28px); font-variant-numeric: tabular-nums; }
+.tonight-pass p { margin: 3px 0; font-size: 13px; }
+.tonight-pass small { color: #a7c2d4; font-size: 11px; }
+.tonight-pass-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.tonight-pass-actions button { min-height: 44px; font-size: 13px; }
+@media (max-width: 555px) {
+  .tonight-pickers { grid-template-columns: minmax(0,1fr); }
+  .tonight-chips button { min-height: 44px; }
+  .tonight-pass { align-items: flex-start; flex-direction: column; }
+}
