@@ -8,6 +8,7 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { legacyTextCached } from './legacy.mjs';
+import { serveMp4 } from './media.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
 const port = Number(process.env.PORT || 4173);
@@ -101,8 +102,12 @@ const server = http.createServer(async (req, res) => {
     if (rel.endsWith('/')) rel += 'index.html';
     if (rel === '/') rel = '/index.html';
     const file = path.normalize(path.join(root, rel));
-    if (!file.startsWith(root)) {
+    if (file !== root && !file.startsWith(root + path.sep)) {
       res.writeHead(403).end('forbidden');
+      return;
+    }
+    if (path.extname(file) === '.mp4') {
+      serveMp4(req, res, file);
       return;
     }
     fs.readFile(file, (error, data) => {

@@ -421,6 +421,7 @@ export function mountSolarView(hooks: Hooks) {
   function paintText() {
     observation.sync(mode === 'inspect' && selected.id === 'sun', hooks.language());
     const archive = observation.frame();
+    const sunReplay = observation.isReplay();
     open.textContent = t('太阳系', 'Solar system');
     get('title').textContent = t('太阳系', 'Solar system');
     get('subtitle').textContent = t('太阳与八大行星 · 同一模拟时钟', 'The Sun and eight planets · one simulation clock');
@@ -490,7 +491,8 @@ export function mountSolarView(hooks: Hooks) {
     get('observation-details').hidden = !archive;
     if (archive) {
       get('observation-instrument').textContent = archive.instrument;
-      const date = archive.timestamp ? '2024-05-10 ' + archive.timestamp : '2024-05-10';
+      const date = sunReplay ? '2024-05-10 · 06:23–08:29 TAI'
+        : archive.timestamp ? '2024-05-10 ' + archive.timestamp : '2024-05-10';
       get('observation-date').textContent = date + t(' · X3.9 耀斑档案', ' · X3.9 flare archive');
       const credit = get<HTMLAnchorElement>('observation-credit');
       credit.href = archive.source;
@@ -505,7 +507,9 @@ export function mountSolarView(hooks: Hooks) {
     get('period').textContent = !selected.days ? '—'
       : selected.days > 366 ? t(`${number(selected.days / 365.256, 2)} 年`, `${number(selected.days / 365.256, 2)} yr`)
         : t(`${number(selected.days, 2)} 天`, `${number(selected.days, 2)} d`);
-    get('mode-note').textContent = archive
+    get('mode-note').textContent = sunReplay
+      ? t('NASA/SDO 耀斑回放 · 加速', 'NASA/SDO flare replay · time-lapse')
+      : archive
       ? t('NASA/SDO 档案 · 2024-05-10', 'NASA/SDO archive · 2024-05-10')
       : mode === 'inspect' && selected.id === 'sun'
         ? t('光球三维示意 · 非实时', '3D photosphere · illustrative')
@@ -514,7 +518,10 @@ export function mountSolarView(hooks: Hooks) {
       : scale === 'distance'
         ? t('线性距离 · 天体标记放大', 'Linear distance · enlarged markers')
         : t('压缩距离 · 天体标记放大', 'Compressed distance · enlarged markers');
-    get('caption').textContent = archive
+    get('caption').textContent = sunReplay
+      ? t('历史观测加速回放。切换 304 Å / 171 Å 保留进度，档案时间不随模拟日期改变。',
+        'Historical time-lapse. Switching 304 Å / 171 Å preserves the replay position; the simulation clock does not change the archive.')
+      : archive
       ? t('这是朝向地球的一面，不是全表面贴图；切换模拟日期不会改变档案影像。',
         'Earth-facing disk only, not a global map. The simulation clock does not change the archive image.')
       : viewError
@@ -600,6 +607,7 @@ export function mountSolarView(hooks: Hooks) {
   });
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
+    observation.pause();
     loadToken += 1;
     observer.disconnect();
     clearDetail();

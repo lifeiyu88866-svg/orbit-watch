@@ -46,6 +46,12 @@ async function ready(page) {
 async function observationReady(page) {
   await page.waitForFunction(() => document.querySelector('#solar-observation').dataset.state === 'ready', null, { polling:120, timeout: 20_000 });
 }
+async function seeked(page, at) {
+  await page.waitForFunction((time) => {
+    const v = document.querySelector('#solar-observation video');
+    return v && !v.seeking && Math.abs(v.currentTime - time) < .02;
+  }, at, {polling:125, timeout:20_000});
+}
 async function imageOf(page, locator, scale = 1) {
   const clip = await page.locator(locator).boundingBox();
   if (!clip) throw Error(`No clip for ${locator}`);
@@ -109,6 +115,33 @@ try {
       assert(!photoImage.equals(await imageOf(p, viewer)), 'Archive zoom must change the rendered image');
       await activate(p, '#solar-reset-view');
       assert.equal(await p.locator('#solar-observation-image').evaluate(node => getComputedStyle(node).transform), 'matrix(1, 0, 0, 1, 0, 0)');
+      assert(![...d.requests].some(x => x.endsWith('.mp4')), 'Still modes must not transfer video');
+      await activate(p, '#solar-replay-toggle');
+      await observationReady(p);
+      assert(d.requests.has('/textures/solar/sdo-flare-171.mp4'));
+      await p.locator('#solar-seek').evaluate(node => {
+        node.value = '90'; node.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await seeked(p, 6);
+      assert.equal(await p.locator('#solar-replay-time').textContent(), '06:59:33 TAI');
+      await activate(p, '#solar-spectrum [data-sun-mode="304"]');
+      await observationReady(p);
+      assert(d.requests.has('/textures/solar/sdo-flare-304.mp4'));
+      await seeked(p, 6);
+      assert.equal(await p.locator('#solar-replay-time').textContent(), '06:59:29 TAI');
+      const beforeReplay = await imageOf(p, viewer);
+      await activate(p, '#solar-play');
+      await p.waitForFunction(() => document.querySelector('#solar-observation video').currentTime > 6.35, null, {polling:125, timeout:10_000});
+      await activate(p, '#solar-play');
+      assert(await p.locator('#solar-observation video').evaluate(node => node.paused));
+      assert(!beforeReplay.equals(await imageOf(p, viewer)), 'Decoded replay frames must change during playback');
+      await activate(p, '#solar-replay-focus');
+      await seeked(p, 6);
+      assert.match(await p.locator('#solar-observation-image').evaluate(node => getComputedStyle(node).transform), /2\.25/);
+      if (process.env.SOLAR_SUN_DIR) await writeFile(process.env.SOLAR_SUN_DIR + '/sun-replay.png', await imageOf(p, '#solar-dialog', 1.35));
+      await activate(p, '#solar-replay-toggle');
+      await observationReady(p);
+      assert.equal(await p.locator('#solar-observation video').count(), 0);
       await activate(p, '#solar-spectrum [data-sun-mode="model"]');
       assert.equal(await p.locator(viewer).getAttribute('data-sun-view'), 'model');
       assert(await p.locator(viewer + ' canvas').isVisible());
@@ -163,7 +196,7 @@ try {
   assert.equal(await p.locator('#stage').getAttribute('data-lunar-view'), 'pair');
   assert.deepEqual(d.errors, []);
   await d.context.close();
-  console.log('PASS desktop: Sun model and three archives, photo zoom/reset, nine bodies, terrain, landmark cameras, rings, Earth layers and Earth–Moon handoff');
+  console.log('PASS desktop: solar archives and real replay, scrubbing, preserved band timing, play/pause, same-scene zoom; nine bodies, Earth and terrain');
 
   const m = await fresh({width:390,height:844},true);
   const q=m.page;
@@ -196,9 +229,16 @@ try {
   assert.equal(await q.locator('#solar-dialog').evaluate((node) => node.scrollWidth <= node.clientWidth + 2), true);
   await tap(q, '#solar-zoom-in');
   assert.match(await q.locator('#solar-observation-image').evaluate(node => getComputedStyle(node).transform), /1\.25/);
+  await tap(q, '#solar-replay-toggle');
+  await observationReady(q);
+  assert(await q.locator('#solar-observation video').evaluate(node => node.playsInline));
+  await tap(q, '#solar-replay-focus');
+  await seeked(q, 6);
+  assert.equal(await q.locator('#solar-replay-time').textContent(), '06:59:29 TAI');
+  assert.equal(await q.locator('#solar-dialog').evaluate((node) => node.scrollWidth <= node.clientWidth + 2), true);
   await tap(q, '#solar-spectrum [data-sun-mode="model"]');
   assert(await q.locator(viewer + ' canvas').isVisible());
   assert.deepEqual(m.errors, []);
   await m.context.close();
-  console.log('PASS mobile fresh context: Sun archive switching and zoom, terrain landmark, no horizontal overflow, date step and close/reopen');
+  console.log('PASS mobile fresh context: inline Sun replay, touch landmark and flare seek, no horizontal overflow, date step and close/reopen');
 } finally { await browser.close(); }

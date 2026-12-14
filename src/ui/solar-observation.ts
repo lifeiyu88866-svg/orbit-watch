@@ -9,25 +9,48 @@ export const SUN_OPTIONS = [
     source: 'https://svs.gsfc.nasa.gov/14588/' },
   { id: '304', zh: '外层 304 Å', en: 'Atmosphere 304 Å',
     file: 'sdo-aia-304.webp', instrument: 'SDO / AIA 304 Å', timestamp: '06:59:29 TAI',
+    movie: 'sdo-flare-304.mp4', replayStartTAI: 6 * 3600 + 23 * 60 + 29,
     zhNote: '极紫外假彩色。可看见太阳边缘的等离子体结构，以及右下方活跃区的耀斑。',
     enNote: 'False-color extreme ultraviolet. Shows plasma structures at the limb and the flare in the lower-right active region.',
     source: 'https://svs.gsfc.nasa.gov/5286/' },
   { id: '171', zh: '日冕 171 Å', en: 'Corona 171 Å',
     file: 'sdo-aia-171.webp', instrument: 'SDO / AIA 171 Å', timestamp: '06:59:33 TAI',
+    movie: 'sdo-flare-171.mp4', replayStartTAI: 6 * 3600 + 23 * 60 + 33,
     zhNote: '极紫外假彩色。发亮的弧线是日冕中的等离子体环，不是光球表面的纹理。',
     enNote: 'False-color extreme ultraviolet. Bright arcs are plasma loops in the corona, not photosphere texture.',
     source: 'https://svs.gsfc.nasa.gov/5286/' },
 ] as const;
 
+export const SUN_REPLAY_FOCUS = 6;
+const REPLAY_FPS = 15;
+const OBSERVATION_STEP_SECONDS = 24;
+
+export function replayTimeTAI(start: number, seconds: number): string {
+  const frame = Math.max(0, Math.floor(seconds * REPLAY_FPS + .0001));
+  const value = start + frame * OBSERVATION_STEP_SECONDS;
+  return [Math.floor(value / 3600), Math.floor((value % 3600) / 60), value % 60]
+    .map((part) => String(part).padStart(2, '0')).join(':') + ' TAI';
+}
+
 export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, onChange: () => void) {
   const stage = viewport.querySelector<HTMLElement>('#solar-observation')!;
   const status = stage.querySelector<HTMLElement>('#solar-observation-status')!;
   const photo = stage.querySelector<HTMLElement>('#solar-observation-image')!;
+  const panel = document.querySelector<HTMLElement>('#solar-replay-panel')!;
+  const replayButton = panel.querySelector<HTMLButtonElement>('#solar-replay-toggle')!;
+  const focusButton = panel.querySelector<HTMLButtonElement>('#solar-replay-focus')!;
+  const playControls = panel.querySelector<HTMLElement>('#solar-play-controls')!;
+  const playButton = panel.querySelector<HTMLButtonElement>('#solar-play')!;
+  const seek = panel.querySelector<HTMLInputElement>('#solar-seek')!;
+  const timestamp = panel.querySelector<HTMLOutputElement>('#solar-replay-time')!;
   let lang: Lang = 'en';
   let visible = false;
   let index = 0;
   let token = 0;
   let loadState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
+  let replay = false;
+  let video: HTMLVideoElement | null = null;
+  let position = 0;
   let scale = 1;
   let x = 0, y = 0;
   const pointers = new Map<number, { x: number; y: number }>();
@@ -36,6 +59,10 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     const item = SUN_OPTIONS[index];
     return item.id === 'model' ? null : item;
   };
+  function replaySource() {
+    const item = frame();
+    return item && 'movie' in item ? item : null;
+  }
   const buttons = SUN_OPTIONS.map((item, i) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -44,7 +71,7 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     button.addEventListener('click', () => {
       if (visible && index !== i) {
         index = i;
-        loadFrame();
+        loadFrame(true);
         paint();
         onChange();
       }
@@ -55,14 +82,25 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
 
   function paint() {
     const item = frame();
+    const moving = replay && !!replaySource();
     tabs.hidden = !visible;
     tabs.setAttribute('aria-label', t('太阳观察方式', 'Solar viewing modes'));
     stage.hidden = !item || !visible;
     viewport.dataset.sunView = stage.hidden ? 'model' : 'archive';
     stage.dataset.state = loadState;
     status.hidden = !item || loadState === 'ready';
-    status.textContent = loadState === 'error' ? t('这张档案图未加载。可以切回三维模型。', 'This archive image could not load. Switch back to the 3D model.')
+    status.textContent = loadState === 'error' ? moving
+      ? t('回放未加载，仍可返回静图。', 'The replay could not load. The still image is still available.')
+      : t('这张档案图未加载。可以切回三维模型。', 'This archive image could not load. Switch back to the 3D model.')
       : t('正在加载观测影像…', 'Loading the observation…');
+    panel.hidden = !visible || !replaySource();
+    replayButton.textContent = moving ? t('返回静图', 'Return to still') : t('耀斑回放', 'Flare replay');
+    replayButton.setAttribute('aria-pressed', String(moving));
+    focusButton.textContent = t('聚焦耀斑', 'Focus on flare');
+    focusButton.disabled = loadState !== 'ready';
+    playControls.hidden = !moving;
+    seek.setAttribute('aria-label', t('耀斑回放时间轴', 'Flare replay timeline'));
+    paintPlayback();
     if (photo.firstElementChild instanceof HTMLImageElement) {
       photo.firstElementChild.alt = item ? t(item.zhNote, item.enNote) : '';
     }
@@ -70,6 +108,22 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
       button.textContent = t(SUN_OPTIONS[i].zh, SUN_OPTIONS[i].en);
       button.setAttribute('aria-pressed', String(i === index));
     }
+  }
+
+  function paintPlayback() {
+    const item = replaySource(), media = video;
+    const ready = !!media && Number.isFinite(media.duration) && media.duration > 0;
+    const playing = ready && !media.paused && !media.ended;
+    playButton.textContent = playing ? t('暂停', 'Pause') : t('播放', 'Play');
+    playButton.disabled = !ready || loadState === 'error';
+    seek.disabled = !ready || loadState === 'error';
+    if (ready) seek.max = String(Math.max(0, Math.ceil(media.duration * REPLAY_FPS - .00001) - 1));
+    const current = ready ? media.currentTime : position;
+    const clamped = Math.min(Number(seek.max), Math.floor(current * REPLAY_FPS + .0001));
+    seek.value = String(clamped);
+    const clock = item ? replayTimeTAI(item.replayStartTAI, clamped / REPLAY_FPS) : '';
+    if (timestamp.textContent !== clock) timestamp.textContent = clock;
+    seek.setAttribute('aria-valuetext', clock);
   }
 
   function updateTransform() {
@@ -83,12 +137,53 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
 
   function reset() { scale = 1; x = 0; y = 0; pointers.clear(); updateTransform(); }
 
-  function loadFrame() {
+  function loadFrame(preserveView = false) {
+    const oldVideo = video;
     const item = frame(), current = ++token;
+    if (oldVideo && Number.isFinite(oldVideo.duration)) position = oldVideo.currentTime;
+    video = null;
+    if (oldVideo) {
+      oldVideo.pause();
+      oldVideo.removeAttribute('src');
+      oldVideo.load();
+    }
     photo.replaceChildren();
-    reset();
+    if (!preserveView) reset();
+    if (!replaySource()) { replay = false; position = 0; }
     if (!item) { loadState = 'idle'; return; }
     loadState = 'loading';
+    const moving = replay ? replaySource() : null;
+    if (moving) {
+      const media = document.createElement('video');
+      video = media;
+      media.playsInline = true;
+      media.muted = true;
+      media.preload = 'auto';
+      media.poster = `/textures/solar/${moving.file}`;
+      media.setAttribute('aria-label', moving.instrument);
+      media.addEventListener('loadedmetadata', () => {
+        if (current !== token) return;
+        media.currentTime = Math.min(position, Math.max(0, media.duration - 1 / REPLAY_FPS));
+        paintPlayback();
+      });
+      media.addEventListener('loadeddata', () => {
+        if (current !== token) return;
+        loadState = 'ready';
+        updateTransform();
+        paint();
+      });
+      for (const name of ['play', 'pause', 'timeupdate', 'seeked', 'ended'] as const) {
+        media.addEventListener(name, () => { if (current === token) paintPlayback(); });
+      }
+      media.addEventListener('error', () => {
+        if (current !== token) return;
+        loadState = 'error';
+        paint();
+      });
+      photo.replaceChildren(media);
+      media.src = `/textures/solar/${moving.movie}`;
+      return;
+    }
     const img = new Image();
     img.decoding = 'async';
     img.draggable = false;
@@ -106,6 +201,40 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     };
     img.src = `/textures/solar/${item.file}`;
   }
+
+  replayButton.addEventListener('click', () => {
+    if (!replaySource()) return;
+    replay = !replay;
+    loadFrame(true);
+    paint();
+    onChange();
+  });
+  focusButton.addEventListener('click', () => {
+    if (!replaySource() || loadState !== 'ready') return;
+    if (video && Number.isFinite(video.duration)) {
+      video.pause();
+      video.currentTime = Math.min(SUN_REPLAY_FOCUS, video.duration);
+      paintPlayback();
+    }
+    scale = 2.25;
+    const size = Math.min(stage.clientWidth, stage.clientHeight) * scale;
+    x = -0.23 * size;
+    y = -0.096 * size;
+    updateTransform();
+  });
+  playButton.addEventListener('click', () => {
+    const media = video;
+    if (!media || !Number.isFinite(media.duration)) return;
+    if (media.paused) {
+      if (media.ended) media.currentTime = 0;
+      void media.play().catch(() => { if (media === video) paintPlayback(); });
+    } else media.pause();
+  });
+  seek.addEventListener('input', () => {
+    if (!video || !Number.isFinite(video.duration)) return;
+    video.currentTime = Number(seek.value) / REPLAY_FPS + .0001;
+    paintPlayback();
+  });
 
   function zoom(factor: number) {
     scale = Math.max(1, Math.min(4, scale * factor));
@@ -145,6 +274,8 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
   return {
     frame,
     isArchive: () => visible && frame() !== null,
+    isReplay: () => visible && replay && replaySource() !== null,
+    pause: () => video?.pause(),
     reset,
     zoom,
     sync(active: boolean, language: Lang) {

@@ -374,6 +374,15 @@
         </div>
         <div id="solar-bodies" class="solar-bodies" role="group" aria-label="Solar system bodies"></div>
         <div id="solar-spectrum" class="solar-spectrum" role="group" hidden></div>
+        <div id="solar-replay-panel" class="solar-replay-panel" hidden>
+          <button id="solar-replay-toggle" class="ghost" type="button">Flare replay</button>
+          <button id="solar-replay-focus" class="ghost" type="button">Focus on flare</button>
+          <div id="solar-play-controls" class="solar-play-controls" hidden>
+            <button id="solar-play" class="ghost" type="button">Play</button>
+            <input id="solar-seek" type="range" min="0" max="314" step="1" value="0" aria-label="Flare timeline">
+            <output id="solar-replay-time" for="solar-seek" aria-live="off"></output>
+          </div>
+        </div>
         <div class="solar-grid">
           <div id="solar-viewport" class="solar-viewport" data-view="orbit">
             <div id="solar-labels" aria-hidden="true"></div>

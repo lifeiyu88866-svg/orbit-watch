@@ -660,3 +660,18 @@ body.solid #city-go, body.solid .step {
   border: 1px solid #2f465a; border-radius: 8px; color: #c1d5e6; font-size: 12px;
 }
 .solar-observation-details a { color: #b4ddf5; }
+
+.solar-replay-panel {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 0 0 9px; padding: 6px; border: 1px solid #314861; border-radius: 9px;
+  background: #0d1b2a;
+}
+.solar-replay-panel[hidden], .solar-play-controls[hidden] { display: none; }
+.solar-replay-panel button { min-height: 44px; padding: 5px 9px; font-size: 13px; }
+.solar-play-controls {
+  display: grid; align-items: center; gap: 6px; flex: 1 1 285px; min-width: 0;
+  grid-template-columns: auto minmax(70px, 1fr) auto;
+}
+#solar-seek { width: 100%; min-height: 38px; margin: 0; accent-color: #efc58f; }
+#solar-replay-time { min-width: 91px; color: #ffe1ad; font: 12px ui-monospace, monospace; text-align: right; }
+#solar-observation-image video { width: 100%; height: 100%; object-fit: contain; }
