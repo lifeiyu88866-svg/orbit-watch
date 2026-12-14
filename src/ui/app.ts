@@ -22,8 +22,7 @@ import { runScreening, separationSeries } from '../orbit/screening';
 import { ScreeningClient } from '../orbit/screening-client';
 import { ShellClient } from '../orbit/shell-client';
 import { propagateState, sampleOrbit, satrecFromOmm, type StateVector } from '../orbit/propagate';
-import { sunDirectionScene } from '../orbit/sun';
-import { moonPhase } from '../orbit/moon';
+import { lunarOrbitAt, lunarSystemAt, type LunarSystem } from '../orbit/lunar-system';
 import { loadCityIndex, nearestCity, resolveLocal, suggestCities, type CityIndex } from '../data/cities';
 import { EXTRA_GROUPS, searchNominatim, type OsmPlace } from '../data/celestrak';
 import { Catalog, filterSatellites, type CatalogSort, type OrbitRegime } from '../data/catalog';
@@ -37,8 +36,10 @@ import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } f
 import { applyLanguage, detectLanguage, translate, type Lang } from '../i18n';
 import { fetchIpLocation, type IpLocation } from '../data/ip-location';
 import { formatDuration, formatInstant, formatNumber, formatOffset , nextPassInMs, reminderDelayMs } from './format';
-import { EarthView, type Marker } from '../scene/earth';
+import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
+import { spacecraftModelFor } from '../scene/model-library';
+import { mountModelViewer } from './model-viewer';
 
 interface PlaceView {
   lat: number;
@@ -202,6 +203,10 @@ export async function startApp(): Promise<void> {
   const catalog = new Catalog();
   let cityIndex: CityIndex | null = null;
   let selectedId = 25544;
+  const modelViewer = mountModelViewer({
+    language: () => lang,
+    selected: () => spacecraftModelFor(selectedId, catalog.byId.get(selectedId)?.name),
+  });
   let observer: Observer | null = null;
   let pinned: number[] = [];
   let watchlist: number[] = [];
@@ -1223,10 +1228,12 @@ export async function startApp(): Promise<void> {
   els.focusSat.addEventListener('click', () => {
     const state = states.get(selectedId);
     if (state) earth?.focus(state.latDeg, state.lonDeg);
+    paintLunar();
   });
   els.focusCity.addEventListener('click', () => {
     const view = placeOf();
     if (view) earth?.focus(view.lat, view.lon, 1.05);
+    paintLunar();
   });
   els.city.addEventListener('input', () => {
     if (!cityIndex) return;
@@ -1414,6 +1421,8 @@ export async function startApp(): Promise<void> {
   els.lang.addEventListener('change', () => {
     lang = els.lang.value as Lang;
     applyLanguage(lang);
+    modelViewer.translate();
+    paintLunar();
     renderConsole();
     paintChrome();
     paintBanner();
@@ -1439,6 +1448,96 @@ export async function startApp(): Promise<void> {
       schedulePasses();
     }
   });
+  const lunar = {
+    stage: must<HTMLElement>('stage'),
+    open: must<HTMLButtonElement>('lunar-open'),
+    exit: must<HTMLButtonElement>('lunar-exit'),
+    pair: must<HTMLButtonElement>('lunar-pair'),
+    orbit: must<HTMLButtonElement>('lunar-orbit'),
+    moon: must<HTMLButtonElement>('lunar-moon'),
+    earlier: must<HTMLButtonElement>('lunar-earlier'),
+    later: must<HTMLButtonElement>('lunar-later'),
+    panel: must<HTMLElement>('lunar-panel'),
+    title: must<HTMLElement>('lunar-title'),
+    note: must<HTMLElement>('lunar-note'),
+    readout: must<HTMLElement>('lunar-readout'),
+    compact: must<HTMLElement>('moon-info'),
+  };
+  let lastLunarMs = Infinity;
+  let lastLunarOrbit = Infinity;
+  let currentLunar: LunarSystem | null = null;
+  const lunarMode = (): LunarView => (lunar.stage.dataset.lunarView as LunarView | undefined) ?? 'globe';
+  const paintLunar = () => {
+    const zh = lang === 'zh';
+    const mode = lunarMode();
+    lunar.panel.hidden = mode === 'globe' || mapOn;
+    lunar.open.setAttribute('aria-pressed', String(!lunar.panel.hidden));
+    lunar.open.textContent = zh ? '地月系统' : 'Earth–Moon';
+    lunar.title.textContent = zh ? '地月系统' : 'Earth–Moon system';
+    lunar.exit.textContent = zh ? '回到地球' : 'Globe';
+    lunar.pair.textContent = zh ? '真实比例' : 'True scale';
+    lunar.orbit.textContent = zh ? '完整轨道' : 'Whole orbit';
+    lunar.moon.textContent = zh ? '月球近景' : 'Moon close-up';
+    lunar.earlier.setAttribute('aria-label', zh ? '后退一天' : 'Back one day');
+    lunar.later.setAttribute('aria-label', zh ? '前进一天' : 'Forward one day');
+    for (const key of ['pair', 'orbit', 'moon'] as const) lunar[key].setAttribute('aria-pressed', String(mode === key));
+    lunar.note.textContent = zh
+      ? '地月大小和中心距离同尺度；地形增强显示。月相为地球中心所见，未模拟日食或月食。'
+      : 'Earth, Moon and centre distance share one scale; terrain is enhanced. Illumination is as seen from Earth’s centre and does not simulate eclipses.';
+    if (currentLunar) {
+      const phase = Math.floor((currentLunar.elongationDeg + 22.5) / 45) % 8;
+      const name = (zh ? ['新月', '娥眉月', '上弦月', '盈凸月', '满月', '亏凸月', '下弦月', '残月']
+        : ['New Moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full Moon', 'Waning gibbous', 'Third quarter', 'Waning crescent'])[phase];
+      const distance = Math.round(currentLunar.moonDistanceKm).toLocaleString(zh ? 'zh-CN' : 'en');
+      const illumination = Math.round(currentLunar.illumination * 100);
+      lunar.readout.textContent = zh
+        ? `地月中心距离 ${distance} 公里 · ${name} · ${illumination}% 受照`
+        : `${distance} km centre to centre · ${name} · ${illumination}% illuminated`;
+      lunar.compact.textContent = zh ? `${name} · ${illumination}% 受照` : `${name} · ${illumination}% lit`;
+    }
+  };
+  const updateLunar = (date: Date, needOrbit = false) => {
+    const ms = date.getTime();
+    if (Math.abs(ms - lastLunarMs) >= 3000) {
+      currentLunar = lunarSystemAt(date);
+      lastLunarMs = ms;
+      earth?.setLunarSystem(currentLunar, date);
+      paintLunar();
+    }
+    if (earth && (needOrbit || lunarMode() === 'orbit' || lunarMode() === 'pair')
+      && Math.abs(ms - lastLunarOrbit) >= 900_000) {
+      earth.setLunarOrbit(lunarOrbitAt(date), date);
+      lastLunarOrbit = ms;
+    }
+  };
+  const showLunar = (mode: LunarView) => {
+    if (!earth) return;
+    if (mode !== 'globe') {
+      mapOn = trackOn = densityOn = false;
+      els.distro.hidden = true;
+      updateLunar(new Date(simMs), mode !== 'moon');
+    }
+    earth.setLunarView(mode);
+    paintLayers();
+    paintLunar();
+  };
+  lunar.open.disabled = !earth;
+  lunar.open.addEventListener('click', () => showLunar(lunarMode() === 'globe' || mapOn ? 'pair' : 'globe'));
+  lunar.exit.addEventListener('click', () => showLunar('globe'));
+  for (const mode of ['pair', 'orbit', 'moon'] as const) lunar[mode].addEventListener('click', () => showLunar(mode));
+  const stepLunarDay = (days: number) => {
+    playing = false;
+    followNow = false;
+    simMs += days * 86_400_000;
+    ensureSpan();
+    updateLunar(new Date(simMs));
+    paintChrome();
+    schedulePasses();
+  };
+  lunar.earlier.addEventListener('click', () => stepLunarDay(-1));
+  lunar.later.addEventListener('click', () => stepLunarDay(1));
+  paintLunar();
+
   const helpOverlay = must<HTMLDivElement>('help-overlay');
   const toggleHelp = (force?: boolean) => {
     helpOverlay.hidden = force == null ? !helpOverlay.hidden : !force;
@@ -1479,7 +1578,9 @@ export async function startApp(): Promise<void> {
   });
 
   window.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || modelViewer.isOpen()) return;
     const target = event.target as HTMLElement | null;
+    if (event.key === ' ' && target?.closest('button, a[href]')) return;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return;
     if (event.key === ' ') {
       event.preventDefault();
@@ -1503,7 +1604,7 @@ export async function startApp(): Promise<void> {
       try { localStorage.setItem('orbit-watch-model', modelOn ? 'on' : 'off'); } catch { /* ignore */ }
     }
     if (event.key === 'l' || event.key === 'L') {
-      earth?.focusMoon();
+      showLunar('moon');
     }
     if (event.key === 'p' || event.key === 'P') {
       must<HTMLButtonElement>('snapshot').click();
@@ -1514,7 +1615,7 @@ export async function startApp(): Promise<void> {
       try { localStorage.setItem('orbit-watch-rotate', autoRotate ? 'on' : 'off'); } catch { /* ignore */ }
     }
     if (event.key === 'r' || event.key === 'R') {
-      earth?.resetView();
+      showLunar('globe');
     }
     if (event.key === 'n' || event.key === 'N') {
       moonOn = !moonOn;
@@ -1603,7 +1704,7 @@ export async function startApp(): Promise<void> {
     downY = event.clientY;
   });
   must<HTMLCanvasElement>('globe').addEventListener('pointerup', (event) => {
-    if (Math.hypot(event.clientX - downX, event.clientY - downY) > 5) return;
+    if (lunarMode() !== 'globe' || Math.hypot(event.clientX - downX, event.clientY - downY) > 5) return;
     const stationId = stationsOn ? earth?.pickStation(event.clientX, event.clientY) : null;
     if (stationId != null) {
       showStation(stationId);
@@ -1620,11 +1721,13 @@ export async function startApp(): Promise<void> {
   });
 
   els.viewGlobe.addEventListener('click', () => {
+    if (lunarMode() !== 'globe') earth?.setLunarView('globe');
     mapOn = false;
     densityOn = false;
     trackOn = false;
     els.distro.hidden = true;
     paintLayers();
+    paintLunar();
   });
   els.viewDistro.addEventListener('click', () => {
     mapOn = true;
@@ -1633,6 +1736,7 @@ export async function startApp(): Promise<void> {
     els.distro.hidden = false;
     drawMap();
     paintLayers();
+    paintLunar();
   });
   els.viewDensity.addEventListener('click', () => {
     mapOn = true;
@@ -1641,6 +1745,7 @@ export async function startApp(): Promise<void> {
     els.distro.hidden = false;
     drawMap();
     paintLayers();
+    paintLunar();
   });
   els.viewTrack.addEventListener('click', () => {
     mapOn = true;
@@ -1649,6 +1754,7 @@ export async function startApp(): Promise<void> {
     els.distro.hidden = false;
     drawMap();
     paintLayers();
+    paintLunar();
   });
   const moduleNodes: Record<ConsoleModule, HTMLElement> = {
     metrics: must<HTMLElement>('module-metrics'),
@@ -2535,7 +2641,7 @@ export async function startApp(): Promise<void> {
     els.viewDistro.classList.toggle('on', mapOn && !densityOn && !trackOn);
     els.viewTrack.classList.toggle('on', trackOn);
     els.viewDensity.classList.toggle('on', densityOn);
-    els.viewGlobe.classList.toggle('on', !mapOn);
+    els.viewGlobe.classList.toggle('on', !mapOn && lunarMode() === 'globe');
   };
 
   const drawTrackMap = () => {
@@ -2713,6 +2819,11 @@ export async function startApp(): Promise<void> {
   let fpsSince = performance.now();
   let lastReal = performance.now();
   const frame = (now: number) => {
+    if (modelViewer.isOpen()) {
+      lastReal = now;
+      requestAnimationFrame(frame);
+      return;
+    }
     const dt = Math.min(0.05, (now - lastReal) / 1000);
     lastReal = now;
     if (followNow && (!playing || speed === 1)) simMs = Date.now();
@@ -2799,13 +2910,7 @@ export async function startApp(): Promise<void> {
       markerCount += 1;
     }
     const markers = markerPool.slice(0, markerCount);
-    earth?.setSun(sunDirectionScene(date));
-    earth?.setMoonDate(date.getTime());
-    const phase = moonPhase(date);
-    const moonInfo = document.getElementById('moon-info');
-    if (moonInfo) {
-      moonInfo.textContent = `Moon age ${phase.ageDays.toFixed(1)} d · ${Math.round(phase.illumination * 100)}% lit`;
-    }
+    updateLunar(date);
     earth?.syncMarkers(markers);
     updateTracks(date);
     const historyMinutes = Number(els.historyWindow.value) || 90;

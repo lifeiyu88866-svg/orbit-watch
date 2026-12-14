@@ -428,3 +428,61 @@ body.solid #city-go, body.solid .step {
 }
 .layer-btn:hover{border-color:rgba(180,230,255,.95);transform:translateY(-1px)}
 .layer-btn{transition:all .15s ease}
+
+/* Model atlas: close-up hardware inspection without changing the orbit view. */
+#models-open {
+  position: absolute; z-index: 6; right: 12px; bottom: 12px;
+  min-height: 44px; padding: 9px 15px; border-radius: 999px; font-weight: 750;
+  color: #071421; border: 1px solid #b5edff; background: #a9e7fd; box-shadow: 0 6px 24px #0009;
+}
+#models-open:hover { background: #daf7ff; }
+#stage .station-card { bottom: 64px; }
+#models-dialog {
+  width: min(820px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto;
+  overscroll-behavior: contain; padding: clamp(12px, 3vw, 24px);
+  color: var(--text); background: #0a1726; border: 1px solid #415f7a;
+  border-radius: 18px; box-shadow: 0 25px 80px #000b;
+}
+#models-dialog::backdrop { background: #020711ca; }
+#models-dialog :focus-visible, #models-open:focus-visible { outline: 2px solid #a9e7fd; outline-offset: 2px; }
+.model-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.model-header small { color: #90cce3; font-size: 11px; letter-spacing: .16em; }
+.model-header h2 { font-size: clamp(24px, 5vw, 36px); margin: 4px 0 8px; }
+#models-close { min-height: 42px; min-width: 42px; font-size: 21px; }
+.model-pick { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-bottom: 10px; }
+#models-select { min-height: 42px; max-width: 100%; background: #14283a; border: 1px solid #496b83; border-radius: 6px; padding: 6px; }
+#models-details { color: #b8d1e4; font-size: 13px; }
+.model-viewport {
+  position: relative; height: clamp(190px, 53dvh, 480px); overflow: hidden;
+  background: radial-gradient(ellipse at center, #203653, #080f1e 70%); border: 1px solid #345470; border-radius: 11px;
+}
+.model-viewport canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+#models-status { position: absolute; z-index: 1; inset: 42% 14px auto; text-align: center; pointer-events: none; }
+.model-footer { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 12px; }
+#models-dimensions { flex: 1 1 auto; margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+#models-controls { display: flex; flex-wrap: wrap; gap: 5px; }
+#models-controls[hidden] { display: none; }
+#models-controls button { min-height: 40px; }
+#models-help { flex-basis: 100%; color: #abc3d6; margin: 0; font-size: 12px; line-height: 1.5; }
+
+#lunar-open {
+  position: absolute; z-index: 6; left: 12px; bottom: 12px; min-height: 44px;
+  border-radius: 999px; background: #192c44; border-color: #a6c9ee; font-weight: 700;
+}
+#lunar-open[aria-pressed="true"] { background: #b8dafa; color: #0a1726; }
+#lunar-panel {
+  position: absolute; z-index: 7; inset: auto 12px 66px; width: fit-content; max-width: calc(100% - 24px);
+  border: 1px solid #527794; border-radius: 12px; padding: 10px 12px; background: #081827eb;
+}
+#lunar-panel[hidden] { display: none; }
+.lunar-head, .lunar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.lunar-head { justify-content: space-between; }
+#lunar-title { margin: 0; font-size: 17px; }
+#lunar-readout { margin: 6px 0; color: #c2e6ff; font-weight: 700; font-variant-numeric: tabular-nums; }
+#lunar-note { margin: 6px 0 0; color: #a9c2d7; max-width: 56ch; font-size: 11px; line-height: 1.4; }
+#lunar-panel button[aria-pressed="true"] { border-color: #a9e7fd; color: #bbedff; }
+#stage[data-lunar-view]:not([data-lunar-view="globe"]) :is(#hud, #layer-note, .iss-tag, .sat-tag, .city-tag:not(.lunar-moon-tag):not(.lunar-earth-tag)) { visibility: hidden; }
+@media (max-width: 450px) {
+  #lunar-panel { padding: 7px; }
+  #lunar-panel .ghost { padding: 6px 7px; }
+}

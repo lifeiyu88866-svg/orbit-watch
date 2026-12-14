@@ -23,6 +23,7 @@
   "dependencies": {
     "@capacitor/android": "^9.2.0",
     "@capacitor/core": "^9.2.0",
+    "astronomy-engine": "2.1.19",
     "fflate": "^0.8.4",
     "satellite.js": "7.2.0",
     "three": "0.187.0"

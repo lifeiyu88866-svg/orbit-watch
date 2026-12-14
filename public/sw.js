@@ -1,5 +1,5 @@
 /* ORBIT WATCH offline cache. Bump CACHE on every release. */
-const CACHE = 'orbit-watch-v3.9.0';
+const CACHE = 'orbit-watch-model-atlas-v1';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

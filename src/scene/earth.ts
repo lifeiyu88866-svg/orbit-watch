@@ -1,22 +1,16 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 
-function gltfLoader(): GLTFLoader {
-  const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
-  return loader;
-}
+import { frameModel, loadModel, planetGeometry, spacecraftModelFor, type SpacecraftId } from './model-library';
 import type { GeoPoint } from '../types';
 import { EARTH_RADIUS_KM, adaptivePixelRatio, footprintRing, isVisibleFromCamera, latLonAltToScene } from '../orbit/geo';
-import { moonPhase } from '../orbit/moon';
+import { lunarFrameRotation, type LunarSystem } from '../orbit/lunar-system';
 import { shellColor } from '../orbit/shells';
 
 export interface Marker {
@@ -36,6 +30,8 @@ export interface TrackSet {
   footprintLon: number;
   footprintAltKm: number;
 }
+
+export type LunarView = 'globe' | 'pair' | 'moon' | 'orbit';
 
 const EARTH_VS = `
   varying vec2 vUv;
@@ -281,7 +277,7 @@ function foilTexture(): THREE.CanvasTexture {
  *  Craters are real vertex displacement (bowl + raised rim); maria are
  *  flattened, darkened vertex-colour plains; fine noise adds regolith relief. */
 function buildMoonGeometry(): THREE.BufferGeometry {
-  const radius = 0.34;
+  const radius = 1737.4 / EARTH_RADIUS_KM;
   const geometry = new THREE.SphereGeometry(radius, 220, 160);
   const rand = mulberry32(20261213);
   interface Crater { dir: THREE.Vector3; ang: number; depth: number }
@@ -590,7 +586,12 @@ export class EarthView {
   private readonly sunDir = new THREE.Vector3(1, 0.2, 0.4);
   private readonly earthMat: THREE.ShaderMaterial;
   private readonly cloudMat: THREE.ShaderMaterial;
-  private readonly satModel = buildSatelliteModel();
+  private readonly satModel = new THREE.Group();
+  private readonly satFallback = buildSatelliteModel();
+  private readonly satAssets = new Map<SpacecraftId, THREE.Group>();
+  private readonly satLoading = new Set<SpacecraftId>();
+  private readonly satFailed = new Set<SpacecraftId>();
+  private activeSatAsset: SpacecraftId | null = null;
   private readonly moon = new THREE.Mesh(
     buildMoonGeometry(),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0, emissive: 0x141a24 }),
@@ -607,7 +608,10 @@ export class EarthView {
   private tileCheckAt = 0;
   private patchMesh: THREE.Mesh | null = null;
   private patchKey = '';
-  private moonDateMs = Date.now();
+  private lunarView: LunarView = 'globe';
+  private moonShown = true;
+  private moonFrame: number | null = null;
+  private readonly earthSystemTag = new CSS2DObject(document.createElement('div'));
   private sunLight: THREE.DirectionalLight | null = null;
   private moonOrbit: THREE.Line | null = null;
   private readonly satPanels: THREE.Object3D[] = [];
@@ -677,6 +681,7 @@ export class EarthView {
     this.camera.position.set(2.15, 1.05, 2.35);
     // Deep link: ?cam=lat,lon,dist positions the camera (e.g. street view).
     this.canvas.addEventListener('dblclick', (event) => {
+      if (this.lunarView !== 'globe') return;
       const rect = this.canvas.getBoundingClientRect();
       this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -728,13 +733,11 @@ export class EarthView {
     });
     const earth: THREE.Mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 96), this.earthMat);
     this.scene.add(earth);
-    // Blender-built Earth from NASA Blue Marble + topology data
-    // (scripts/blender-nasa-models.py); shader sphere is the fallback.
-    gltfLoader().load('/models/earth.glb', (gltf) => {
-      gltf.scene.traverse((child) => {
-        const mesh = child as THREE.Mesh;
-        if (mesh.isMesh) {
-          earth.geometry = mesh.geometry;
+    // Retain the shader sphere if the terrain asset cannot be loaded.
+    void loadModel('earth').then((scene) => {
+          const geometry = planetGeometry(scene);
+          earth.geometry.dispose();
+          earth.geometry = geometry;
           const mat = new THREE.MeshStandardMaterial({
             vertexColors: true, roughness: 0.82, metalness: 0.05,
             emissive: 0x060a12,
@@ -755,7 +758,7 @@ export class EarthView {
               fragmentShader: `uniform sampler2D map; uniform vec3 sunDirection;
                 varying vec2 vUv; varying vec3 vN;
                 void main(){ float d=dot(normalize(vN),normalize(sunDirection));
-                float night=smoothstep(0.12,-0.25,d);
+                float night=1.0-smoothstep(-0.25,0.12,d);
                 vec3 c=texture2D(map,vUv).rgb;
                 gl_FragColor=vec4(c*2.3, night*0.98); }`,
               transparent: true, depthWrite: false,
@@ -781,14 +784,10 @@ export class EarthView {
             tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
             mat.map = tex;
             this.earthBaseTex = tex;
-            mat.bumpMap = tex;
-            mat.bumpScale = 0.9;
             mat.vertexColors = false;
             mat.needsUpdate = true;
           });
-        }
-      });
-    });
+    }).catch(() => { /* keep fallback */ });
     this.loadTextures();
 
     this.atmosMat = new THREE.ShaderMaterial({
@@ -878,43 +877,18 @@ export class EarthView {
     this.scene.add(earthshine);
     this.satModel.visible = false;
     this.scene.add(this.satModel);
-    // Blender-built ISS with real dimensions (scripts/blender-iss.py);
-    // procedural model is the fallback.
-    gltfLoader().load('/models/iss.glb', (gltf) => {
-      for (const child of [...this.satModel.children]) child.visible = false;
-      gltf.scene.scale.setScalar(1.7);
-      gltf.scene.name = 'iss-model';
-      this.satModel.add(gltf.scene);
-      gltf.scene.traverse((child) => {
-        if (child.name === 'beacon') this.satBeacon = child;
-      });
-    });
-    for (const model of ['hubble', 'starlink', 'navsat', 'comsat', 'weather', 'eo', 'rocket', 'cubesat', 'relay']) {
-      gltfLoader().load(`/models/${model}.glb`, (gltf) => {
-        gltf.scene.scale.setScalar(0.55);
-        gltf.scene.name = `${model}-model`;
-        gltf.scene.visible = false;
-        this.satModel.add(gltf.scene);
-      });
-    }
-    gltfLoader().load('/models/tiangong.glb', (gltf) => {
-      gltf.scene.scale.setScalar(1.7);
-      gltf.scene.name = 'tiangong-model';
-      gltf.scene.visible = false;
-      this.satModel.add(gltf.scene);
-    });
-    this.satModel.traverse((child) => {
+    // Load only the current orbit model; all other assets are requested on demand.
+    this.satModel.add(this.satFallback);
+    this.satFallback.traverse((child) => {
       if (child.name === 'panel') this.satPanels.push(child);
       if (child.name === 'beacon') this.satBeacon = child;
     });
     this.scene.add(this.moon);
-    // Blender-built Moon model (scripts/blender-moon.py); procedural
-    // geometry above is the fallback if the GLB cannot load.
-    gltfLoader().load('/models/moon.glb', (gltf) => {
-      gltf.scene.traverse((child) => {
-        const mesh = child as THREE.Mesh;
-        if (mesh.isMesh) {
-          this.moon.geometry = mesh.geometry;
+    // The procedural geometry remains the fallback if this GLB cannot load.
+    void loadModel('moon').then((scene) => {
+          const geometry = planetGeometry(scene);
+          this.moon.geometry.dispose();
+          this.moon.geometry = geometry;
           const mat = new THREE.MeshStandardMaterial({
             vertexColors: true, roughness: 0.96, metalness: 0, emissive: 0x0b0e13,
           });
@@ -928,26 +902,16 @@ export class EarthView {
             tex.colorSpace = THREE.SRGBColorSpace;
             tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
             mat.map = tex;
-            mat.bumpMap = tex;
-            mat.bumpScale = 1.3;
             mat.vertexColors = false;
             mat.needsUpdate = true;
           });
-        }
-      });
-    });
-    {
-      const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= 128; i += 1) {
-        const a = (i / 128) * Math.PI * 2;
-        pts.push(new THREE.Vector3(Math.cos(a) * 6.4, Math.sin(a) * 0.55, Math.sin(a) * 6.4));
-      }
-      this.moonOrbit = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(pts),
-        new THREE.LineBasicMaterial({ color: 0x8fb8d8, transparent: true, opacity: 0.28 }),
-      );
-      this.scene.add(this.moonOrbit);
-    }
+    }).catch(() => { /* keep fallback */ });
+    this.moonOrbit = new THREE.Line(
+      new THREE.BufferGeometry(),
+      new THREE.LineBasicMaterial({ color: 0x8fb8d8, transparent: true, opacity: 0.55, depthWrite: false }),
+    );
+    this.moonOrbit.visible = false;
+    this.scene.add(this.moonOrbit);
     this.scene.add(this.sunGlow);
     this.stars = this.buildStars();
     this.scene.add(this.stars);
@@ -982,7 +946,12 @@ export class EarthView {
     this.issLabel = new CSS2DObject(this.issEl);
     this.selLabel = new CSS2DObject(this.selEl);
     this.cityLabel = new CSS2DObject(this.cityEl);
-    this.moonEl.className = 'tag city-tag';
+    this.moonEl.className = 'tag city-tag lunar-moon-tag';
+    this.earthSystemTag.element.className = 'tag city-tag lunar-earth-tag';
+    this.earthSystemTag.element.textContent = 'Earth · 地球';
+    this.earthSystemTag.visible = false;
+    this.earthSystemTag.center.set(0.5, 1.6);
+    this.scene.add(this.earthSystemTag);
     this.moonEl.textContent = 'Moon · 月球';
     this.moonLabel = new CSS2DObject(this.moonEl);
     this.moonLabel.center.set(0.5, 1.4);
@@ -1133,32 +1102,8 @@ export class EarthView {
     }
     position.needsUpdate = true;
     const focus = markers.find((m) => m.selected) ?? markers.find((m) => m.role === 'iss');
-    if (focus && this.modelOn) {
-      const focusName = (focus.name ?? '').toUpperCase();
-      const modelName = focus.id === 48274 || focusName.includes('CSS') || focusName.includes('TIANHE')
-        ? 'tiangong-model'
-        : focus.id === 20580 || focusName.includes('HST') || focusName.includes('HUBBLE')
-          ? 'hubble-model'
-          : focusName.includes('STARLINK')
-            ? 'starlink-model'
-            : /GPS|GALILEO|BEIDOU|GLONASS|NAVSTAR|QZSS|IRNSS/.test(focusName)
-              ? 'navsat-model'
-              : /GOES|HIMAWARI|FENGYUN|NOAA|METOP|METEOSAT/.test(focusName)
-                ? 'weather-model'
-                : /LANDSAT|SENTINEL|TERRA|AQUA|WORLDVIEW|GAOFEN|PLEIADES/.test(focusName)
-                  ? 'eo-model'
-                  : /R\/B|ROCKET|DEB/.test(focusName)
-                    ? 'rocket-model'
-                    : /TDRS|RELAY|EDRS/.test(focusName)
-                      ? 'relay-model'
-                      : /CUBESAT|FLOCK|LEMUR|DOVE/.test(focusName)
-                        ? 'cubesat-model'
-              : focus.id === 25544
-                ? 'iss-model'
-                : 'comsat-model';
-      for (const child of this.satModel.children) {
-        if (child.name.endsWith('-model')) child.visible = child.name === modelName;
-      }
+    if (focus && this.modelOn && this.lunarView === 'globe') {
+      this.showSpacecraft(spacecraftModelFor(focus.id, focus.name));
       const v = vec3(focus.lat, focus.lon, focus.altKm);
       this.satModel.visible = true;
       this.satModel.position.copy(v);
@@ -1169,6 +1114,24 @@ export class EarthView {
     } else {
       this.satModel.visible = false;
     }
+  }
+
+  private showSpacecraft(id: SpacecraftId): void {
+    if (id !== this.activeSatAsset) {
+      this.activeSatAsset = id;
+      for (const [key, model] of this.satAssets) model.visible = key === id;
+      this.satFallback.visible = !this.satAssets.has(id);
+    }
+    if (this.satAssets.has(id) || this.satLoading.has(id) || this.satFailed.has(id)) return;
+    this.satLoading.add(id);
+    void loadModel(id).then((scene) => {
+      const { wrapper } = frameModel(scene, id === 'iss' || id === 'tiangong' ? 7.6 : 3.4);
+      wrapper.name = `${id}-model`;
+      wrapper.visible = this.activeSatAsset === id;
+      this.satAssets.set(id, wrapper);
+      this.satModel.add(wrapper);
+      if (wrapper.visible) this.satFallback.visible = false;
+    }).catch(() => { this.satFailed.add(id); }).finally(() => { this.satLoading.delete(id); });
   }
 
   private rebuildMarkers(markers: Marker[]): void {
@@ -1508,6 +1471,7 @@ export class EarthView {
   }
 
   focus(lat: number, lon: number, dist = 2.4): void {
+    if (this.lunarView !== 'globe') this.setLunarView('globe');
     const v = vec3(lat, lon, 0);
     const len = Math.hypot(v.x, v.y, v.z) || 1;
     this.flyFrom = this.camera.position.clone();
@@ -1680,25 +1644,91 @@ export class EarthView {
   private modelOn = true;
   private cloudsOn = true;
   private atmosOn = true;
+  setLunarView(mode: LunarView): void {
+    this.lunarView = mode;
+    this.flyFrom = this.flyToPos = null;
+    this.stage.dataset.lunarView = mode;
+    const wide = mode === 'pair' || mode === 'orbit';
+    const system = mode !== 'globe';
+    this.camera.near = wide ? 0.5 : 0.02;
+    this.camera.far = wide ? 1000 : 180;
+    this.controls.minDistance = mode === 'moon' ? 0.36 : wide ? 3 : 1.02;
+    this.controls.maxDistance = wide ? 800 : mode === 'moon' ? 9 : 8;
+    this.camera.updateProjectionMatrix();
+    this.earthSystemTag.visible = wide;
+    if (this.moonOrbit) this.moonOrbit.visible = wide;
+    this.sunGlow.visible = !system;
+    this.satModel.visible = false;
+    this.refreshMoonVisibility();
+
+    const moon = this.moon.position;
+    const radius = moon.length() || 60;
+    if (mode === 'moon') {
+      this.controls.target.copy(moon);
+      const nearSide = moon.clone().normalize().negate();
+      this.camera.position.copy(moon).addScaledVector(nearSide, 1.5).add(new THREE.Vector3(0, .25, 0));
+    } else if (wide) {
+      const lunarDir = moon.clone().normalize();
+      const outside = lunarDir.clone().cross(new THREE.Vector3(0, 1, 0));
+      if (outside.lengthSq() < 0.05) outside.set(0, 0, 1);
+      outside.normalize().add(new THREE.Vector3(0, mode === 'orbit' ? 1.7 : .28, 0)).normalize();
+      const halfFov = THREE.MathUtils.degToRad(this.camera.fov / 2);
+      const fittingFov = Math.min(halfFov, Math.atan(Math.tan(halfFov) * this.camera.aspect));
+      this.controls.target.copy(moon).multiplyScalar(mode === 'pair' ? .5 : 0);
+      const frameRadius = mode === 'pair' ? radius * .54 : Math.max(radius, 65) * 1.02;
+      this.camera.position.copy(this.controls.target).addScaledVector(outside, frameRadius / Math.sin(fittingFov));
+    } else {
+      this.camera.position.set(2.15, 1.05, 2.35);
+      this.controls.target.set(0, 0, 0);
+    }
+    this.camera.up.set(0, 1, 0);
+    this.controls.update();
+  }
+
   focusMoon(): void {
-    const dir = this.moon.position.clone().normalize();
-    this.camera.position.copy(this.moon.position).add(dir.multiplyScalar(1.6)).add(new THREE.Vector3(0, 0.35, 0));
-    this.controls.target.copy(this.moon.position);
-    this.controls.update();
+    this.setLunarView('moon');
   }
+
   resetView(): void {
-    this.camera.position.set(2.15, 1.05, 2.35);
-    this.controls.target.set(0, 0, 0);
-    this.controls.update();
+    this.setLunarView('globe');
   }
+
+  private refreshMoonVisibility(): void {
+    this.moon.visible = this.moonShown || this.lunarView !== 'globe';
+    this.moonLabel.visible = this.moon.visible;
+  }
+
   setMoonVisible(on: boolean): void {
-    this.moon.visible = on;
-    this.moonEl.style.display = on ? '' : 'none';
-    if (this.moonOrbit) this.moonOrbit.visible = on;
+    this.moonShown = on;
+    this.refreshMoonVisibility();
   }
-  setMoonDate(ms: number): void {
-    this.moonDateMs = ms;
+
+  setLunarSystem(system: LunarSystem, date: Date): void {
+    const previous = this.moon.position.clone();
+    this.moon.position.set(system.moon.x, system.moon.y, system.moon.z);
+    this.moon.up.set(system.moonNorth.x, system.moonNorth.y, system.moonNorth.z);
+    this.moon.lookAt(this.moon.position.clone().add(new THREE.Vector3(system.moonPrime.x, system.moonPrime.y, system.moonPrime.z)));
+    this.moonLabel.position.copy(this.moon.position);
+    if (this.lunarView === 'moon' || this.lunarView === 'pair') {
+      const shift = this.moon.position.clone().sub(previous).multiplyScalar(this.lunarView === 'pair' ? .5 : 1);
+      this.camera.position.add(shift);
+      this.controls.target.add(shift);
+    }
+    if (this.moonOrbit && this.moonFrame != null) {
+      this.moonOrbit.rotation.y = this.moonFrame - lunarFrameRotation(date);
+    }
+    this.setSun(system.sunDirection);
   }
+
+  setLunarOrbit(points: ReadonlyArray<{ x: number; y: number; z: number }>, date: Date): void {
+    if (!this.moonOrbit || !points.length) return;
+    const geometry = new THREE.BufferGeometry().setFromPoints(points.map((p) => new THREE.Vector3(p.x, p.y, p.z)));
+    this.moonOrbit.geometry.dispose();
+    this.moonOrbit.geometry = geometry;
+    this.moonFrame = lunarFrameRotation(date);
+    this.moonOrbit.rotation.y = 0;
+  }
+
   setAtmosVisible(on: boolean): void {
     this.atmosOn = on;
     this.atmosMesh.visible = on && this.qualityTier < 2;
@@ -1965,15 +1995,15 @@ export class EarthView {
     for (const m of this.auroraMats) m.uniforms.time.value = now / 1000;
     const modelScale = Math.max(0.012, this.camera.position.length() * 0.016);
     this.satModel.scale.setScalar(modelScale);
-    const phase = moonPhase(new Date(this.moonDateMs));
-    const elong = (phase.elongationDeg * Math.PI) / 180;
-    const moonDir = this.sunDir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), elong);
-    moonDir.y += Math.sin(elong * 2) * 0.086;
-    moonDir.normalize();
-    this.moon.position.copy(moonDir).multiplyScalar(6.4);
-    this.moon.lookAt(0, 0, 0);
-    this.moonLabel.position.copy(this.moon.position);
-    if (this.sunLight) this.sunLight.position.copy(this.sunDir).multiplyScalar(12);
+    const globe = this.lunarView === 'globe';
+    this.sats.visible = globe;
+    this.shellPoints.visible = globe && this.shellCount > 0;
+    this.ground.visible = globe;
+    this.compareTracks.visible = globe;
+    if (this.ellipse) this.ellipse.visible = globe;
+    if (this.footprint) this.footprint.visible = globe;
+    if (this.historyLine) this.historyLine.visible = globe;
+    if (this.sunLight) this.sunLight.position.copy(this.sunDir).multiplyScalar(175);
     this.sunGlow.position.copy(this.sunDir).multiplyScalar(34);
     const panelTilt = Math.sin(now / 1000 * 0.35) * 0.38;
     for (const panel of this.satPanels) panel.rotation.x = panelTilt;

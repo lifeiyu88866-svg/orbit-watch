@@ -114,6 +114,23 @@
           <button id="toggle-starlink" class="ghost" type="button" data-i18n="starlink">Starlink</button>
           <button id="toggle-stations" class="ghost" type="button" data-i18n="stations">Stations</button>
         </div>
+        <button id="models-open" type="button" aria-haspopup="dialog" aria-controls="models-dialog">3D model gallery</button>
+        <button id="lunar-open" class="ghost" type="button" aria-controls="lunar-panel" aria-pressed="false">Earth–Moon</button>
+        <section id="lunar-panel" aria-labelledby="lunar-title" hidden>
+          <div class="lunar-head">
+            <h2 id="lunar-title">Earth–Moon system</h2>
+            <button id="lunar-exit" class="ghost" type="button">Return to globe</button>
+          </div>
+          <p id="lunar-readout"></p>
+          <div class="lunar-actions">
+            <button id="lunar-pair" class="ghost" type="button" aria-pressed="true">True scale</button>
+            <button id="lunar-orbit" class="ghost" type="button" aria-pressed="false">Whole orbit</button>
+            <button id="lunar-moon" class="ghost" type="button" aria-pressed="false">Moon close-up</button>
+            <button id="lunar-earlier" class="ghost" type="button" aria-label="Back one day">−1d</button>
+            <button id="lunar-later" class="ghost" type="button" aria-label="Forward one day">+1d</button>
+          </div>
+          <p id="lunar-note"></p>
+        </section>
         <div id="layer-note" class="note"></div>
         <div id="console-panel" class="console-panel" hidden>
           <div class="station-card-head">
@@ -338,6 +355,27 @@
           <button id="help-close" type="button" data-i18n="close">Close</button>
         </div>
       </div>
+      <dialog id="models-dialog" aria-labelledby="models-title" aria-describedby="models-help">
+        <header class="model-header">
+          <div><small>ORBIT WATCH / MODEL ATLAS</small><h2 id="models-title">3D model gallery</h2></div>
+          <button id="models-close" class="ghost" type="button" aria-label="Close" autofocus>×</button>
+        </header>
+        <div class="model-pick"><label for="models-select" id="models-select-label">Model</label>
+          <select id="models-select"></select><span id="models-details"></span></div>
+        <div id="models-viewport" class="model-viewport">
+          <p id="models-status" role="status"></p>
+        </div>
+        <footer class="model-footer">
+          <p id="models-dimensions" aria-live="polite"></p>
+          <div id="models-controls" hidden>
+            <button class="ghost" id="models-front" type="button">Front</button>
+            <button class="ghost" id="models-top" type="button">Top</button>
+            <button class="ghost" id="models-side" type="button">Side</button>
+            <button class="ghost" id="models-reset" type="button">Reset view</button>
+          </div>
+          <p id="models-help"></p>
+        </footer>
+      </dialog>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

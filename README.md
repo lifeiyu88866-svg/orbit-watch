@@ -4,6 +4,16 @@ ORBIT WATCH is a mission-control web app that draws Earth in 3D and places satel
 
 The design notes are in [docs/TECHNICAL_PLAN.md](docs/TECHNICAL_PLAN.md). Version 3.9 run steps are in [docs/RUN_3.0.md](docs/RUN_3.0.md). The changelog is [CHANGELOG.md](CHANGELOG.md).
 
+## Earth–Moon system / 地月系统
+
+Open **Earth–Moon** in the globe view for the true-scale pair, the full sampled lunar orbit, or a tracking close-up of the Moon. Earth and Moon sizes and the centre-to-centre separation use the same scale. The view follows the simulation clock; the +/- one-day controls are useful for exploring phases. Astronomy Engine supplies the geocentric ephemerides, illumination and lunar orientation. The path is sampled in an Earth-fixed basis for the displayed instant. This is a visualization, not live telemetry; terrain relief is enhanced and eclipses are not simulated.
+
+在地球视图点击 **地月系统**，可切换真实比例、完整轨道和月球近景。地球、月球和地月中心距离使用同一比例。距离、月相、月面朝向和日照按模拟时钟计算，不模拟日月食。
+
+## 3D model gallery / 3D 模型图鉴
+
+Open the gallery to rotate any of the 13 assets, choose front/top/side views, and inspect the mesh bounds in metric units. Spacecraft in the main globe are enlarged so they remain visible; the close-up gallery fits each asset independently. Named spacecraft are contemporary or historical exterior references, not certified reconstructions; type models are representative and are not exact renderings of every tracked object. See [model credits and limitations](docs/MODEL_ATLAS.md).
+
 ## What you can do
 
 - Rotate, zoom, and pan a day/night Earth. The terminator follows the real sun direction.

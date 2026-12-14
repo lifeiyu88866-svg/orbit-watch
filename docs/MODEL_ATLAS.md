@@ -1,0 +1,15 @@
+# Orbit Watch model atlas
+
+The browser ships 13 local GLB assets. It lazy-loads the selected spacecraft or gallery item; the low-detail orbit marker remains as a fallback if an asset fails. The gallery reports glTF mesh bounds (X × Y × Z) in metric units, not blueprints or specifications. Different objects are framed separately to show detail. The live-orbit viewport deliberately magnifies spacecraft icons for legibility, while the dedicated Earth–Moon view shares a single spatial scale for both bodies and their separation.
+
+| Assets | Scope and source |
+| --- | --- |
+| ISS, Hubble | NASA Visualization Technology Applications and Development assets. See [NASA spacecraft](models-nasa-spacecraft.md) for the individual credits, metric normalization, and dates/configuration limitations. |
+| Tiangong, Starlink | Public appearances/dimensions. Tiangong is a three-module reference configuration; Starlink is one representative V2 Mini exterior. See [Tiangong and Starlink](models-tiangong-starlink.md). |
+| Earth, Moon | Earth ellipsoid and public elevation; lunar relief from NASA LOLA. See [planet surfaces](models-earth-moon.md) for radii, texture orientation, relief and credits. |
+| Navigation, communications, data relay and 3U CubeSat | Original representative civil exterior meshes; see [communications and navigation models](models-comms.md). |
+| Weather, Earth observation, inert civil stage | Representative exteriors; see [observation and inert stage models](models-observation.md). |
+
+## Timing and frames
+
+[Astronomy Engine](https://github.com/cosinekitty/astronomy) computes the geocentric Moon and Sun, lunar orientation, and illuminated fraction. Coordinates are converted to the globe’s Earth-fixed frame: +X on the prime meridian, +Y at the north pole, and −Z at 90° east. The sketched orbit is one modelled sidereal-month track centred on the selected date, in the displayed instant’s frame, rather than a fixed ellipse or a surface ground track. The Moon model is rotated by the computed pole and prime-meridian directions. No eclipse/contact predictions are made. Neither this view nor the asset bounds should be used for engineering, collision avoidance, or navigation.
