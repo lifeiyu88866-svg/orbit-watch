@@ -31,18 +31,24 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
   let zoom = 16;
   let centre = mercatorPixel(spot.lat, spot.lon, zoom);
   let generation = 0;
-  let activeLayer: HTMLDivElement | null = null;
+  const layer = document.createElement('div');
+  layer.className = 'surface-world';
+  viewport.prepend(layer);
   let scheduled = 0;
   let pointer: { id: number; x: number; y: number } | null = null;
   const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;
 
-  const tileCache = new Map<string, Promise<HTMLImageElement | null>>();
+  const tileCache = new Map<string, HTMLImageElement | Promise<HTMLImageElement | null>>();
   function cachedImage(url: string, open = false) {
     let pending = tileCache.get(url);
     if (!pending) {
       pending = tileImage(url, open).then((image) => {
-        if (!image) tileCache.delete(url);
         if (open && image && !looksLikeAerialPhoto(image)) return null;
+        // Expose ready images synchronously, without reviving evicted entries.
+        if (tileCache.get(url) === pending) {
+          if (image) tileCache.set(url, image);
+          else tileCache.delete(url);
+        }
         return image;
       });
       tileCache.set(url, pending);
@@ -112,67 +118,92 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
     readout();
     const token = ++generation;
     const target = zoom;
-    const tiles = viewportTiles(centre.x, centre.y, width, height, target);
-    const layer = document.createElement('div');
-    layer.className = 'surface-world';
-    let loaded = 0;
-    let coarser = 0;
-    const used = new Set<AerialId>();
-    const imaged = new Set<(typeof tiles)[number]>();
-    const draw = (source: HTMLImageElement, left: number, top: number, overlay = false, crop?: ParentTile, provider?: AerialId) => {
-      const image = source.cloneNode() as HTMLImageElement;
-      image.alt = '';
-      if (provider) image.dataset.imagerySource = provider;
-      if (!crop) {
-        image.style.left = `${left}px`;
-        image.style.top = `${top}px`;
+    const tiles = viewportTiles(centre.x, centre.y, width, height, target)
+      .map(tile => ({ ...tile, plan: aerialPlan(target, tile.x, tile.y) }));
+    type Tile = (typeof tiles)[number];
+    layer.replaceChildren();
+    let used = new Set<AerialId>();
+    const imaged = new Map<Tile, { node: HTMLElement; source: AerialRequest }>();
+    const draw = (image: HTMLImageElement, left: number, top: number, overlay = false, crop?: ParentTile, provider?: AerialId) => {
+      // Cloning an img can fetch its URL again. Move full tiles and copy only
+      // the needed pixels when several visible cells share a loaded parent.
+      let node: HTMLImageElement | HTMLCanvasElement = image;
+      if (crop) {
+        const canvas = document.createElement('canvas');
+        canvas.className = 'surface-fallback-tile';
+        const size = TILE_SIZE / crop.scale;
+        canvas.width = canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.drawImage(image, -crop.column * size, -crop.row * size, TILE_SIZE, TILE_SIZE);
+        node = canvas;
+      } else {
+        image.alt = '';
         if (overlay) image.className = 'surface-reference';
-        layer.append(image);
-        return;
       }
-      const frame = document.createElement('div');
-      frame.className = 'surface-fallback-tile';
-      frame.style.left = `${left}px`;
-      frame.style.top = `${top}px`;
-      image.style.width = image.style.height = `${TILE_SIZE * crop.scale}px`;
-      image.style.left = `${-TILE_SIZE * crop.column}px`;
-      image.style.top = `${-TILE_SIZE * crop.row}px`;
-      frame.append(image);
-      layer.append(frame);
+      if (provider) node.dataset.imagerySource = provider;
+      node.style.left = `${left}px`;
+      node.style.top = `${top}px`;
+      layer.append(node);
+      return node;
     };
     const current = () => token === generation && dialog.open;
-    status.textContent = t('正在加载中心影像…', 'Loading imagery at the centre…');
+    const show = (tile: Tile, source: AerialRequest, image: HTMLImageElement) => {
+      const node = draw(image, tile.left, tile.top, false, source.crop, source.provider);
+      if (!node) return;
+      imaged.get(tile)?.node.remove();
+      imaged.set(tile, { node, source });
+    };
+    const report = (loading: boolean) => {
+      const providers = new Set<AerialId>();
+      let coarser = 0;
+      for (const { source } of imaged.values()) {
+        providers.add(source.provider);
+        if (source.crop) coarser++;
+      }
+      if (!used.size || used.size !== providers.size || [...providers].some(id => !used.has(id))) {
+        used = providers;
+        paintCredit(used);
+      }
+      if (!imaged.size) {
+        status.textContent = loading ? t('正在加载中心影像…', 'Loading imagery at the centre…')
+          : t('影像暂不可用。可以缩小一级、换位置后再试。', 'No imagery available here. Try zooming out or panning.');
+        return;
+      }
+      const note = coarser ? t(`${coarser} 块使用较低清晰度的底图`,
+        `${coarser} ${coarser === 1 ? 'tile uses' : 'tiles use'} coarser imagery`) : '';
+      const progress = loading ? t('加载中…', 'Loading…')
+        : imaged.size < tiles.length ? t('部分影像仍不可用', 'Some imagery is still unavailable') : '';
+      const message = [note, progress].filter(Boolean).join(' · ');
+      if (status.textContent !== message) status.textContent = message;
+    };
+
+    // Use the same provider order and geographic crops for previews and final tiles.
+    for (const tile of tiles) {
+      for (const candidate of tile.plan) {
+        const image = tileCache.get(candidate.url);
+        if (image instanceof HTMLImageElement) {
+          show(tile, candidate, image);
+          break;
+        }
+      }
+    }
+    report(true);
 
     void runTileQueue(tiles, 5, current, async (tile) => {
-      let base: HTMLImageElement | null = null;
-      let selected: AerialRequest | undefined;
-      for (const candidate of aerialPlan(target, tile.x, tile.y)) {
+      for (const candidate of tile.plan) {
+        if (imaged.get(tile)?.source === candidate) return;
+        const base = await cachedImage(candidate.url, AERIAL[candidate.provider].open);
         if (!current()) return;
-        base = await cachedImage(candidate.url, AERIAL[candidate.provider].open);
-        if (base) { selected = candidate; break; }
-      }
-      if (!base || !selected || !current()) return;
-      draw(base, tile.left, tile.top, false, selected.crop, selected.provider);
-      if (selected.crop) coarser += 1;
-      if (!used.has(selected.provider)) { used.add(selected.provider); paintCredit(used); }
-      imaged.add(tile);
-      if (!loaded++) {
-        activeLayer?.replaceWith(layer);
-        if (!layer.isConnected) viewport.prepend(layer);
-        activeLayer = layer;
-        status.textContent = '';
+        if (base) {
+          show(tile, candidate, base);
+          report(true);
+          return;
+        }
       }
     }).then(async () => {
       if (!current()) return;
-      if (!loaded) {
-        activeLayer?.remove();
-        activeLayer = null;
-        paintCredit(new Set());
-      }
-      status.textContent = !loaded
-        ? t('影像暂不可用。可以缩小一级、换位置后再试。', 'No imagery available here. Try zooming out or panning.')
-        : [coarser ? t(`${coarser} 块使用较低清晰度的底图`, `${coarser} tiles use coarser imagery`) : '',
-          loaded < tiles.length ? t('部分影像仍不可用', 'Some imagery is still unavailable') : ''].filter(Boolean).join(' · ');
+      report(false);
       if (!labels.checked) return;
       await runTileQueue(tiles.filter((tile) => imaged.has(tile)), 4, current, async (tile) => {
         for (const kind of ['road', 'place'] as const) {
@@ -225,8 +256,7 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     generation += 1;
-    activeLayer?.remove();
-    activeLayer = null;
+    layer.replaceChildren();
     status.textContent = '';
     pointer = null;
     clearTimeout(scheduled);
