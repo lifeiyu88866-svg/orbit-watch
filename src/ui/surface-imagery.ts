@@ -94,9 +94,12 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
   function readout() {
     const { lat, lon } = pixelLatLon(centre.x, centre.y, zoom);
     const m = metresPerPixel(lat, zoom);
+    const metric = m < .1
+      ? t(`${(m * 100).toFixed(1)} 厘米/像素`, `${(m * 100).toFixed(1)} cm/px`)
+      : t(`${m.toFixed(1)} 米/像素`, `${m.toFixed(1)} m/px`);
     scale.textContent = t(
-      `${spot.label} · ${lat.toFixed(4)}°, ${lon.toFixed(4)}° · z${zoom} · 地图标尺约 ${m.toFixed(1)} 米/像素`,
-      `${spot.label} · ${lat.toFixed(4)}°, ${lon.toFixed(4)}° · z${zoom} · map scale ≈ ${m.toFixed(1)} m/px`,
+      `${spot.label} · ${lat.toFixed(4)}°, ${lon.toFixed(4)}° · z${zoom} · 地图标尺约 ${metric}`,
+      `${spot.label} · ${lat.toFixed(4)}°, ${lon.toFixed(4)}° · z${zoom} · map scale ≈ ${metric}`,
     );
     zoomOut.disabled = zoom <= MIN_ZOOM;
     zoomIn.disabled = zoom >= localMaxZoom();

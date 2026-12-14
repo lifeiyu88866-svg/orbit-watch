@@ -64,7 +64,7 @@ try {
   assert.match(await p.locator('#surface-credit').textContent(), /PDOK.*CC BY/);
   await p.evaluate(() => document.getElementById('surface-closer').click());
   await p.waitForFunction(() => document.querySelector('#surface-viewport img[data-imagery-source="nl"][src*="3857%3A21"]'), null, { polling: 100 });
-  assert.match(await p.locator('#surface-scale').textContent(), /z21/);
+  assert.match(await p.locator('#surface-scale').textContent(), /z21.*[1-9]\d?\.\d 厘米\/像素/);
   await p.evaluate(() => {
     const examples = document.getElementById('surface-examples');
     examples.value = 'singapore';
