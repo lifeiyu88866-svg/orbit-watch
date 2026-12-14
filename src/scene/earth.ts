@@ -2009,6 +2009,13 @@ export class EarthView {
     for (const panel of this.satPanels) panel.rotation.x = panelTilt;
     if (this.satBeacon) this.satBeacon.visible = Math.floor(now / 700) % 2 === 0;
     this.controls.update();
+    // Bloom and vignette obscure the tiny true-scale discs and require
+    // full-viewport render passes; bypass them in the Earth–Moon views.
+    if (!globe) {
+      this.renderer.render(this.scene, this.camera);
+      this.labels.render(this.scene, this.camera);
+      return;
+    }
     if (!this.composer) {
       this.composer = new EffectComposer(this.renderer);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
