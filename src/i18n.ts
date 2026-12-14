@@ -1,7 +1,11 @@
-export type Lang = 'en' | 'zh';
+import { es, fr, ja, ko, pt, ru } from './i18n-extra';
+
+export type Lang = 'en' | 'zh' | 'ja' | 'ko' | 'ru' | 'es' | 'pt' | 'fr';
+
+export const LANGS: Lang[] = ['zh', 'en', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
 
 const en = {
-  subtitle: 'ORBIT WATCH 2.4 · SGP4 · CELESTRAK',
+  subtitle: 'ORBIT WATCH 2.5 · SGP4 · CELESTRAK',
   searchPh: 'Search name or NORAD',
   searchRemote: 'Search CelesTrak',
   refresh: 'Refresh elements',
@@ -35,6 +39,10 @@ const en = {
   now: 'Now',
   autoRotate: 'Auto-rotate view',
   fullscreen: 'Fullscreen',
+  ipLoading: 'IP …',
+  ipFailed: 'IP unavailable',
+  themeGlass: 'Glass',
+  themeSolid: 'Solid',
   exitFullscreen: 'Exit fullscreen',
   legendIss: 'Amber · ISS',
   legendSat: 'Cyan · catalog',
@@ -166,11 +174,24 @@ const en = {
   buildPlan: 'Build plan',
   planWatch: 'Watchlist plan',
   helpWatch: 'watch / unwatch selected',
+  helpTheme: 'glass / solid theme',
+  helpQuality: '4K quality',
+  helpModel: 'satellite 3D model',
+  helpClouds: 'cloud layer',
+  helpGraticule: 'graticule',
+  helpStars: 'stars',
+  helpAtmos: 'atmosphere',
+  helpMoon: 'moon',
+  helpReset: 'reset view',
+  helpRotate: 'auto-rotate',
+  helpSnapshot: 'save PNG',
+  decayHigh: 'decay risk high (rough)',
+  decayElevated: 'decay risk elevated (rough)',
   loadHistory: 'Load historical elements',
 } as const;
 
 const zh = {
-  subtitle: 'ORBIT WATCH 2.4 · SGP4 · CELESTRAK',
+  subtitle: 'ORBIT WATCH 2.5 · SGP4 · CELESTRAK',
   searchPh: '搜索名称或 NORAD 编号',
   searchRemote: '在 CelesTrak 搜索',
   refresh: '刷新根数',
@@ -204,6 +225,10 @@ const zh = {
   now: '回到现在',
   autoRotate: '自动旋转视角',
   fullscreen: '全屏',
+  ipLoading: 'IP …',
+  ipFailed: 'IP 不可用',
+  themeGlass: '玻璃',
+  themeSolid: '实色',
   exitFullscreen: '退出全屏',
   legendIss: '琥珀 · 国际空间站',
   legendSat: '青色 · 卫星',
@@ -335,23 +360,40 @@ const zh = {
   buildPlan: '生成计划',
   planWatch: '收藏计划',
   helpWatch: '收藏/取消收藏选中卫星',
+  helpTheme: '玻璃/实色主题',
+  helpQuality: '4K 画质',
+  helpModel: '卫星 3D 模型',
+  helpClouds: '云层',
+  helpGraticule: '经纬网',
+  helpStars: '星空',
+  helpAtmos: '大气层',
+  helpMoon: '月球',
+  helpReset: '重置视角',
+  helpRotate: '自动旋转',
+  helpSnapshot: '保存 PNG',
+  decayHigh: '衰减风险高（粗略）',
+  decayElevated: '衰减风险较高（粗略）',
   loadHistory: '加载历史根数',
 } as const satisfies Record<keyof typeof en, string>;
 
 export type I18nKey = keyof typeof en;
 
+const TABLES: Record<Lang, Record<I18nKey, string>> = { en, zh, ja, ko, ru, es, pt, fr };
+
 export function translate(lang: Lang, key: I18nKey): string {
-  return (lang === 'zh' ? zh : en)[key];
+  return TABLES[lang][key] ?? en[key];
 }
 
 export function detectLanguage(): Lang {
   const saved = typeof localStorage === 'undefined' ? null : localStorage.getItem('orbit-watch-lang');
-  if (saved === 'zh' || saved === 'en') return saved;
-  return typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  if (saved && (LANGS as string[]).includes(saved)) return saved as Lang;
+  const nav = typeof navigator !== 'undefined' ? navigator.language.toLowerCase() : '';
+  const match = LANGS.find((code) => nav.startsWith(code));
+  return match ?? 'en';
 }
 
 export function applyLanguage(lang: Lang): void {
-  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
     const key = el.dataset.i18n as I18nKey | undefined;
     if (key && key in en) el.textContent = translate(lang, key);

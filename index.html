@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>全球太空态势中心 · ORBIT WATCH 2.4</title>
+    <title>全球太空态势中心 · ORBIT WATCH 2.5</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#041018" />
@@ -16,16 +16,42 @@
       <header id="top">
         <div class="brand">
           <div class="wordmark">全球太空态势中心</div>
-          <div class="sub" data-i18n="subtitle">ORBIT WATCH 2.4 · SGP4 · CELESTRAK</div>
+          <div class="sub" data-i18n="subtitle">ORBIT WATCH 2.5 · SGP4 · CELESTRAK</div>
         </div>
         <button id="status-pill" class="pill warn" type="button">LOADING</button>
+        <button id="ip-info" class="pill" type="button" title="IP">IP …</button>
+        <span id="wall-clock" class="pill num" title="Local / UTC">--:--:--</span>
+        <span id="kp-info" class="pill num" title="Planetary K index (NOAA)">Kp …</span>
+        <span id="fps" class="pill num" title="FPS">-- FPS</span>
         <div class="top-actions">
           <button id="refresh" class="ghost" type="button" data-i18n="refresh">Refresh elements</button>
-          <button id="lang-btn" class="ghost" type="button">中文</button>
+          <select id="lang-select" class="ghost" aria-label="Language">
+            <option value="zh">中文</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="ru">Русский</option>
+            <option value="es">Español</option>
+            <option value="pt">Português</option>
+            <option value="fr">Français</option>
+          </select>
           <button id="console-btn" class="ghost" type="button" data-i18n="console">Console</button>
+          <button id="quality-toggle" class="ghost" type="button">4K</button>
+          <button id="theme-toggle" class="ghost" type="button" data-i18n="themeGlass">Glass</button>
           <button id="fullscreen" class="ghost" type="button" data-i18n="fullscreen">Fullscreen</button>
         </div>
       </header>
+      <nav id="layers" aria-label="Data layers">
+        <span class="layers-title">图层</span>
+        <button type="button" data-layer="labels" class="layer-btn active">地名标注 B</button>
+        <button type="button" data-layer="radar" class="layer-btn">天气雷达 V</button>
+        <button type="button" data-layer="quakes" class="layer-btn">地震 E</button>
+        <button type="button" data-layer="flights" class="layer-btn">航班 J</button>
+        <button type="button" data-layer="aurora" class="layer-btn">极光 U</button>
+        <button type="button" data-layer="clouds" class="layer-btn active">云层 C</button>
+        <button type="button" data-layer="stars" class="layer-btn active">星空 S</button>
+        <button type="button" data-layer="graticule" class="layer-btn active">经纬网 G</button>
+      </nav>
 
       <aside id="left">
         <div class="search-row">
@@ -114,6 +140,7 @@
           <div data-i18n="legendShell">Magenta shells · Starlink</div>
           <div data-i18n="legendStation">Green · ground stations</div>
           <div data-i18n="issStays">ISS stays on the globe.</div>
+          <div id="moon-info"></div>
         </div>
       </main>
 
@@ -294,6 +321,17 @@
             <li><kbd>←</kbd><kbd>→</kbd> <span data-i18n="helpStep">step 60 s (Shift: 600 s)</span></li>
             <li><kbd>F</kbd> <span data-i18n="helpFullscreen">fullscreen</span></li>
             <li><kbd>W</kbd> <span data-i18n="helpWatch">watch / unwatch selected</span></li>
+            <li><kbd>T</kbd> <span data-i18n="helpTheme">glass / solid theme</span></li>
+            <li><kbd>Q</kbd> <span data-i18n="helpQuality">4K quality</span></li>
+            <li><kbd>M</kbd> <span data-i18n="helpModel">satellite 3D model</span></li>
+            <li><kbd>C</kbd> <span data-i18n="helpClouds">cloud layer</span></li>
+            <li><kbd>G</kbd> <span data-i18n="helpGraticule">graticule</span></li>
+            <li><kbd>S</kbd> <span data-i18n="helpStars">stars</span></li>
+            <li><kbd>A</kbd> <span data-i18n="helpAtmos">atmosphere</span></li>
+            <li><kbd>N</kbd> <span data-i18n="helpMoon">moon</span></li>
+            <li><kbd>R</kbd> <span data-i18n="helpReset">reset view</span></li>
+            <li><kbd>O</kbd> <span data-i18n="helpRotate">auto-rotate</span></li>
+            <li><kbd>P</kbd> <span data-i18n="helpSnapshot">save PNG</span></li>
             <li><kbd>?</kbd> <span data-i18n="helpToggle">this help</span></li>
             <li><kbd>Esc</kbd> <span data-i18n="helpClose">close help</span></li>
           </ul>

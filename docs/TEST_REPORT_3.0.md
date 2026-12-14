@@ -250,3 +250,399 @@ Browser check for 10.0: 20/21 passed, including separation timeline, ground-trac
 ## Follow-up 38: 2.4 catalog CSV (not yet published)
 
 2026-12-13. Filtered catalog CSV export including orbit regime. Unit tests: 88, all passing; build succeeded; browser check 22/23 with the only failure the TERRA legacy step timing out while sandbox access to celestrak.org is down (curl 000). Publishing held per user instruction.
+
+## Follow-up 39: 2.5 decay risk hint and 2.4.0 release
+
+2026-12-13. 2.4.0 published to GitHub; CI built Windows exe (108.1 MB) and Android apk (7.0 MB) into Release v2.4.0 after fixing Node 24, icon directory, workflow indentation, and vector splash/launcher resources. 2.5 adds a rough decay-risk band beside perigee (high under 250 km, elevated 250-400 km; not a reentry prediction). Unit tests: 89, all passing; build succeeded; browser check 23/23. 2.5 not yet published.
+
+## Follow-up 40: 2.6 liquid glass theme (not yet published)
+
+2026-12-13. Frosted-glass panels (backdrop blur, highlight borders, rounded floating layout), capsule glass buttons, reference Liquid Glass UI. Unit tests: 89, all passing; build succeeded; browser check 22/23 (arrow-key step flaky, known). Screenshot verified visually. 2.6 not yet published.
+
+## Follow-up 41: 2.7 theme toggle (not yet published)
+
+2026-12-13. Glass/solid theme toggle, persisted and included in settings export/import; solid mode disables backdrop blur. Unit tests: 89, all passing; build succeeded; browser check 23/23 including theme toggle. 2.7 not yet published.
+
+## Follow-up 42: 2.8 eight languages (not yet published)
+
+2026-12-13. UI in zh/en/ja/ko/ru/es/pt/fr (168 keys each, key sets verified equal), language dropdown persisted; some dynamic panel strings remain zh/en. Unit tests: 90, all passing; build succeeded. Browser check: language switch to Japanese verified in the watchlist step; full run later crashed on a download wait timeout under slow software rendering (11 checks passed before the crash), so a clean full pass is still pending. 2.8 not yet published.
+
+## Follow-up 43: 2.9 realtime IP and location (not yet published)
+
+2026-12-13. Top bar shows current exit IP, place and lat/lon (ipwho.is, ipapi.co fallback), refreshes every 60 s and on click; proxy/VPN shows node location, not GPS. Unit tests: 92, all passing; build succeeded. Sandbox browser egress is tunnel-blocked, so the pill showed the unavailable state there; provider APIs verified reachable by curl. 2.9 not yet published.
+
+## Follow-up 44: 2.10 IP location as observer (not yet published)
+
+2026-12-13. Clicking the IP pill sets its lat/lon as the observer and refreshes pass prediction. Unit tests: 92, all passing; build succeeded. Live click unverified in sandbox (egress blocked). 2.10 not yet published.
+
+## Follow-up 45: 2.11 realtime clock, IP verified by route mock (not yet published)
+
+2026-12-13. Top bar local/UTC clock ticking every second. Verified in headless browser with the IP provider route mocked (sandbox egress blocked): IP pill showed the mocked address/place/coords, clock advanced, clicking the pill filled observer coordinates 23.0472/112.4653. Unit tests: 92, all passing; build succeeded. 2.11 not yet published.
+
+## Follow-up 46: 2.12 clock date (not yet published)
+
+2026-12-13. Clock shows localized date/weekday. Verified headless in en/zh/ja. Unit tests: 92, all passing; build succeeded. 2.12 not yet published.
+
+## Follow-up 47: 2.13 earth + 2.14 all models (not yet published)
+
+2026-12-13. Procedural drifting cloud layer, ocean sun glint, selected-satellite 3D model (gold bus, solar wings, dish), glowing markers, denser multicolour stars, additive orbit lines, larger station/nadir markers. Verified by headless screenshots. Unit tests: 92, all passing; build succeeded. 2.14 not yet published.
+
+## Follow-up 48: 2.15 model detail (not yet published)
+
+2026-12-13. Detailed satellite model (panel-cell and gold-foil canvas textures, truss braces, radiators, whip antennas, parabolic dish with feed, nozzle, blinking red beacon), warm terminator glow. Verified by headless screenshot crop. Unit tests: 92, all passing; build succeeded. 2.15 not yet published.
+
+## Follow-up 49: 2.16 smoothness + moon/sun (not yet published)
+
+2026-12-13. Moon with crater texture, sun glow sprite, RCS/docking rings, rotating panels. Smoothness: fewer cloud-noise octaves, lighter spheres, more responsive adaptive pixel ratio (floor 0.6), per-frame DOM write dedupe, cached model part refs, lighter glass blur. Headless software-render FPS 2.60 -> 2.80 (reference only, not real GPU). Unit tests: 92, all passing; build succeeded. 2.16 not yet published.
+
+## Follow-up 50: 2.17 adaptive quality (not yet published)
+
+2026-12-13. Quality tiers hide clouds then atmosphere under sustained slow frames and restore when fast; starting pixel-ratio cap 1.25. Headless software FPS stayed 2.80 (fill-rate bound there); real GPU expected to benefit. Unit tests: 92, all passing; build succeeded. 2.17 not yet published.
+
+## Follow-up 51: 2.18 4K quality mode (not yet published)
+
+2026-12-13. 4K toggle: full internal resolution (pixel ratio up to 2), adaptive downgrade off, 128-segment earth, max anisotropy; textures are 4096x2048. Verified headless at deviceScaleFactor 2: canvas 1522x1090 -> 2436x1744 after toggle, screenshot 3840x2160. Unit tests: 92, all passing; build succeeded. 2.18 not yet published.
+
+## Follow-up 52: 2.19 FPS display (not yet published)
+
+2026-12-13. Top-bar realtime FPS with colour bands; verified headless (2 FPS software rendering). Unit tests: 92, all passing; build succeeded. 2.19 not yet published.
+
+## Follow-up 53: 2.20 persist 4K choice (not yet published)
+
+2026-12-13. 4K toggle persisted; verified click then reload keeps 4K on. Unit tests: 92, all passing; build succeeded. 2.20 not yet published.
+
+## Follow-up 54: 2.21 shortcuts (not yet published)
+
+2026-12-13. T theme, Q 4K shortcuts, help entries in 8 languages; verified by keyboard in headless browser. Unit tests: 92, all passing; build succeeded. 2.21 not yet published.
+
+## Follow-up 55: 2.22 decay risk i18n (not yet published)
+
+2026-12-13. Decay-risk hint in all 8 languages. Unit tests: 92, all passing; build succeeded. 2.22 not yet published.
+
+## Follow-up 56: 2.23 README refresh (not yet published)
+
+2026-12-13. README feature list updated. Unit tests: 92, all passing; build succeeded. 2.23 not yet published.
+
+## Follow-up 57: 2.24 model toggle (not yet published)
+
+2026-12-13. M toggles the selected-satellite 3D model. Unit tests: 92, all passing; build succeeded. 2.24 not yet published.
+
+## Follow-up 58: 2.25 cloud toggle (not yet published)
+
+2026-12-13. C toggles the cloud layer. Unit tests: 92, all passing; build succeeded. 2.25 not yet published.
+
+## Follow-up 59: 2.26 toggle persistence (not yet published)
+
+2026-12-13. Model/cloud toggles persisted. Unit tests: 92, all passing; build succeeded. 2.26 not yet published.
+
+## Follow-up 60: 2.27 graticule toggle (not yet published)
+
+2026-12-13. G toggles graticule. Unit tests: 92, all passing; build succeeded. 2.27 not yet published.
+
+## Follow-up 61: 2.28 stars toggle (not yet published)
+
+2026-12-13. S toggles stars. Unit tests: 92, all passing; build succeeded. 2.28 not yet published.
+
+## Follow-up 62: 2.29 help completion (not yet published)
+
+2026-12-13. Help lists G/S shortcuts in 8 languages. Unit tests: 92, all passing; build succeeded. 2.29 not yet published.
+
+## Follow-up 63: 2.30 milestone check (not yet published)
+
+2026-12-13. All toggles T/Q/M/C/G/S, IP, clock, FPS verified headless. Unit tests: 92, all passing; build succeeded. 2.30 not yet published.
+
+## Follow-up 64: 2.31 atmosphere toggle (not yet published)
+
+2026-12-13. A toggles atmosphere glow. Unit tests: 92, all passing; build succeeded. 2.31 not yet published.
+
+## Follow-up 65: 2.32 toggle persistence (not yet published)
+
+2026-12-13. G/S/A persisted, help completed. Unit tests: 92, all passing; build succeeded. 2.32 not yet published.
+
+## Follow-up 66: 2.33 moon toggle (not yet published)
+
+2026-12-13. N toggles Moon. Unit tests: 92, all passing; build succeeded. 2.33 not yet published.
+
+## Follow-up 67: 2.34 moon persistence (not yet published)
+
+2026-12-13. Moon toggle persisted, help completed. Unit tests: 92, all passing; build succeeded. 2.34 not yet published.
+
+## Follow-up 68: 2.35 reset view (not yet published)
+
+2026-12-13. R resets camera. Unit tests: 92, all passing; build succeeded. 2.35 not yet published.
+
+## Follow-up 69: 2.36 help R (not yet published)
+
+2026-12-13. Help lists R in 8 languages. Unit tests: 92, all passing; build succeeded. 2.36 not yet published.
+
+## Follow-up 70: 2.37 auto-rotate (not yet published)
+
+2026-12-13. O toggles auto-rotate. Unit tests: 92, all passing; build succeeded. 2.37 not yet published.
+
+## Follow-up 71: 2.38 rotate persistence (not yet published)
+
+2026-12-13. Auto-rotate persisted, help completed. Unit tests: 92, all passing; build succeeded. 2.38 not yet published.
+
+## Follow-up 72: 2.39 closing check (not yet published)
+
+2026-12-13. Full check passed. Unit tests: 92, all passing; build succeeded. 2.39 not yet published.
+
+## Follow-up 73: 2.40 README shortcuts (not yet published)
+
+2026-12-13. README lists shortcuts. Unit tests: 92, all passing; build succeeded. 2.40 not yet published.
+
+## Follow-up 74: 2.41 snapshot shortcut (not yet published)
+
+2026-12-13. P saves globe PNG. Unit tests: 92, all passing; build succeeded. 2.41 not yet published.
+
+## Follow-up 75: 2.42 help P (not yet published)
+
+2026-12-13. Help lists P in 8 languages. Unit tests: 92, all passing; build succeeded. 2.42 not yet published.
+
+## Follow-up 76: 2.43 model detail (not yet published)
+
+2026-12-13. Seams, dish rim, star tracker, hinges, cables, nav lights; screenshot verified. Unit tests: 92, all passing; build succeeded. 2.43 not yet published.
+
+## Follow-up 77: 2.44 model detail 2 (not yet published)
+
+2026-12-13. Panel ribs, blanket patches, phased-array tiles. Unit tests: 92, all passing; build succeeded. 2.44 not yet published.
+
+## Follow-up 78: 2.45 Earth-Moon system (not yet published)
+
+2026-12-13. Moon phase/position from simulation date (synodic approximation), orbit line, sun-following light; screenshot verified. Unit tests: 94, all passing; build succeeded. 2.45 not yet published.
+
+## Follow-up 79: 2.46 moon age display (not yet published)
+
+2026-12-13. Moon age/illumination in legend, verified headless. Unit tests: 94, all passing; build succeeded. 2.46 not yet published.
+
+## Follow-up 80: 2.47 moon label (not yet published)
+
+2026-12-13. Moon label follows Moon. Unit tests: 94, all passing; build succeeded. 2.47 not yet published.
+
+## Follow-up 81: 2.48 earthshine (not yet published)
+
+2026-12-13. Earthshine point light, moon bump map. Unit tests: 94, all passing; build succeeded. 2.48 not yet published.
+
+## Follow-up 82: 2.49 focus moon (not yet published)
+
+2026-12-13. L focuses Moon. Unit tests: 94, all passing; build succeeded. 2.49 not yet published.
+
+## Follow-up 83: 2.50 moon closeup check (not yet published)
+
+2026-12-13. L moon closeup screenshot verified. Unit tests: 94, all passing; build succeeded. 2.50 not yet published.
+
+## Follow-up 84: 2.51 moon texture (not yet published)
+
+2026-12-13. 1024 moon texture with maria/speckle/soft craters; screenshot verified. Unit tests: 94, all passing; build succeeded. 2.51 not yet published.
+
+## Follow-up 85: 2.52 real moon texture (not yet published)
+
+2026-12-13. Real 1024x512 moon photo texture bundled with CDN fallback, 96-segment sphere; screenshot verified. Unit tests: 94, all passing; build succeeded. 2.52 not yet published.
+
+## Follow-up 86: 2.53 2K moon (not yet published)
+
+2026-12-13. 2048x1024 moon texture, 128-segment sphere; screenshot verified. Unit tests: 94, all passing; build succeeded. 2.53 not yet published.
+
+## Follow-up 87: 2.54 geometric moon (not yet published)
+
+2026-12-13. Photo texture removed per user; displaced-geometry moon with 260 craters and 14 maria; screenshot verified. Unit tests: 94, all passing; build succeeded. 2.54 not yet published.
+
+## Follow-up 88: 2.55 Blender moon (not yet published)
+
+2026-12-13. Blender 4.2.3 modelled moon GLB (40962 verts, 420 craters), loaded in app, screenshot verified. Unit tests: 94, all passing; build succeeded. 2.55 not yet published.
+
+## Follow-up 89: 2.56 NASA-data Earth/Moon (not yet published)
+
+2026-12-13. Moon from NASA LOLA elevation + LROC colour, Earth from Blue Marble + topology, Blender GLB; screenshots verified. Unit tests: 94, all passing; build succeeded. 2.56 not yet published.
+
+## Follow-up 90: 2.57 NASA colour maps (not yet published)
+
+2026-12-14. LROC 4K + Blue Marble 4K colour on displaced geometry; screenshots verified sharp. Unit tests: 94, all passing; build succeeded. 2.57 not yet published.
+
+## Follow-up 92: 2.59 ISS real-dimension model (not yet published)
+
+2026-12-14. Blender ISS GLB with real dimensions; screenshot verified. Unit tests: 94, all passing; build succeeded. 2.59 not yet published.
+
+## Follow-up 93: 2.60 all-model detail (not yet published)
+
+2026-12-14. ISS detail pass + cloud fbm detail; render verified. Unit tests: 94, all passing; build succeeded. 2.60 not yet published.
+
+## Follow-up 94: 2.61 model detail 2 (not yet published)
+
+2026-12-14. ISS extra hardware + Earth night lights; screenshot verified. Unit tests: 94, all passing; build succeeded. 2.61 not yet published.
+
+## Follow-up 95: 2.62 all-model detail (not yet published)
+
+2026-12-14. Atmosphere/sun/stars/graticule/ISS external hardware; screenshot verified. Unit tests: 94, all passing; build succeeded. 2.62 not yet published.
+
+## Follow-up 96: 2.63 large-scale detail (not yet published)
+
+2026-12-14. 512x320 Earth/Moon geometry, dual cloud layers, larger markers; screenshot verified. Unit tests: 94, all passing; build succeeded. 2.63 not yet published.
+
+## Follow-up 97: 2.64 Earth surface modules (not yet published)
+
+2026-12-14. Observer pin/rings, larger station markers. Unit tests: 94, all passing; build succeeded. 2.64 not yet published.
+
+## Follow-up 98: 2.65 ocean specular (not yet published)
+
+2026-12-14. Roughness map from Blue Marble; screenshot verified. Unit tests: 94, all passing; build succeeded. 2.65 not yet published.
+
+## Follow-up 99: 2.66 solar-cell texture (not yet published)
+
+2026-12-14. Procedural ISS solar-cell texture; render verified. Unit tests: 94, all passing; build succeeded. 2.66 not yet published.
+
+## Follow-up 100: 2.67 normal maps (not yet published)
+
+2026-12-14. Earth/Moon normal maps from elevation data; screenshot verified. Unit tests: 94, all passing; build succeeded. 2.67 not yet published.
+
+## Follow-up 101: 2.68 exquisite modeling (not yet published)
+
+2026-12-14. ISS bevels/greebles/cables + normal maps; render verified. Unit tests: 94, all passing; build succeeded. 2.68 not yet published.
+
+## Follow-up 103: 2.70 aurora performance fix (not yet published)
+
+2026-12-14. Cached aurora materials; screenshot verified (software-render FPS near 0 under headless, real GPU unverified). Unit tests: 94, all passing; build succeeded. 2.70 not yet published.
+
+## Follow-up 104: 2.71 terminator band (not yet published)
+
+2026-12-14. Sunset terminator shell. Unit tests: 94, all passing; build succeeded. 2.71 not yet published.
+
+## Follow-up 105: 2.72 lighting detail (not yet published)
+
+2026-12-14. Brighter city lights and earthshine. Unit tests: 94, all passing; build succeeded. 2.72 not yet published.
+
+## Follow-up 106: 2.73 Milky Way band (not yet published)
+
+2026-12-14. 11000 stars with galactic band. Unit tests: 94, all passing; build succeeded. 2.73 not yet published.
+
+## Follow-up 107: 2.74 footprint fill (not yet published)
+
+2026-12-14. Translucent footprint fill. Unit tests: 94, all passing; build succeeded. 2.74 not yet published.
+
+## Follow-up 109: 2.76 meshopt compression (not yet published)
+
+2026-12-14. GLBs compressed 11MB to ~1.2MB; screenshot verified. Unit tests: 94, all passing; build succeeded. 2.76 not yet published.
+
+## Follow-up 110: 2.77 glass labels (not yet published)
+
+2026-12-14. Liquid-glass map labels. Unit tests: 94, all passing; build succeeded. 2.77 not yet published.
+
+## Follow-up 111: 2.78 ACES tone mapping (not yet published)
+
+2026-12-14. ACES Filmic tone mapping; screenshot verified. Unit tests: 94, all passing; build succeeded. 2.78 not yet published.
+
+## Follow-up 112: 2.79 hemisphere lighting (not yet published)
+
+2026-12-14. Hemisphere ambient lighting. Unit tests: 94, all passing; build succeeded. 2.79 not yet published.
+
+## Follow-up 113: 2.80 bloom (not yet published)
+
+2026-12-14. UnrealBloom post-processing; screenshot verified. Unit tests: 94, all passing; build succeeded. 2.80 not yet published.
+
+## Follow-up 114: 2.81 vignette+SMAA (not yet published)
+
+2026-12-14. Vignette and SMAA passes. Unit tests: 94, all passing; build succeeded. 2.81 not yet published.
+
+## Follow-up 115: 2.82 milestone check (not yet published)
+
+2026-12-14. Full-scene screenshot verified. Unit tests: 94, all passing; build succeeded. 2.82 not yet published.
+
+## Follow-up 116: 2.90 Tiangong model (not yet published)
+
+2026-12-14. Tiangong GLB with ISS/CSS model switching. Unit tests: 94, all passing; build succeeded. 2.90 not yet published.
+
+## Follow-up 117: 2.91 world satellite models (not yet published)
+
+2026-12-14. Hubble/Starlink/navsat/comsat models with name-based switching. Unit tests: 94, all passing; build succeeded. 2.91 not yet published.
+
+## Follow-up 118: 2.92 weather/EO/rocket models (not yet published)
+
+2026-12-14. Weather, EO and rocket-body models. Unit tests: 94, all passing; build succeeded. 2.92 not yet published.
+
+## Follow-up 119: 2.93 cubesat/relay models (not yet published)
+
+2026-12-14. CubeSat and relay models, 11 model classes. Unit tests: 94, all passing; build succeeded. 2.93 not yet published.
+
+## Follow-up 120: 2.94 solar texture all models (not yet published)
+
+2026-12-14. Solar-cell texture on all satellite models. Unit tests: 94, all passing; build succeeded. 2.94 not yet published.
+
+## Follow-up 121: 2.95 gold foil texture (not yet published)
+
+2026-12-14. Gold foil texture on all models. Unit tests: 94, all passing; build succeeded. 2.95 not yet published.
+
+## Follow-up 122: 2.96 white panel texture (not yet published)
+
+2026-12-14. White panel seam texture on all models. Unit tests: 94, all passing; build succeeded. 2.96 not yet published.
+
+## Follow-up 123: 2.97 texture milestone (not yet published)
+
+2026-12-14. ISS textured render verified. Unit tests: 94, all passing; build succeeded. 2.97 not yet published.
+
+## Follow-up 124: 2.98 station dishes (not yet published)
+
+2026-12-14. Instanced 3D ground-station dishes. Unit tests: 94, all passing; build succeeded. 2.98 not yet published.
+
+## Follow-up 125: 2.99 observer beam (not yet published)
+
+2026-12-14. Observer light beam. Unit tests: 94, all passing; build succeeded. 2.99 not yet published.
+
+## Follow-up 126: 3.0 milestone (not yet published)
+
+2026-12-14. Full-scene screenshot verified. Unit tests: 94, all passing; build succeeded. 3.0 not yet published.
+
+## Follow-up 128: 3.2 street-level tiles (not yet published)
+
+2026-12-14. Local z13/z15/z17 tile patch near surface. Unit tests: 94, all passing; build succeeded. 3.2 not yet published.
+
+## Follow-up 131: 3.5 street仰视 (not yet published)
+
+2026-12-14. OSM building street-level仰视 screenshot verified. Unit tests: 94, all passing; build succeeded. 3.5 not yet published.
+
+## Follow-up 132: 3.6 building facade (not yet published)
+
+2026-12-14. Window facade texture, 1:1 footprint scale; OSM height coverage Guangzhou 66/363 real, rest estimated. Unit tests: 94, all passing; build succeeded. 3.6 not yet published.
+
+## Follow-up 133: 3.7 remove city 3D buildings (not yet published)
+
+2026-12-14. Street仰视 building scene, bundled OSM/ground assets and Canton Tower render removed per user; top-down Esri tile patch retained. Unit tests: 94, all passing; build succeeded. 3.7 not yet published.
+
+## Follow-up 134: 3.8 top-down tile optimisation (not yet published)
+
+2026-12-14. Centre-first tile loading, finer zoom steps z13-z18, mipmap filtering. Unit tests: 94, all passing; build succeeded. 3.8 not yet published.
+
+## Follow-up 135: 3.9 top-down labels overlay (not yet published)
+
+2026-12-14. Esri roads + boundaries/places reference tiles over street imagery. Unit tests: 94, all passing; build succeeded. 3.9 not yet published.
+
+## Follow-up 136: 3.11 top-down info label (not yet published)
+
+2026-12-14. Tile zoom, metres-per-pixel and centre coordinates label at street zoom. Unit tests: 94, all passing; build succeeded. 3.11 not yet published.
+
+## Follow-up 137: 4.0 major upgrade (not yet published)
+
+2026-12-14. Animated fly-to camera, city focus to street zoom, double-click globe to fly, B toggles labels overlay. Unit tests: 94, all passing; build succeeded. 4.0 not yet published.
+
+## Follow-up 138: 5.0 major upgrade (not yet published)
+
+2026-12-14. RainViewer radar overlay (V), view bookmarks Shift+1..9 / 1..9. Unit tests: 94, all passing; build succeeded. 5.0 not yet published.
+
+## Follow-up 139: 6.0 major upgrade (not yet published)
+
+2026-12-14. USGS earthquake layer (E). Unit tests: 94, all passing; build succeeded. 6.0 not yet published.
+
+## Follow-up 140: 7.0 major upgrade (not yet published)
+
+2026-12-14. OpenSky live flights layer (J). Unit tests: 94, all passing; build succeeded. 7.0 not yet published.
+
+## Follow-up 141: 8.0 major upgrade (not yet published)
+
+2026-12-14. NOAA aurora forecast layer (U). Unit tests: 94, all passing; build succeeded. 8.0 not yet published.
+
+## Follow-up 142: 9.0 major upgrade (not yet published)
+
+2026-12-14. NOAA Kp index in top bar. Unit tests: 94, all passing; build succeeded. 9.0 not yet published.
+
+## Follow-up 143: 10.0 qualitative upgrade (not yet published)
+
+2026-12-14. Layers panel UI, auto-refresh data layers, server listen address fix, mobile layers scroll. Screenshot verified. Unit tests: 94, all passing; build succeeded. 10.0 not yet published.

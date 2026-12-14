@@ -105,6 +105,17 @@ await check('watchlist star, filter and persistence', async () => {
   );
   const geoMeta = await page.textContent('#list-meta');
   await page.selectOption('#regime', 'all');
+  await page.selectOption('#lang-select', 'ja');
+  await page.waitForFunction(
+    () => /パス|予測/.test(document.body.textContent || ''),
+    null,
+    { timeout: 15_000 },
+  );
+  await page.selectOption('#lang-select', 'en');
+  await page.click('#theme-toggle');
+  const solid = await page.evaluate(() => document.body.classList.contains('solid'));
+  if (!solid) throw new Error('theme toggle did not apply solid theme');
+  await page.click('#theme-toggle');
   const [catalogDownload] = await Promise.all([
     page.waitForEvent('download', { timeout: 15_000 }),
     page.click('#catalog-csv'),
