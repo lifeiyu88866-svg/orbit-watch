@@ -13,7 +13,7 @@ const browser = await chromium.launch({
 });
 
 async function fresh(viewport, mobile = false) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: (process.env.SOLAR_DETAIL_DIR || process.env.SOLAR_TERRAIN_DIR) ? 1.65 : 1, locale: 'zh-CN', serviceWorkers: 'block', hasTouch: mobile, isMobile: mobile });
+  const context = await browser.newContext({ viewport, deviceScaleFactor: (process.env.SOLAR_DETAIL_DIR || process.env.SOLAR_TERRAIN_DIR || process.env.SOLAR_SUN_DIR) ? 1.65 : 1, locale: 'zh-CN', serviceWorkers: 'block', hasTouch: mobile, isMobile: mobile });
   const page = await context.newPage();
   const requests = new Set();
   const errors = [];
@@ -42,6 +42,9 @@ async function tap(page, selector) {
 
 async function ready(page) {
   await page.waitForFunction(() => document.querySelector('#solar-viewport').dataset.texture === 'ready', null, { polling:120, timeout: 25_000 });
+}
+async function observationReady(page) {
+  await page.waitForFunction(() => document.querySelector('#solar-observation').dataset.state === 'ready', null, { polling:120, timeout: 20_000 });
 }
 async function imageOf(page, locator, scale = 1) {
   const clip = await page.locator(locator).boundingBox();
@@ -85,6 +88,31 @@ try {
     assert.match(await p.locator('#solar-diameter').textContent(), /[0-9].*km/);
     const loadedTitle = await p.locator('#solar-selected').textContent();
     assert.equal(await p.locator(`#solar-bodies [data-body="${id}"]`).textContent(), loadedTitle);
+    if (id === 'sun') {
+      assert(await p.locator('#solar-spectrum').isVisible());
+      assert(![...d.requests].some(x => x.startsWith('/textures/solar/sdo-')), 'No archive image is loaded by merely opening the 3D model');
+      if (process.env.SOLAR_SUN_DIR) {
+        await mkdir(process.env.SOLAR_SUN_DIR, {recursive:true});
+        await writeFile(process.env.SOLAR_SUN_DIR + '/sun-model.png', await imageOf(p, viewer, 1.6));
+      }
+      for (const [mode,file] of [['hmi','sdo-hmi-1600'],['304','sdo-aia-304'],['171','sdo-aia-171']]) {
+        await activate(p, '#solar-spectrum [data-sun-mode="' + mode + '"]');
+        await observationReady(p);
+        assert(d.requests.has('/textures/solar/' + file + '.webp'), file);
+        assert.equal(await p.locator(viewer).getAttribute('data-sun-view'), 'archive');
+        assert.match(await p.locator('#solar-observation-date').textContent(), /2024-05-10/);
+        assert.match(await p.locator('#solar-caption').textContent(), /模拟日期不会改变/);
+        if (process.env.SOLAR_SUN_DIR) await writeFile(process.env.SOLAR_SUN_DIR + '/sun-' + mode + '.png', await imageOf(p, viewer, 1.6));
+      }
+      const photoImage = await imageOf(p, viewer);
+      await activate(p, '#solar-zoom-in');
+      assert(!photoImage.equals(await imageOf(p, viewer)), 'Archive zoom must change the rendered image');
+      await activate(p, '#solar-reset-view');
+      assert.equal(await p.locator('#solar-observation-image').evaluate(node => getComputedStyle(node).transform), 'matrix(1, 0, 0, 1, 0, 0)');
+      await activate(p, '#solar-spectrum [data-sun-mode="model"]');
+      assert.equal(await p.locator(viewer).getAttribute('data-sun-view'), 'model');
+      assert(await p.locator(viewer + ' canvas').isVisible());
+    }
     if (id === 'mercury' || id === 'mars') {
       assert(d.requests.has('/textures/solar/' + id + '-elevation.webp'));
       assert(d.requests.has('/textures/solar/' + id + '-slopes.webp'));
@@ -135,7 +163,7 @@ try {
   assert.equal(await p.locator('#stage').getAttribute('data-lunar-view'), 'pair');
   assert.deepEqual(d.errors, []);
   await d.context.close();
-  console.log('PASS desktop: nine bodies, real DEMs, landmark cameras and relief pixels, rings, Earth layers, lighting, zoom, rotation, orbits and Earth–Moon handoff');
+  console.log('PASS desktop: Sun model and three archives, photo zoom/reset, nine bodies, terrain, landmark cameras, rings, Earth layers and Earth–Moon handoff');
 
   const m = await fresh({width:390,height:844},true);
   const q=m.page;
@@ -161,7 +189,16 @@ try {
   await tap(q, '#solar-open');
   await ready(q);
   assert.match(await q.locator('#solar-selected').textContent(), /火星/);
+  await tap(q, '#solar-bodies [data-body="sun"]');
+  await ready(q);
+  await tap(q, '#solar-spectrum [data-sun-mode="304"]');
+  await observationReady(q);
+  assert.equal(await q.locator('#solar-dialog').evaluate((node) => node.scrollWidth <= node.clientWidth + 2), true);
+  await tap(q, '#solar-zoom-in');
+  assert.match(await q.locator('#solar-observation-image').evaluate(node => getComputedStyle(node).transform), /1\.25/);
+  await tap(q, '#solar-spectrum [data-sun-mode="model"]');
+  assert(await q.locator(viewer + ' canvas').isVisible());
   assert.deepEqual(m.errors, []);
   await m.context.close();
-  console.log('PASS mobile fresh context: no horizontal overflow, touch selection and zoom, lighting control, date step, close/reopen');
+  console.log('PASS mobile fresh context: Sun archive switching and zoom, terrain landmark, no horizontal overflow, date step and close/reopen');
 } finally { await browser.close(); }

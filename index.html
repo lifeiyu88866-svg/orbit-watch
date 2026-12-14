@@ -373,9 +373,14 @@
           <button id="solar-reset-view" class="ghost" type="button">Reset view</button>
         </div>
         <div id="solar-bodies" class="solar-bodies" role="group" aria-label="Solar system bodies"></div>
+        <div id="solar-spectrum" class="solar-spectrum" role="group" hidden></div>
         <div class="solar-grid">
           <div id="solar-viewport" class="solar-viewport" data-view="orbit">
             <div id="solar-labels" aria-hidden="true"></div>
+            <div id="solar-observation" class="solar-observation" hidden>
+              <div id="solar-observation-image"></div>
+              <p id="solar-observation-status" role="status"></p>
+            </div>
             <span id="solar-mode-note" aria-hidden="true"></span>
             <div id="solar-zoom" hidden>
               <button id="solar-zoom-out" class="ghost" type="button" aria-label="Zoom out">−</button>
@@ -384,6 +389,11 @@
           </div>
           <aside class="solar-sheet">
             <h3 id="solar-selected"></h3><p id="solar-description"></p>
+            <div id="solar-observation-details" class="solar-observation-details" hidden>
+              <strong id="solar-observation-instrument"></strong>
+              <span id="solar-observation-date"></span>
+              <a id="solar-observation-credit" target="_blank" rel="noopener">NASA/SDO</a>
+            </div>
             <dl class="solar-metrics">
               <div><dt id="solar-diameter-title">Equatorial diameter</dt><dd id="solar-diameter"></dd></div>
               <div><dt id="solar-distance-title">Distance from Sun</dt><dd id="solar-distance"></dd></div>

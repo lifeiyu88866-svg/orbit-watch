@@ -9,7 +9,7 @@ interface Limb {
 
 // Chosen for legibility at close-up scale; radii and opacities aren't atmospheric measurements.
 const LIMBS: ReadonlyMap<string, Limb> = new Map([
-  ['sun', { color: 0xffa348, radius: 1.047, alpha: 0.48, falloff: 3 }],
+  ['sun', { color: 0xffb97e, radius: 1.022, alpha: 0.26, falloff: 3 }],
   ['venus', { color: 0xffdba1, radius: 1.029, alpha: 0.37, falloff: 5 }],
   ['earth', { color: 0x519fff, radius: 1.024, alpha: 0.84, falloff: 3.6 }],
   ['mars', { color: 0xe4a88a, radius: 1.013, alpha: 0.24, falloff: 7 }],
@@ -76,5 +76,18 @@ export function buildSolarLimb(bodyId: string, sunDirection = new THREE.Vector3(
   shell.name = 'solar-limb-shell';
   shell.renderOrder = 2;
   group.add(shell);
+  if (bodyId === 'sun') {
+    // Very faint diffuse envelope for the model. Filaments and flares
+    // belong to the independently sourced SDO archive, not this shell.
+    const envelopeMaterial = shell.material.clone();
+    envelopeMaterial.uniforms.limbColor.value.set(0xff8c45);
+    envelopeMaterial.uniforms.opacity.value = .07;
+    envelopeMaterial.uniforms.falloff.value = 3.6;
+    envelopeMaterial.uniforms.sunDirection.value = sunDirection;
+    const envelope = new THREE.Mesh(new THREE.SphereGeometry(1.095, 80, 48), envelopeMaterial);
+    envelope.name = 'solar-diffuse-envelope';
+    envelope.renderOrder = 3;
+    group.add(envelope);
+  }
   return group;
 }

@@ -16,6 +16,7 @@ import {
   applyPlanetTerrain, DEFAULT_TERRAIN_FACTOR, setTerrainFactor, SOLAR_TERRAIN, terrainLocation,
   type TerrainFactor,
 } from '../scene/solar-terrain';
+import { mountSolarObservation } from './solar-observation';
 
 interface Hooks {
   language(): Lang;
@@ -40,6 +41,7 @@ export function mountSolarView(hooks: Hooks) {
   const close = get<HTMLButtonElement>('close');
   const dialog = get<HTMLDialogElement>('dialog');
   const viewport = get('viewport');
+  const observation = mountSolarObservation(viewport, get('spectrum'), () => { paintText(); render(); });
   const labelLayer = get('labels');
   const orbitButton = get<HTMLButtonElement>('orbit');
   const inspectButton = get<HTMLButtonElement>('inspect');
@@ -151,7 +153,7 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function render() {
-    if (!dialog.open || !renderer) return;
+    if (!dialog.open || !renderer || observation.isArchive()) return;
     if (mode === 'orbit') {
       const mesh = bodyNodes.get(selected.id)!.mesh;
       halo.position.copy(mesh.position);
@@ -417,6 +419,8 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function paintText() {
+    observation.sync(mode === 'inspect' && selected.id === 'sun', hooks.language());
+    const archive = observation.frame();
     open.textContent = t('太阳系', 'Solar system');
     get('title').textContent = t('太阳系', 'Solar system');
     get('subtitle').textContent = t('太阳与八大行星 · 同一模拟时钟', 'The Sun and eight planets · one simulation clock');
@@ -460,7 +464,7 @@ export function mountSolarView(hooks: Hooks) {
       }
       landmarks.hidden = false;
     } else landmarks.hidden = true;
-    get('zoom').hidden = mode !== 'inspect' || viewError;
+    get('zoom').hidden = mode !== 'inspect' || (viewError && !archive);
     get('zoom-in').setAttribute('aria-label', t('放大近景', 'Zoom in'));
     get('zoom-out').setAttribute('aria-label', t('缩小近景', 'Zoom out'));
     get('now').textContent = t('回到现在', 'Back to now');
@@ -478,7 +482,20 @@ export function mountSolarView(hooks: Hooks) {
     earthMoon.hidden = selected.id !== 'earth';
     earthMoon.textContent = t('打开地月系统', 'Open Earth–Moon');
     get('selected').textContent = label(selected);
-    get('description').textContent = t(selected.noteZh, selected.noteEn);
+    get('description').textContent = archive ? t(archive.zhNote, archive.enNote)
+      : mode === 'inspect' && selected.id === 'sun'
+        ? t('看到的是太阳发光的光球层。三维纹理用于示意，不代表任何一刻的黑子或耀斑。',
+          'This shows the bright photosphere. The 3D texture is illustrative, not a record of sunspots or flares at a particular time.')
+        : t(selected.noteZh, selected.noteEn);
+    get('observation-details').hidden = !archive;
+    if (archive) {
+      get('observation-instrument').textContent = archive.instrument;
+      const date = archive.timestamp ? '2024-05-10 ' + archive.timestamp : '2024-05-10';
+      get('observation-date').textContent = date + t(' · X3.9 耀斑档案', ' · X3.9 flare archive');
+      const credit = get<HTMLAnchorElement>('observation-credit');
+      credit.href = archive.source;
+      credit.textContent = t('NASA/SDO · 原始观测与出处', 'NASA/SDO · observation and credit');
+    }
     get('diameter-title').textContent = t('赤道直径', 'Equatorial diameter');
     get('distance-title').textContent = t('距太阳', 'Distance from Sun');
     get('period-title').textContent = t('公转周期', 'Orbital period');
@@ -488,12 +505,19 @@ export function mountSolarView(hooks: Hooks) {
     get('period').textContent = !selected.days ? '—'
       : selected.days > 366 ? t(`${number(selected.days / 365.256, 2)} 年`, `${number(selected.days / 365.256, 2)} yr`)
         : t(`${number(selected.days, 2)} 天`, `${number(selected.days, 2)} d`);
-    get('mode-note').textContent = mode === 'inspect'
+    get('mode-note').textContent = archive
+      ? t('NASA/SDO 档案 · 2024-05-10', 'NASA/SDO archive · 2024-05-10')
+      : mode === 'inspect' && selected.id === 'sun'
+        ? t('光球三维示意 · 非实时', '3D photosphere · illustrative')
+      : mode === 'inspect'
       ? t('近景 · 单独缩放', 'Close-up · independently framed')
       : scale === 'distance'
         ? t('线性距离 · 天体标记放大', 'Linear distance · enlarged markers')
         : t('压缩距离 · 天体标记放大', 'Compressed distance · enlarged markers');
-    get('caption').textContent = viewError
+    get('caption').textContent = archive
+      ? t('这是朝向地球的一面，不是全表面贴图；切换模拟日期不会改变档案影像。',
+        'Earth-facing disk only, not a global map. The simulation clock does not change the archive image.')
+      : viewError
       ? t('此设备无法开启 WebGL。仍可切换天体、查看尺寸和轨道数据。', 'WebGL is unavailable. You can still switch bodies and read their measurements.')
       : mode === 'orbit'
         ? monthSpan()
@@ -597,7 +621,10 @@ export function mountSolarView(hooks: Hooks) {
     home();
   });
   get('top-view').addEventListener('click', () => home(true));
-  get('reset-view').addEventListener('click', () => home());
+  get('reset-view').addEventListener('click', () => {
+    if (observation.isArchive()) observation.reset();
+    else home();
+  });
   phase.addEventListener('input', syncSun);
   terrainControl.addEventListener('change', () => {
     const value = Number(terrainControl.value);
@@ -607,6 +634,7 @@ export function mountSolarView(hooks: Hooks) {
     render();
   });
   function zoomBy(factor: number) {
+    if (observation.isArchive()) { observation.zoom(1 / factor); return; }
     if (!controls || mode !== 'inspect') return;
     const delta = camera.position.clone().sub(controls.target);
     const distance = THREE.MathUtils.clamp(delta.length() * factor, controls.minDistance, controls.maxDistance);

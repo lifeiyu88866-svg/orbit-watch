@@ -83,7 +83,12 @@ export function makeSolarPhotosphere(map: THREE.Texture | null): THREE.MeshBasic
     `);
     shader.fragmentShader = 'varying float solarMu;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
       float mu = clamp(solarMu, 0.0, 1.0);
-      outgoingLight *= mix(vec3(.43, .27, .15), vec3(1.24, 1.10, .87), pow(mu, .60));
+      // The archive below shows measured intensity; this palette is only
+      // for the rotatable, illustrative photosphere.
+      float radiance = dot(outgoingLight, vec3(.40, .53, .07));
+      vec3 thermal = mix(vec3(.80, .42, .17), vec3(1.22, .99, .68), smoothstep(.12, .72, radiance));
+      float limb = .43 + .57 * pow(mu, .63);
+      outgoingLight = thermal * radiance * 1.48 * limb;
       #include <opaque_fragment>
     `);
   };
