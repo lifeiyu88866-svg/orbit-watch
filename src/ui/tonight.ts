@@ -143,8 +143,14 @@ export function mountTonight(hooks: Hooks) {
     const guideClock = new Intl.DateTimeFormat(t('zh-CN', 'en-GB'), {
       timeZone: zone, hourCycle:'h23', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit',
     });
+    const publicName = place.label.split(' · ')[0];
+    const city = hooks.search(publicName)?.find(candidate => candidate.tz === zone
+      && Math.abs(candidate.lat-place.lat) < .00001 && Math.abs(candidate.lon-place.lon) < .00001);
+    // Share only a verified public city label, never coordinates or a custom address.
+    const publicSite = city ? placeLabel(`${city.name} · ${city.country}`)
+      : t('自定义观测地点', 'Custom observing site');
     guide.open({
-      title:targetName(row), site:placeLabel(place.label), epochMs:row.epochMs, opener:button, notice,
+      title:targetName(row), site:placeLabel(place.label), publicSite, timeZone:zone, epochMs:row.epochMs, opener:button, notice,
       track:hooks.track(row,place,period), clock:(ms)=>guideClock.format(ms), direction,
       look:(at)=>hooks.point(row,place,at), clouds:(at)=>cloudLabel(at,zone,forecastCity),
     });

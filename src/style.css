@@ -900,3 +900,24 @@ body.solid #city-go, body.solid .step {
 .observe-actions .observe-confirm { color: #ffcbad; border-color: #c47966; }
 .observe-row-note { margin: 6px 0 1px; font-size: 12px; color: #bad6e6; }
 #field-plan-notice { margin: 6px 0 7px; color: var(--field-warn); font-size: 12px; line-height: 1.45; }
+
+/* The portable PNG is a new local image, not a screenshot of browser controls. */
+#offline-card-dialog {
+  width: min(550px, calc(100% - 18px)); max-height: calc(100dvh - 18px);
+  padding: clamp(12px, 3vw, 19px); overflow: auto; overscroll-behavior: contain;
+  color: var(--text); background: #0a1927; border: 1px solid #416b80;
+  border-radius: 18px; box-shadow: 0 24px 75px #000b;
+}
+#offline-card-dialog::backdrop { background: #020912e9; }
+#offline-card-dialog :focus-visible { outline: 2px solid #b8ffdf; outline-offset: 2px; }
+.offline-card-head { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+.offline-card-head h2 { font-size: clamp(24px, 6vw, 35px); margin: 4px 0; line-height: 1.08; }
+.offline-card-head p { margin: 0; font-size: 10px; color: #91d9cc; letter-spacing: .15em; }
+#offline-card-close { min-width: 44px; min-height: 44px; padding: 0; font-size: 22px; }
+#offline-card-intro, #offline-card-status { margin: 6px 0 9px; color: #afd0dd; font-size: 13px; line-height: 1.4; }
+.offline-card-actions { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0; }
+.offline-card-actions :is(button,a) { min-height: 44px; padding: 5px 9px; font-size: 13px; }
+.offline-card-actions a { display: inline-flex; align-items: center; text-decoration: none; }
+#offline-card-dialog [hidden] { display: none; }
+#offline-card-share, #offline-card-download { border-color: #75ceb9; color: #b8f8e5; }
+#offline-card-preview { display: block; width: min(100%, 460px); height: auto; margin: auto; border-radius: 9px; border: 1px solid #315067; }

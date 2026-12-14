@@ -37,3 +37,9 @@ Choose **Save pass** from a result and open **Observing list** at the top of Ton
 **Recheck & open guide** runs a new prediction for the stored site and NORAD ID using the best elements currently available in the app. It only considers passes near the original time, requires model estimates for both threshold crossings, and does not choose a later unrelated orbit. The guide shows the saved peak and the updated estimate separately; rechecking never changes a calendar file or the saved snapshot. If no updated prediction matches, the original record remains visible without opening a misleading guide. For entries whose pass has started, you can record **Saw it** or **Did not see it**; clearing an outcome leaves the original estimate intact. Removal is confirmed in the list.
 
 For browser coverage of storage/reopening, rechecks and history, see `scripts/observing-list-check.mjs`.
+
+## Offline observing card
+
+From **Field guide → Offline card**, download a 1080 × 1440 PNG or, on supported browsers, invoke the device share sheet to save or share it. The PNG includes the computed sky path, local date and timezone, and the start/peak/end viewing direction and elevation. It labels older element data and identifies itself as a prediction snapshot. It does not contain precise observer coordinates: a locally matched public city name may be printed, while custom and address-based positions are labeled generically. The file is generated in the browser and can be opened without the app or Internet access. It does not update later.
+
+The file is prepared before the share button is enabled. Where the browser cannot share an image file, use **Download PNG**. The optional native action uses the [Web Share API](https://w3c.github.io/web-share/) and the device’s own destination picker. Canceling the share sheet does not send the image or start a download.

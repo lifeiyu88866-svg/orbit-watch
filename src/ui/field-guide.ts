@@ -2,10 +2,13 @@ import type { Lang } from '../i18n';
 import { displayRemaining, fieldMoment, REHEARSAL_RATE, shortestTurn, type FieldPhase } from '../orbit/field-guide';
 import type { SkyTrack, SkyTrackPoint } from '../orbit/sky';
 import { skyRouteFigure, skyRoutePointer } from './tonight-sky';
+import { mountOfflineCard } from './offline-card';
 
 interface Session {
   title: string;
   site: string;
+  publicSite: string;
+  timeZone: string;
   track: SkyTrack | null;
   epochMs: number;
   opener: HTMLElement;
@@ -21,6 +24,7 @@ const STALE_MS = 72 * 3_600_000;
 export function mountFieldGuide(language: () => Lang) {
   const el = <T extends HTMLElement>(id: string) => document.getElementById(`field-${id}`) as T;
   const dialog = el<HTMLDialogElement>('dialog');
+  const offline = mountOfflineCard(language);
   const clockButton = el<HTMLButtonElement>('clock');
   const rehearsalButton = el<HTMLButtonElement>('rehearsal');
   const nightButton = el<HTMLButtonElement>('night');
@@ -72,6 +76,7 @@ export function mountFieldGuide(language: () => Lang) {
     clockButton.textContent = t('跟随现在', 'Follow now');
     rehearsalButton.textContent = t('预演', 'Rehearse');
     nightButton.textContent = t('夜间低亮', 'Dim night view');
+    el('offline').textContent = t('观测卡', 'Offline card');
     nightButton.setAttribute('aria-pressed', String(night));
     dialog.dataset.night = night ? 'on' : 'off';
     clockButton.setAttribute('aria-pressed', String(previewAt == null));
@@ -178,6 +183,7 @@ export function mountFieldGuide(language: () => Lang) {
 
   el('close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
+    offline.close();
     if (timer !== null) window.clearInterval(timer);
     timer = null;
     stopPlaying();
@@ -195,6 +201,18 @@ export function mountFieldGuide(language: () => Lang) {
     stopPlaying(); calibrateUi(); paint();
   });
   nightButton.addEventListener('click', () => { night = !night; calibrateUi(); });
+  el('offline').addEventListener('click', () => {
+    if (!session?.track) return;
+    stopPlaying();
+    calibrateUi();
+    offline.open({
+      details: {
+        title:session.title,publicSite:session.publicSite,timeZone:session.timeZone,epochMs:session.epochMs,
+        exportedMs:Date.now(),lang:language(),track:session.track,direction:session.direction,
+      },
+      opener:el('offline'),night,
+    });
+  });
   play.addEventListener('click', () => {
     const range = interval();
     if (!range || previewAt == null) return;

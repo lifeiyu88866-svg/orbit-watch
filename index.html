@@ -428,6 +428,7 @@
           <button id="field-clock" class="ghost" type="button" aria-pressed="true">Follow now</button>
           <button id="field-rehearsal" class="ghost" type="button" aria-pressed="false">Rehearse</button>
           <button id="field-night" class="ghost" type="button" aria-pressed="false">Dim night view</button>
+          <button id="field-offline" class="ghost" type="button" aria-haspopup="dialog" aria-controls="offline-card-dialog">Offline card</button>
         </div>
         <div id="field-status-panel">
           <time id="field-time"></time><strong id="field-count"></strong>
@@ -458,6 +459,20 @@
           </div>
         </details>
         <p id="field-disclaimer"></p>
+      </dialog>
+      <dialog id="offline-card-dialog" aria-labelledby="offline-card-title" aria-describedby="offline-card-intro">
+        <header class="offline-card-head">
+          <div><p>ORBIT WATCH / OFFLINE CARD</p><h2 id="offline-card-title">Offline observing card</h2></div>
+          <button id="offline-card-close" class="ghost" type="button" aria-label="Return" autofocus>×</button>
+        </header>
+        <p id="offline-card-intro"></p>
+        <div class="offline-card-actions">
+          <button class="ghost" id="offline-card-theme" type="button" aria-pressed="false">Palette</button>
+          <button class="ghost" id="offline-card-share" type="button" hidden>Share or save image</button>
+          <a class="ghost" id="offline-card-download" hidden>Download PNG</a>
+        </div>
+        <p id="offline-card-status" role="status"></p>
+        <img id="offline-card-preview" width="1080" height="1440" alt="" hidden>
       </dialog>
       <dialog id="solar-dialog" aria-labelledby="solar-title" aria-describedby="solar-caption">
         <header class="solar-head">
