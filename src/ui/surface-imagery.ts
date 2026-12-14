@@ -1,10 +1,17 @@
 import type { Lang } from '../i18n';
-import { imageTileUrl, mercatorPixel, metresPerPixel, parentTile, pixelLatLon, runTileQueue, tileImage, viewportTiles, TILE_SIZE, type ParentTile } from '../scene/imagery-tiles';
+import { imageTileUrl, mercatorPixel, metresPerPixel, pixelLatLon, runTileQueue, tileImage, viewportTiles, TILE_SIZE, type ParentTile } from '../scene/imagery-tiles';
+import { AERIAL, aerialPlan, looksLikeAerialPhoto, regionalAerialAt, type AerialId, type AerialRequest } from '../scene/open-aerial';
 
 interface Spot { lat: number; lon: number; label: string }
 type ImageryHooks = { language: () => Lang; start: () => Spot | null };
 const SAMPLE = { lat: 1.2868, lon: 103.8545, label: 'Singapore / 新加坡' };
-const MIN_ZOOM = 13, MAX_ZOOM = 19;
+const MIN_ZOOM = 13;
+const EXAMPLES: Record<string, Spot> = {
+  singapore: SAMPLE,
+  amsterdam: { lat: 52.3728, lon: 4.8936, label: 'Amsterdam / 阿姆斯特丹' },
+  zurich: { lat: 47.3712, lon: 8.5423, label: 'Zürich / 苏黎世' },
+  madrid: { lat: 40.4169, lon: -3.7035, label: 'Madrid / 马德里' },
+};
 
 export function mountSurfaceImagery(hooks: ImageryHooks) {
   const get = <T extends HTMLElement>(id: string) => document.getElementById(`surface-${id}`) as T;
@@ -17,7 +24,10 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
   const zoomOut = get<HTMLButtonElement>('wider');
   const close = get<HTMLButtonElement>('close');
   const labels = get<HTMLInputElement>('labels');
+  const examples = get<HTMLSelectElement>('examples');
+  const credit = get('credit');
   let spot = SAMPLE;
+  let startSpot = SAMPLE;
   let zoom = 16;
   let centre = mercatorPixel(spot.lat, spot.lon, zoom);
   let generation = 0;
@@ -27,11 +37,12 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
   const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;
 
   const tileCache = new Map<string, Promise<HTMLImageElement | null>>();
-  function cachedImage(url: string) {
+  function cachedImage(url: string, open = false) {
     let pending = tileCache.get(url);
     if (!pending) {
-      pending = tileImage(url).then((image) => {
+      pending = tileImage(url, open).then((image) => {
         if (!image) tileCache.delete(url);
+        if (open && image && !looksLikeAerialPhoto(image)) return null;
         return image;
       });
       tileCache.set(url, pending);
@@ -52,7 +63,32 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
     get('reset').textContent = t('回到起点', 'Reset view');
     get('label-text').textContent = t('道路和地名', 'Roads and places');
     get('help').textContent = t('拖动地图或用方向键移动；+ / − 缩放。', 'Drag or use arrow keys to pan; zoom with + / −.');
-    get('credit').textContent = t('Esri World Imagery · 非实时平面影像，清晰度因地点而异。', 'Esri World Imagery · static 2D imagery; quality varies by location.');
+    credit.textContent = t('非实时平面影像，清晰度因地点而异。', 'Static 2D imagery; quality varies by location.');
+    examples.setAttribute('aria-label', t('影像地点', 'Imagery location'));
+    examples.options[0].textContent = t('观测地点', 'Observing site');
+    examples.options[1].textContent = t('新加坡', 'Singapore');
+    examples.options[2].textContent = t('阿姆斯特丹 · 开放航拍', 'Amsterdam · open aerial');
+    examples.options[3].textContent = t('苏黎世 · 开放航拍', 'Zürich · open aerial');
+    examples.options[4].textContent = t('马德里 · 开放航拍', 'Madrid · open aerial');
+  }
+
+  function localMaxZoom() {
+    const { lat, lon } = pixelLatLon(centre.x, centre.y, zoom);
+    return AERIAL[regionalAerialAt(lat, lon) ?? 'esri'].maxZoom;
+  }
+
+  function paintCredit(used: Set<AerialId>) {
+    credit.replaceChildren();
+    for (const provider of used) {
+      const info = AERIAL[provider];
+      const link = document.createElement('a');
+      link.href = info.licenceUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = info.label;
+      credit.append(link, document.createTextNode(' · '));
+    }
+    credit.append(t('非实时平面影像，清晰度因地点而异。', 'Static 2D imagery; quality varies by location.'));
   }
 
   function readout() {
@@ -63,7 +99,7 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
       `${spot.label} · ${lat.toFixed(4)}°, ${lon.toFixed(4)}° · z${zoom} · map scale ≈ ${m.toFixed(1)} m/px`,
     );
     zoomOut.disabled = zoom <= MIN_ZOOM;
-    zoomIn.disabled = zoom >= MAX_ZOOM;
+    zoomIn.disabled = zoom >= localMaxZoom();
   }
 
   function layout() {
@@ -78,10 +114,12 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
     layer.className = 'surface-world';
     let loaded = 0;
     let coarser = 0;
+    const used = new Set<AerialId>();
     const imaged = new Set<(typeof tiles)[number]>();
-    const draw = (source: HTMLImageElement, left: number, top: number, overlay = false, crop?: ParentTile) => {
+    const draw = (source: HTMLImageElement, left: number, top: number, overlay = false, crop?: ParentTile, provider?: AerialId) => {
       const image = source.cloneNode() as HTMLImageElement;
       image.alt = '';
+      if (provider) image.dataset.imagerySource = provider;
       if (!crop) {
         image.style.left = `${left}px`;
         image.style.top = `${top}px`;
@@ -103,16 +141,17 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
     status.textContent = t('正在加载中心影像…', 'Loading imagery at the centre…');
 
     void runTileQueue(tiles, 5, current, async (tile) => {
-      let base = await cachedImage(imageTileUrl('imagery', target, tile.x, tile.y));
-      let crop: ParentTile | undefined;
-      for (let level = 1; !base && current() && level <= 2 && target - level >= MIN_ZOOM; level += 1) {
-        const parent = parentTile(tile.x, tile.y, target, level);
-        base = await cachedImage(imageTileUrl('imagery', parent.z, parent.x, parent.y));
-        if (base) crop = parent;
+      let base: HTMLImageElement | null = null;
+      let selected: AerialRequest | undefined;
+      for (const candidate of aerialPlan(target, tile.x, tile.y)) {
+        if (!current()) return;
+        base = await cachedImage(candidate.url, AERIAL[candidate.provider].open);
+        if (base) { selected = candidate; break; }
       }
-      if (!base || !current()) return;
-      draw(base, tile.left, tile.top, false, crop);
-      if (crop) coarser += 1;
+      if (!base || !selected || !current()) return;
+      draw(base, tile.left, tile.top, false, selected.crop, selected.provider);
+      if (selected.crop) coarser += 1;
+      if (!used.has(selected.provider)) { used.add(selected.provider); paintCredit(used); }
       imaged.add(tile);
       if (!loaded++) {
         activeLayer?.replaceWith(layer);
@@ -125,6 +164,7 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
       if (!loaded) {
         activeLayer?.remove();
         activeLayer = null;
+        paintCredit(new Set());
       }
       status.textContent = !loaded
         ? t('影像暂不可用。可以缩小一级、换位置后再试。', 'No imagery available here. Try zooming out or panning.')
@@ -135,7 +175,10 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
         for (const kind of ['road', 'place'] as const) {
           if (!current()) return;
           const overlay = await cachedImage(imageTileUrl(kind, target, tile.x, tile.y));
-          if (overlay && current()) draw(overlay, tile.left, tile.top, true);
+          if (overlay && current()) {
+            draw(overlay, tile.left, tile.top, true);
+            if (!used.has('esri')) { used.add('esri'); paintCredit(used); }
+          }
         }
       });
     });
@@ -147,7 +190,7 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
   }
 
   function changeZoom(next: number) {
-    const z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next));
+    const z = Math.max(MIN_ZOOM, Math.min(localMaxZoom(), next));
     if (z === zoom) return;
     const offset = 2 ** (z - zoom);
     centre = { x: centre.x * offset, y: centre.y * offset };
@@ -163,7 +206,8 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
 
   function reset(start: Spot) {
     spot = start;
-    zoom = 16;
+    const open = regionalAerialAt(spot.lat, spot.lon);
+    zoom = open ? AERIAL[open].maxZoom - 1 : 16;
     centre = mercatorPixel(spot.lat, spot.lon, zoom);
     layout();
   }
@@ -171,7 +215,9 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
   button.addEventListener('click', () => {
     localize();
     dialog.showModal();
-    reset(hooks.start() ?? SAMPLE);
+    startSpot = hooks.start() ?? SAMPLE;
+    examples.value = '';
+    reset(startSpot);
   });
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
@@ -188,6 +234,7 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
   zoomOut.addEventListener('click', () => changeZoom(zoom - 1));
   get('reset').addEventListener('click', () => reset(spot));
   labels.addEventListener('change', layout);
+  examples.addEventListener('change', () => reset(EXAMPLES[examples.value] ?? startSpot));
   viewport.addEventListener('pointerdown', (event) => {
     if (!event.isPrimary || event.button !== 0) return;
     pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };

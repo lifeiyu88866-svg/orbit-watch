@@ -16,7 +16,7 @@ try {
   await p.route('**/*', async (route) => {
     const r = new URL(route.request().url());
     if (r.origin === url.origin) return route.continue();
-    if (r.hostname === 'server.arcgisonline.com') {
+    if (r.hostname === 'server.arcgisonline.com' || r.hostname === 'service.pdok.nl') {
       hits.push(r.pathname);
       if (r.pathname.endsWith('/World_Imagery/MapServer/tile/19/260269/413393')) return route.fulfill({status:404,body:''});
       return route.fulfill({
@@ -55,8 +55,24 @@ try {
   assert(hits.some((path) => /World_Transportation/.test(path)));
   await p.evaluate(() => document.getElementById('surface-viewport').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
   await p.waitForFunction((previous) => document.getElementById('surface-scale').textContent !== previous, expected, { polling: 100 });
+  await p.evaluate(() => {
+    const examples = document.getElementById('surface-examples');
+    examples.value = 'amsterdam';
+    examples.dispatchEvent(new Event('change'));
+  });
+  await p.waitForFunction(() => document.querySelector('#surface-viewport img[data-imagery-source="nl"]'), null, { polling: 100 });
+  assert.match(await p.locator('#surface-credit').textContent(), /PDOK.*CC BY/);
+  await p.evaluate(() => document.getElementById('surface-closer').click());
+  await p.waitForFunction(() => document.querySelector('#surface-viewport img[data-imagery-source="nl"][src*="3857%3A21"]'), null, { polling: 100 });
+  assert.match(await p.locator('#surface-scale').textContent(), /z21/);
+  await p.evaluate(() => {
+    const examples = document.getElementById('surface-examples');
+    examples.value = 'singapore';
+    examples.dispatchEvent(new Event('change'));
+  });
+  await p.waitForFunction(() => document.querySelector('#surface-viewport img[data-imagery-source="esri"]') && !document.getElementById('surface-credit').textContent.includes('PDOK'), null, { polling: 100 });
   await p.keyboard.press('Escape');
   assert(await p.locator('#surface-dialog').isHidden());
   assert.deepEqual(errors, []);
-  console.log('Street imagery opens on mobile, reaches z19, fills missing tiles with a marked fallback, loads reference overlays, pans and closes.');
+  console.log('Street imagery opens on mobile, reaches z19, fills missing tiles with a marked fallback, loads reference overlays, pans, selects regional open aerial at z21, and returns to the global source.');
 } finally { await b.close(); }

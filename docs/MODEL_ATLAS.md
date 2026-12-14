@@ -22,6 +22,18 @@ On phone-width displays the lunar control panel is placed below the canvas rathe
 
 ## Earth street imagery
 
-The **Street imagery** button opens a flat, interactive imagery close-up without changing the orbit or simulation clock. It starts at a selected observing city (or a Singapore example) and supports drag/arrow panning, zoom 13–19 and optional roads and place labels. The scale reads nominal metres per displayed Web Mercator pixel, not the guaranteed resolution of the input imagery. Esri tiles may be missing or older than the current scene; they are not live photographs or geometric buildings. Missing high-zoom tiles fall back to the matching crop from up to two lower zoom levels when available, explicitly identified in the viewer. Native coverage varies by location. The z19 option is not a guarantee of detail at the nominal map scale.
+The **Street imagery** button opens a flat, interactive imagery close-up without changing the orbit or simulation clock. It starts at a selected observing city (or a Singapore example) and supports drag/arrow panning, zoom 13–19 worldwide or up to 21 in selected open aerial layers and optional roads and place labels. The scale reads nominal metres per displayed Web Mercator pixel, not the guaranteed resolution of the input imagery. Esri tiles may be missing or older than the current scene; they are not live photographs or geometric buildings. Missing high-zoom tiles fall back to the matching crop from up to two lower zoom levels when available, explicitly identified in the viewer. Native coverage varies by location. The z19 option is not a guarantee of detail at the nominal map scale.
 
 The 3D globe’s nearby imagery is requested centre-first with bounded concurrency. Tiles that have not arrived leave the globe beneath them visible; the last usable patch is kept while a nearby replacement begins to load.
+
+### Free regional detail
+
+The global base remains Esri World Imagery. The street viewer tries the following free sources within approximate service masks, without accounts or tokens. A blank or unavailable regional tile falls back to Esri; attribution follows whichever images are actually displayed. Place names and roads are a separate optional Esri overlay.
+
+| Region | Aerial imagery | Maximum display level | Reuse |
+| --- | --- | --- | --- |
+| Netherlands | [PDOK Luchtfoto RGB](https://www.pdok.nl/introductie/-/article/pdok-luchtfoto-rgb-open-), current high-resolution aerials (5/8 cm in the provider’s 2026 release) | 21 | Samenwerkingsverband Beeldmateriaal / PDOK, CC BY 4.0 |
+| Switzerland | [SWISSIMAGE](https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10), 10 cm in the plains and major valleys, 25 cm in the Alps | 20 | © swisstopo, [open geodata terms](https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices) |
+| Spain | [PNOA Máxima Actualidad](https://pnoa.ign.es/pnoa-imagen/visualizadores-y-servicios-web), coverage and capture resolution vary | 20 in the published Web Mercator matrix | PNOA cedido por © Instituto Geográfico Nacional de España, [CNIG reuse conditions](https://centrodedescargas.cnig.es/CentroDescargas/ortofoto-pnoa-maxima-actualidad) |
+
+These are existing photographs, not terrain meshes or live feeds. The regional masks are only request filters, not borders or a guarantee of coverage.

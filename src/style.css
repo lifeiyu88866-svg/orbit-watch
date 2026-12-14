@@ -537,3 +537,6 @@ body.solid #city-go, body.solid .step {
 
 .surface-fallback-tile { position: absolute; width: 256px; height: 256px; overflow: hidden; }
 .surface-fallback-tile img { max-width: none; }
+
+.surface-examples { min-height: 42px; max-width: 100%; }
+.surface-footer a { color: #b3f4e4; }
