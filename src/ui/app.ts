@@ -41,6 +41,7 @@ import { formatUrlState, parseUrlState } from './url-state';
 import { spacecraftModelFor } from '../scene/model-library';
 import { mountModelViewer } from './model-viewer';
 import { mountSurfaceImagery } from './surface-imagery';
+import { mountSolarView } from './solar-view';
 
 interface PlaceView {
   lat: number;
@@ -1426,6 +1427,7 @@ export async function startApp(): Promise<void> {
     applyLanguage(lang);
     modelViewer.translate();
     surfaceImagery.localize();
+    solarViewer.localize();
     paintLunar();
     renderConsole();
     paintChrome();
@@ -1557,6 +1559,14 @@ export async function startApp(): Promise<void> {
   lunar.earlier.addEventListener('click', () => stepLunarDay(-1));
   lunar.later.addEventListener('click', () => stepLunarDay(1));
   paintLunar();
+  const solarViewer = mountSolarView({
+    language: () => lang,
+    time: () => simMs,
+    step: stepLunarDay,
+    now: () => els.now.click(),
+    earthMoon: () => showLunar('pair'),
+  });
+
 
   const helpOverlay = must<HTMLDivElement>('help-overlay');
   const toggleHelp = (force?: boolean) => {
@@ -1598,7 +1608,7 @@ export async function startApp(): Promise<void> {
   });
 
   window.addEventListener('keydown', (event) => {
-    if (event.defaultPrevented || modelViewer.isOpen() || surfaceImagery.isOpen()) return;
+    if (event.defaultPrevented || modelViewer.isOpen() || surfaceImagery.isOpen() || solarViewer.isOpen()) return;
     const target = event.target as HTMLElement | null;
     if (event.key === ' ' && target?.closest('button, a[href]')) return;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return;
@@ -2857,6 +2867,11 @@ export async function startApp(): Promise<void> {
       historyAnchor = null;
       historyEnd = null;
       paintChrome();
+    }
+    if (solarViewer.isOpen()) {
+      solarViewer.refresh(simMs);
+      requestAnimationFrame(frame);
+      return;
     }
     const date = new Date(simMs);
     const ids = visibleIds();

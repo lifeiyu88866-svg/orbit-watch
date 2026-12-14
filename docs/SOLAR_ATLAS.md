@@ -1,0 +1,15 @@
+# Solar system atlas
+
+The **Solar system** button in the globe toolbar opens a 3D view of the Sun and the eight major planets. The existing Earth–Moon view is separate and linked from the Earth close-up. The Atlas uses the same simulation time as the globe: stepping a day or 30 days updates the rest of the app, and returning to now restores its live clock. All models are local assets; there is no paid imagery/API dependency.
+
+## Coordinate and scale conventions
+
+- [Astronomy Engine](https://github.com/cosinekitty/astronomy) computes heliocentric positions with the Sun at the origin, rotated from equatorial J2000 into the fixed J2000 ecliptic. Scene +Y is ecliptic north. Line paths sample one approximate sidereal period and are recalculated after large date jumps. Neither paths nor positions represent live telemetry.
+- **Easy-to-read spacing** compresses outward distances while preserving the direction from the Sun. **Linear distance (AU)** uses unmodified orbital distances. **Both modes enlarge the body markers** to keep the planets visible. The selected body's distance is the instantaneous heliocentric distance, not the semi-major axis.
+- Close-ups use procedurally generated ellipsoids based on the [NASA/JPL planetary physical parameters](https://ssd.jpl.nasa.gov/planets/phys_par.html) and [NASA fact sheets](https://nssdc.gsfc.nasa.gov/planetary/factsheet/). Every object is framed separately. Axial tilt is shown against the global scene vertical for illustration, without ephemeris-calibrated texture longitudes or real-time weather. Limb tints and thicknesses improve legibility; they are not measurements. Saturn's rendered main ring disc spans approximate radii 66,900–140,220 km. It is not a rendering of the extended or very faint outer ring systems.
+- Venus uses the cloud-top view; gaseous planets use cloud textures. The Sun view is the photosphere, not the solar interior. The built-in Earth–Moon view remains the one for their relative diameters, separations, and lunar orientation.
+- The normalized GL geometries and limb shaders were made with GPT‑6.3 Astra coding assistance. Sources, physical dimensions and ephemerides are not AI-generated.
+
+## Textures and rights
+
+Planet textures (Sun, Mercury, Venus clouds, Mars, Jupiter, Saturn, its ring alpha strip, Uranus and Neptune) are by [Solar System Scope / INOVE](https://www.solarsystemscope.com/textures/), distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and obtained from the same files mirrored on [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Solar_System_Scope). The images were resized and converted to WebP for the app. Earth reuses Orbit Watch's credited Earth day map. Solar System Scope notes that the palette is tuned for display and that some missing coverage is filled artistically; these are illustrative maps, not raw scientific rasters. Runtime credits are visible in the atlas footer. Individual planetary maps are fetched only when a close-up opens.

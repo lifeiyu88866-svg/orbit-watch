@@ -1,0 +1,123 @@
+/** Production smoke tests, using the shipped textures and two fresh browser contexts. */
+import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
+import { chromium } from 'playwright-core';
+
+const startUrl = new URL(process.env.BASE_URL ?? 'http://127.0.0.1:4173/').href;
+const origin = new URL(startUrl).origin;
+const viewer = '#solar-viewport';
+const bodies = ['sun','mercury','venus','earth','mars','jupiter','saturn','uranus','neptune'];
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH || undefined,
+  args: ['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader'],
+});
+
+async function fresh(viewport, mobile = false) {
+  const context = await browser.newContext({ viewport, locale: 'zh-CN', serviceWorkers: 'block', hasTouch: mobile, isMobile: mobile });
+  const page = await context.newPage();
+  const requests = new Set();
+  const errors = [];
+  page.on('response', (response) => { if (response.ok()) requests.add(new URL(response.url()).pathname); });
+  page.on('pageerror', (error) => errors.push(String(error)));
+  await page.route('**/*', (r) => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
+  // Pause the main globe's animation in headless software rendering; the
+  // atlas still draws natively in response to input and texture loading.
+  await page.addInitScript(() => { let n=0; window.requestAnimationFrame=()=>++n; window.cancelAnimationFrame=()=>{}; });
+  await page.clock.setFixedTime(new Date('2026-12-14T09:02:00Z'));
+  await page.goto(startUrl, { waitUntil:'domcontentloaded', timeout: 30_000 });
+  await page.waitForFunction(() => document.querySelectorAll('#solar-bodies button').length === 9, null, { polling:120, timeout: 25_000 });
+  return { context, page, requests, errors };
+}
+
+async function activate(page, selector) { await page.locator(selector).evaluate((element) => element.click()); }
+async function tap(page, selector) {
+  const target=page.locator(selector);
+  await target.evaluate((element) => element.scrollIntoView({block:'center',inline:'center'}));
+  const box=await target.boundingBox();
+  await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+}
+
+async function ready(page) {
+  await page.waitForFunction(() => document.querySelector('#solar-viewport').dataset.texture === 'ready', null, { polling:120, timeout: 25_000 });
+}
+async function imageOf(page, locator) {
+  const clip = await page.locator(locator).boundingBox();
+  if (!clip) throw Error(`No clip for ${locator}`);
+  const cdp = await page.context().newCDPSession(page);
+  const {data} = await cdp.send('Page.captureScreenshot',{format:'png',clip:{...clip,scale:1},captureBeyondViewport:true});
+  await cdp.detach();
+  return Buffer.from(data, 'base64');
+}
+
+try {
+  const d = await fresh({width:1400,height:900});
+  const p=d.page;
+  await activate(p, '#solar-open');
+  assert.equal(await p.locator('#solar-dialog').isVisible(), true);
+  assert.equal(await p.locator('#solar-bodies button').count(), 9);
+  assert.match(await p.locator('#solar-caption').textContent(), /径向距离压缩/);
+  assert(![...d.requests].some((path) => path.startsWith('/textures/solar/')), 'No planet texture should load for the orbit view');
+  if(process.env.SOLAR_OVERVIEW_SHOT) await writeFile(process.env.SOLAR_OVERVIEW_SHOT,await imageOf(p,'#solar-dialog'));
+
+  await p.locator('#solar-scale').selectOption('distance');
+  assert.match(await p.locator('#solar-caption').textContent(), /以 AU 线性显示/);
+
+  const before=await p.locator('#solar-time').textContent();
+  await activate(p, '#solar-month-forward');
+  assert.notEqual(await p.locator('#solar-time').textContent(),before);
+  assert.match(await p.locator('#solar-time').textContent(), /2027-01-13/);
+  await activate(p, '#solar-now');
+  assert.equal(await p.locator('#solar-time').textContent(),before);
+
+  await activate(p, '#solar-inspect');
+  for (const id of bodies) {
+    await activate(p, `#solar-bodies [data-body="${id}"]`);
+    await ready(p);
+    const path = id === 'earth' ? '/textures/earth-day-preview.webp' : `/textures/solar/${id}.webp`;
+    assert(d.requests.has(path), path);
+    assert.match(await p.locator('#solar-diameter').textContent(), /[0-9].*km/);
+    const loadedTitle = await p.locator('#solar-selected').textContent();
+    assert.equal(await p.locator(`#solar-bodies [data-body="${id}"]`).textContent(), loadedTitle);
+  }
+  assert(d.requests.has('/textures/solar/saturn-rings.webp'));
+  await activate(p, '#solar-bodies [data-body="saturn"]');
+  await ready(p);
+  const initialImage = await imageOf(p, viewer);
+  if (process.env.SOLAR_SATURN_SHOT) await writeFile(process.env.SOLAR_SATURN_SHOT,await imageOf(p,'#solar-dialog'));
+  const rect = await p.locator(viewer).boundingBox();
+  const x=rect.x+rect.width*.47, y=rect.y+rect.height*.54;
+  await p.mouse.move(x,y); await p.mouse.down(); await p.mouse.move(x+125,y+60,{steps:10}); await p.mouse.up();
+  const afterImage = await imageOf(p, viewer);
+  assert(!initialImage.equals(afterImage), 'Dragging the Saturn model must change the rendered view');
+  await activate(p, '#solar-bodies [data-body="earth"]');
+  await ready(p);
+  await activate(p, '#solar-earth-moon');
+  assert(await p.locator('#solar-dialog').isHidden());
+  assert.equal(await p.locator('#stage').getAttribute('data-lunar-view'), 'pair');
+  assert.deepEqual(d.errors, []);
+  await d.context.close();
+  console.log('PASS desktop: nine textures, rings, both distance modes, shared time, real rotation and Earth–Moon handoff');
+
+  const m = await fresh({width:390,height:844},true);
+  const q=m.page;
+  await tap(q, '#solar-open');
+  assert.equal(await q.locator('#solar-viewport').getAttribute('data-view'),'orbit');
+  assert.equal(await q.locator('#solar-dialog').evaluate((node) => node.scrollWidth <= node.clientWidth + 2),true);
+  await tap(q, '#solar-bodies [data-body="mars"]');
+  await tap(q, '#solar-inspect');
+  await ready(q);
+  assert.match(await q.locator('#solar-selected').textContent(), /火星/);
+  assert.match(await q.locator('#solar-mode-note').textContent(), /单独缩放/);
+  const nearRect=await q.locator(viewer).boundingBox();
+  assert(nearRect.width < 390);
+  await tap(q, '#solar-day-forward');
+  assert.match(await q.locator('#solar-time').textContent(), /2026-12-15/);
+  await tap(q, '#solar-close');
+  assert(await q.locator('#solar-dialog').isHidden());
+  await tap(q, '#solar-open');
+  await ready(q);
+  assert.match(await q.locator('#solar-selected').textContent(), /火星/);
+  assert.deepEqual(m.errors, []);
+  await m.context.close();
+  console.log('PASS mobile fresh context: no horizontal overflow, touch selection and navigation, independent scale note, date step, close/reopen');
+} finally { await browser.close(); }

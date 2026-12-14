@@ -1,0 +1,466 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { Lang } from '../i18n';
+import {
+  distanceAU, heliocentricSceneAU, mapSolarPosition, sampleSolarOrbit,
+  SOLAR_BODIES, SOLAR_DAY_MS,
+  type SolarBody, type SolarId, type SolarScale, type SolarVec,
+} from '../orbit/solar-system';
+import { makeSolarBodyGeometry, makeSaturnRingGeometry } from '../scene/solar-geometry';
+import { buildSolarLimb } from '../scene/solar-atmosphere';
+
+interface Hooks {
+  language(): Lang;
+  time(): number;
+  step(days: number): void;
+  now(): void;
+  earthMoon(): void;
+}
+type Mode = 'orbit' | 'inspect';
+
+const planetTexture = (body: SolarId) => body === 'earth'
+  ? '/textures/earth-day-preview.webp'
+  : `/textures/solar/${body}.webp`;
+
+function vector(p: SolarVec) { return new THREE.Vector3(p.x, p.y, p.z); }
+
+export function mountSolarView(hooks: Hooks) {
+  const get = <T extends HTMLElement>(id: string) => document.getElementById(`solar-${id}`) as T;
+  const open = get<HTMLButtonElement>('open');
+  const close = get<HTMLButtonElement>('close');
+  const dialog = get<HTMLDialogElement>('dialog');
+  const viewport = get('viewport');
+  const labelLayer = get('labels');
+  const orbitButton = get<HTMLButtonElement>('orbit');
+  const inspectButton = get<HTMLButtonElement>('inspect');
+  const earthMoon = get<HTMLButtonElement>('earth-moon');
+  const scaleControl = get<HTMLSelectElement>('scale');
+  const credits = get('credit');
+  const planetNav = get('bodies');
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(42, 1, .012, 180);
+  const orbitGroup = new THREE.Group();
+  const detailGroup = new THREE.Group();
+  const bodyNodes = new Map<SolarId, { mesh: THREE.Mesh; line: THREE.Line | null; tag: HTMLElement; chip: HTMLButtonElement }>();
+  const textures = new Map<string, Promise<THREE.Texture>>();
+  const loader = new THREE.TextureLoader();
+  let renderer: THREE.WebGLRenderer | null = null;
+  let controls: OrbitControls | null = null;
+  let mode: Mode = 'orbit';
+  let scale: SolarScale = 'compact';
+  let selected: SolarBody = SOLAR_BODIES.find((body) => body.id === 'earth')!;
+  let paths = new Map<SolarId, SolarVec[]>();
+  let positions = new Map<SolarId, SolarVec>();
+  let orbitAt = Number.NaN;
+  let lastTime = Number.NaN;
+  let loadToken = 0;
+  let detail: THREE.Group | null = null;
+  let viewError = false;
+  let handingOff = false;
+  const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;
+  const label = (b: SolarBody) => t(b.zh, b.en);
+
+  scene.add(orbitGroup, detailGroup);
+  const key = new THREE.DirectionalLight(0xfff0da, 2.25);
+  key.position.set(3, 4, 4);
+  const fill = new THREE.DirectionalLight(0x9fc8ff, .64);
+  fill.position.set(-4, -1, -3);
+  scene.add(new THREE.HemisphereLight(0xd8e9ff, 0x1d2b49, .98), key, fill);
+
+  const markers = new THREE.SphereGeometry(1, 24, 16);
+  const radius: Record<SolarId, number> = { sun: .55, mercury: .14, venus: .2, earth: .22, mars: .17, jupiter: .42, saturn: .35, uranus: .26, neptune: .24 };
+  for (const b of SOLAR_BODIES) {
+    const mesh = new THREE.Mesh(markers, new THREE.MeshBasicMaterial({ color: b.color }));
+    mesh.scale.setScalar(radius[b.id]);
+    orbitGroup.add(mesh);
+    const line = b.days
+      ? new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: b.color, transparent: true, opacity: .25 }))
+      : null;
+    if (line) orbitGroup.add(line);
+    const tag = document.createElement('span');
+    tag.className = 'solar-label';
+    tag.dataset.body = b.id;
+    labelLayer.append(tag);
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'ghost solar-chip';
+    chip.dataset.body = b.id;
+    chip.style.setProperty('--body-tint', `#${b.color.toString(16).padStart(6, '0')}`);
+    chip.addEventListener('click', () => choose(b));
+    planetNav.append(chip);
+    bodyNodes.set(b.id, { mesh, line, tag, chip });
+  }
+
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(.33, .43, 40),
+    new THREE.MeshBasicMaterial({ color: 0xe3f3ff, side: THREE.DoubleSide, transparent: true, opacity: .75, depthTest: false, depthWrite: false }),
+  );
+  halo.renderOrder = 9;
+  orbitGroup.add(halo);
+  let pointer: { x: number; y: number } | null = null;
+
+  function patchLabels() {
+    if (mode !== 'orbit' || !renderer) return;
+    const w = viewport.clientWidth, h = viewport.clientHeight;
+    const placed: { x: number; y: number }[] = [];
+    const priority = [selected, SOLAR_BODIES[0], ...SOLAR_BODIES].filter((b, i, all) => all.indexOf(b) === i);
+    for (const b of priority) {
+      const node = bodyNodes.get(b.id)!;
+      const clip = node.mesh.position.clone().project(camera);
+      const x = (clip.x * .5 + .5) * w;
+      const y = (1 - clip.y) * .5 * h;
+      const show = clip.z > -1 && clip.z < 1 && x > 28 && x < w - 28 && y > 22 && y < h - 25
+        && !placed.some((p) => Math.abs(p.x - x) < 57 && Math.abs(p.y - y) < 24);
+      node.tag.hidden = !show;
+      if (show) {
+        node.tag.style.left = `${x}px`;
+        node.tag.style.top = `${y + 9}px`;
+        placed.push({ x, y });
+      }
+    }
+  }
+
+  function render() {
+    if (!dialog.open || !renderer) return;
+    if (mode === 'orbit') {
+      const mesh = bodyNodes.get(selected.id)!.mesh;
+      halo.position.copy(mesh.position);
+      halo.quaternion.copy(camera.quaternion);
+      halo.scale.setScalar(radius[selected.id] * 3.35);
+    }
+    renderer.render(scene, camera);
+    patchLabels();
+  }
+
+  function resize() {
+    if (!renderer || !dialog.open) return;
+    const w = viewport.clientWidth, h = viewport.clientHeight;
+    if (!w || !h) return;
+    const nextAspect = w / h;
+    const oldFit = Math.min(1, Math.max(.53, camera.aspect));
+    const nextFit = Math.min(1, Math.max(.53, nextAspect));
+    if (controls && nextFit < oldFit - .03) {
+      camera.position.sub(controls.target).multiplyScalar(oldFit / nextFit).add(controls.target);
+    }
+    camera.aspect = nextAspect;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+    render();
+  }
+
+  function home(overhead = false) {
+    if (!controls) return;
+    const portrait = Math.min(1, Math.max(.53, camera.aspect));
+    controls.target.set(0, 0, 0);
+    camera.up.set(0, 1, 0);
+    if (mode === 'inspect') {
+      const isSaturn = selected.id === 'saturn';
+      const distance = (isSaturn ? 6.9 : 4.1) / portrait;
+      camera.position.set(distance * .25, distance * .31, distance);
+      controls.minDistance = isSaturn ? 2.7 : 1.35;
+      controls.maxDistance = 32;
+    } else {
+      const spread = scale === 'distance' ? 31 : 25;
+      const fit = (spread * 1.14) / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) / portrait;
+      if (overhead) camera.position.set(0, fit, .003);
+      else camera.position.set(spread * .27, fit * .80, fit * .55);
+      controls.minDistance = 1.8;
+      controls.maxDistance = 230;
+    }
+    controls.update();
+    render();
+  }
+
+  function ensureRenderer() {
+    if (renderer) return;
+    renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.14;
+    renderer.domElement.setAttribute('aria-hidden', 'true');
+    viewport.prepend(renderer.domElement);
+    controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = false;
+    controls.enablePan = false;
+    controls.rotateSpeed = .65;
+    controls.zoomSpeed = .82;
+    controls.addEventListener('change', render);
+    renderer.domElement.addEventListener('pointerdown', (event) => {
+      if (event.isPrimary) pointer = { x: event.clientX, y: event.clientY };
+    });
+    renderer.domElement.addEventListener('pointerup', (event) => {
+      if (!event.isPrimary || !pointer || mode !== 'orbit' || !renderer) return;
+      const moved = Math.hypot(pointer.x - event.clientX, pointer.y - event.clientY);
+      pointer = null;
+      if (moved > 5) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      let closest: SolarBody | null = null;
+      let threshold = 23;
+      for (const body of SOLAR_BODIES) {
+        const point = bodyNodes.get(body.id)!.mesh.position.clone().project(camera);
+        const x = rect.left + (point.x + 1) / 2 * rect.width;
+        const y = rect.top + (1 - point.y) / 2 * rect.height;
+        const d = Math.hypot(event.clientX - x, event.clientY - y);
+        if (point.z > -1 && point.z < 1 && d < threshold) {
+          closest = body;
+          threshold = d;
+        }
+      }
+      if (closest) choose(closest);
+    });
+    resize();
+  }
+
+  function readTexture(url: string) {
+    let promise = textures.get(url);
+    if (!promise) {
+      promise = loader.loadAsync(url).then((map) => {
+        map.colorSpace = THREE.SRGBColorSpace;
+        return map;
+      }).catch((error) => { textures.delete(url); throw error; });
+      textures.set(url, promise);
+    }
+    return promise;
+  }
+
+  function clearDetail() {
+    if (!detail) return;
+    detailGroup.remove(detail);
+    detail.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.geometry.dispose();
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        for (const material of mats) material.dispose();
+      }
+    });
+    detail = null;
+  }
+
+  function showDetail() {
+    const token = ++loadToken;
+    clearDetail();
+    const body = selected;
+    const base = new THREE.Group();
+    // Obliquity is used for presentation; the texture is not phased to a
+    // live subsolar longitude and the viewer is free to change camera angle.
+    base.rotation.z = THREE.MathUtils.degToRad(body.tilt % 180);
+    const material = body.id === 'sun'
+      ? new THREE.MeshBasicMaterial({ color: body.color })
+      : new THREE.MeshStandardMaterial({ color: body.color, roughness: .92, metalness: 0 });
+    const object = new THREE.Mesh(makeSolarBodyGeometry(body), material);
+    const limb = buildSolarLimb(body.id);
+    limb.scale.y = body.polar / body.radius;
+    base.add(object, limb);
+    let ringMaterial: THREE.MeshBasicMaterial | null = null;
+    if (body.id === 'saturn') {
+      ringMaterial = new THREE.MeshBasicMaterial({ color: 0xcebd93, transparent: true, opacity: .34, side: THREE.DoubleSide, depthWrite: false });
+      base.add(new THREE.Mesh(makeSaturnRingGeometry(body.radius), ringMaterial));
+    }
+    detailGroup.add(base);
+    detail = base;
+    viewport.dataset.texture = 'loading';
+    const completed = [
+      readTexture(planetTexture(body.id)).then((map) => {
+        if (loadToken !== token || !dialog.open || mode !== 'inspect') return;
+        material.map = map;
+        material.color.setHex(0xffffff);
+        material.needsUpdate = true;
+        render();
+      }),
+    ];
+    if (ringMaterial) {
+      const ring = ringMaterial;
+      completed.push(readTexture('/textures/solar/saturn-rings.webp').then((map) => {
+        if (loadToken !== token || !dialog.open || mode !== 'inspect') return;
+        ring.map = map;
+        ring.opacity = .98;
+        ring.color.setHex(0xffffff);
+        ring.needsUpdate = true;
+        render();
+      }));
+    }
+    void Promise.allSettled(completed).then((outcomes) => {
+      if (loadToken !== token || !dialog.open || mode !== 'inspect') return;
+      viewport.dataset.texture = outcomes.every((outcome) => outcome.status === 'fulfilled') ? 'ready' : 'fallback';
+      paintText();
+    });
+  }
+
+  function mapOrbits() {
+    for (const b of SOLAR_BODIES) {
+      const node = bodyNodes.get(b.id)!;
+      const p = positions.get(b.id);
+      if (p) node.mesh.position.copy(vector(mapSolarPosition(p, scale)));
+      const arc = paths.get(b.id);
+      if (arc && node.line) {
+        node.line.geometry.dispose();
+        node.line.geometry = new THREE.BufferGeometry().setFromPoints(arc.map((v) => vector(mapSolarPosition(v, scale))));
+      }
+    }
+  }
+
+  function monthSpan() {
+    return scale === 'compact'
+      ? t('易读轨道：径向距离压缩，行星图标放大。', 'Orbit guide: radial distances compressed; body markers enlarged.')
+      : t('距离比例：位置间隔以 AU 线性显示；行星标记仍放大。', 'Distance view: spacing is linear in AU; body markers remain enlarged.');
+  }
+
+  function number(value: number, digits: number) {
+    return new Intl.NumberFormat(t('zh-CN', 'en'), { maximumFractionDigits: digits }).format(value);
+  }
+
+  function paintText() {
+    open.textContent = t('太阳系', 'Solar system');
+    get('title').textContent = t('太阳系', 'Solar system');
+    get('subtitle').textContent = t('太阳与八大行星 · 同一模拟时钟', 'The Sun and eight planets · one simulation clock');
+    close.setAttribute('aria-label', t('关闭太阳系', 'Close solar system'));
+    orbitButton.textContent = t('轨道总览', 'Orbit overview');
+    inspectButton.textContent = t('行星近景', 'Close-up');
+    orbitButton.setAttribute('aria-pressed', String(mode === 'orbit'));
+    inspectButton.setAttribute('aria-pressed', String(mode === 'inspect'));
+    get('top-view').textContent = t('俯视', 'Top view');
+    get('reset-view').textContent = t('重置视角', 'Reset view');
+    get('now').textContent = t('回到现在', 'Back to now');
+    get('now').setAttribute('aria-label', get('now').textContent!);
+    get('day-back').setAttribute('aria-label', t('后退一天', 'Back one day'));
+    get('day-forward').setAttribute('aria-label', t('前进一天', 'Forward one day'));
+    get('month-back').setAttribute('aria-label', t('后退三十天', 'Back 30 days'));
+    get('month-forward').setAttribute('aria-label', t('前进三十天', 'Forward 30 days'));
+    get<HTMLButtonElement>('top-view').hidden = mode !== 'orbit';
+    get('scale-label').hidden = mode !== 'orbit';
+    scaleControl.disabled = mode !== 'orbit';
+    scaleControl.options[0].text = t('易读距离', 'Easy-to-read spacing');
+    scaleControl.options[1].text = t('线性距离（AU）', 'Linear distance (AU)');
+    scaleControl.setAttribute('aria-label', t('轨道比例', 'Orbit scale'));
+    earthMoon.hidden = selected.id !== 'earth';
+    earthMoon.textContent = t('打开地月系统', 'Open Earth–Moon');
+    get('selected').textContent = label(selected);
+    get('description').textContent = t(selected.noteZh, selected.noteEn);
+    get('diameter-title').textContent = t('赤道直径', 'Equatorial diameter');
+    get('distance-title').textContent = t('距太阳', 'Distance from Sun');
+    get('period-title').textContent = t('公转周期', 'Orbital period');
+    get('diameter').textContent = `${number(selected.radius * 2, 0)} km`;
+    const entry = positions.get(selected.id);
+    get('distance').textContent = selected.id === 'sun' || !entry ? '—' : `${number(distanceAU(entry), 3)} AU`;
+    get('period').textContent = !selected.days ? '—'
+      : selected.days > 366 ? t(`${number(selected.days / 365.256, 2)} 年`, `${number(selected.days / 365.256, 2)} yr`)
+        : t(`${number(selected.days, 2)} 天`, `${number(selected.days, 2)} d`);
+    get('mode-note').textContent = mode === 'inspect'
+      ? t('近景 · 单独缩放', 'Close-up · independently framed')
+      : scale === 'distance'
+        ? t('线性距离 · 天体标记放大', 'Linear distance · enlarged markers')
+        : t('压缩距离 · 天体标记放大', 'Compressed distance · enlarged markers');
+    get('caption').textContent = viewError
+      ? t('此设备无法开启 WebGL。仍可切换天体、查看尺寸和轨道数据。', 'WebGL is unavailable. You can still switch bodies and read their measurements.')
+      : mode === 'orbit'
+        ? monthSpan()
+        : viewport.dataset.texture === 'fallback'
+          ? t('贴图未加载，当前显示形状示意。', 'The texture did not load; the model shows the body shape.')
+          : t('近景单独缩放；本视图不用于比较行星大小。表面纹理不是实时画面。',
+            'Each close-up is framed separately; not a size comparison. Surface textures are not live imagery.');
+    const d = new Date(hooks.time());
+    const dateString = Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 16).replace('T', ' ') : '—';
+    get('time').textContent = `${dateString} UTC`;
+    for (const b of SOLAR_BODIES) {
+      const node = bodyNodes.get(b.id)!;
+      const active = b.id === selected.id;
+      node.tag.textContent = label(b);
+      node.tag.classList.toggle('is-active', active);
+      node.chip.textContent = label(b);
+      node.chip.setAttribute('aria-pressed', String(active));
+      if (node.line) (node.line.material as THREE.LineBasicMaterial).opacity = active ? .9 : .28;
+    }
+    credits.hidden = false;
+  }
+
+  function refresh(time: number, force = false) {
+    if (!dialog.open || !Number.isFinite(time) || (!force && Math.abs(time - lastTime) < 60_000)) return;
+    lastTime = time;
+    const date = new Date(time);
+    for (const b of SOLAR_BODIES) {
+      const p = heliocentricSceneAU(b, date);
+      positions.set(b.id, p);
+      bodyNodes.get(b.id)!.mesh.position.copy(vector(mapSolarPosition(p, scale)));
+    }
+    if (mode === 'orbit' && (!Number.isFinite(orbitAt) || Math.abs(time - orbitAt) > 180 * SOLAR_DAY_MS)) {
+      paths = new Map(SOLAR_BODIES.map((b) => [b.id, sampleSolarOrbit(b, date)]));
+      orbitAt = time;
+      mapOrbits();
+    }
+    paintText();
+    render();
+  }
+
+  function choose(body: SolarBody) {
+    selected = body;
+    if (mode === 'inspect' && !viewError) { showDetail(); home(); }
+    paintText();
+    render();
+  }
+
+  function setMode(value: Mode) {
+    if (value === mode) return;
+    mode = value;
+    viewport.dataset.view = mode;
+    orbitGroup.visible = mode === 'orbit';
+    labelLayer.hidden = mode !== 'orbit';
+    detailGroup.visible = mode === 'inspect';
+    if (mode === 'inspect' && !viewError) showDetail();
+    else {
+      loadToken += 1;
+      clearDetail();
+    }
+    refresh(hooks.time(), true);
+    home();
+  }
+
+  const observer = new ResizeObserver(resize);
+  open.addEventListener('click', () => {
+    handingOff = false;
+    dialog.showModal();
+    try {
+      ensureRenderer();
+      viewError = false;
+    } catch {
+      viewError = true;
+    }
+    observer.observe(viewport);
+    refresh(hooks.time(), true);
+    if (mode === 'inspect' && !viewError) showDetail();
+    home();
+  });
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => {
+    loadToken += 1;
+    observer.disconnect();
+    clearDetail();
+    controls?.dispose();
+    controls = null;
+    renderer?.domElement.remove();
+    renderer?.dispose();
+    renderer?.forceContextLoss();
+    renderer = null;
+    pointer = null;
+    if (!handingOff) open.focus();
+  });
+  orbitButton.addEventListener('click', () => setMode('orbit'));
+  inspectButton.addEventListener('click', () => setMode('inspect'));
+  scaleControl.addEventListener('change', () => {
+    scale = scaleControl.value === 'distance' ? 'distance' : 'compact';
+    mapOrbits();
+    paintText();
+    home();
+  });
+  get('top-view').addEventListener('click', () => home(true));
+  get('reset-view').addEventListener('click', () => home());
+  for (const [id, days] of [['month-back', -30], ['day-back', -1], ['day-forward', 1], ['month-forward', 30]] as const) {
+    get(id).addEventListener('click', () => { hooks.step(days); refresh(hooks.time(), true); });
+  }
+  get('now').addEventListener('click', () => { hooks.now(); refresh(hooks.time(), true); });
+  earthMoon.addEventListener('click', () => { handingOff = true; dialog.close(); hooks.earthMoon(); });
+  orbitGroup.visible = true;
+  detailGroup.visible = false;
+  paintText();
+
+  return { refresh, localize: paintText, isOpen: () => dialog.open };
+}

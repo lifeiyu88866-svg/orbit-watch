@@ -4,6 +4,12 @@ ORBIT WATCH is a mission-control web app that draws Earth in 3D and places satel
 
 The design notes are in [docs/TECHNICAL_PLAN.md](docs/TECHNICAL_PLAN.md). Version 3.9 run steps are in [docs/RUN_3.0.md](docs/RUN_3.0.md). The changelog is [CHANGELOG.md](CHANGELOG.md).
 
+## Solar system atlas / 太阳系
+
+Open **Solar system** in the globe toolbar to explore the Sun and eight planets. Compare orbital distances in AU, open a textured close-up, or step the shared simulation clock by days. Both overview modes enlarge planet markers; the close-up fits each body separately. See the [solar atlas data, credits, and scale notes](docs/SOLAR_ATLAS.md).
+
+在地球视图选择 **太阳系**，可查看太阳和八大行星的轨道、逐颗打开近景，并按天移动模拟时间。总览的标记会放大；近景单独取景，不用屏幕大小比较天体直径。
+
 ## Earth–Moon system / 地月系统
 
 Open **Earth–Moon** in the globe view for the true-scale pair, the full sampled lunar orbit, or a tracking close-up of the Moon. Earth and Moon sizes and the centre-to-centre separation use the same scale. The view follows the simulation clock; the +/- one-day controls are useful for exploring phases. Astronomy Engine supplies the geocentric ephemerides, illumination and lunar orientation. The path is sampled in an Earth-fixed basis for the displayed instant. This is a visualization, not live telemetry; terrain relief is enhanced and eclipses are not simulated.
