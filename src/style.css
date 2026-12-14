@@ -316,7 +316,7 @@ body.region .mode-fields label.sky-only { display: none; }
   #app {
     height: auto;
     min-height: 100vh;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto 68vh auto auto auto;
     grid-template-areas:
       "top"
@@ -485,4 +485,11 @@ body.solid #city-go, body.solid .step {
 @media (max-width: 450px) {
   #lunar-panel { padding: 7px; }
   #lunar-panel .ghost { padding: 6px 7px; }
+}
+
+@media (max-width: 1100px) {
+  #app > * { min-width: 0; }
+  #top, #timebar, .top-actions { flex-wrap: wrap; }
+  #view-bar { width: max-content; max-width: calc(100% - 16px); overflow-x: auto; padding-bottom: 3px; }
+  #view-bar button { flex: 0 0 auto; white-space: nowrap; }
 }

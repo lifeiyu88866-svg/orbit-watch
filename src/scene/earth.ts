@@ -2012,10 +2012,16 @@ export class EarthView {
     // Bloom and vignette obscure the tiny true-scale discs and require
     // full-viewport render passes; bypass them in the Earth–Moon views.
     if (!globe) {
+      // Centre the decorative background on the camera, so zooming out
+      // cannot reveal a finite star shell around Earth.
+      this.stars.position.copy(this.camera.position);
+      this.stars.scale.setScalar(this.lunarView === 'moon' ? 2 : 8);
       this.renderer.render(this.scene, this.camera);
       this.labels.render(this.scene, this.camera);
       return;
     }
+    this.stars.position.set(0, 0, 0);
+    this.stars.scale.setScalar(1);
     if (!this.composer) {
       this.composer = new EffectComposer(this.renderer);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
