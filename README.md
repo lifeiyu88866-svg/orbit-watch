@@ -60,7 +60,7 @@ npm install
 npm run dev
 ```
 
-5. Open Chrome or Edge at [http://122.5.0.1:5173](http://122.5.0.1:5173).
+5. Open Chrome or Edge at [http://127.0.0.1:5173](http://127.0.0.1:5173).
 
 If Windows Firewall asks about Node, allow it on private networks. Leave the terminal window open while you use the app.
 
@@ -70,7 +70,7 @@ To build and serve the production files on port 4173:
 npm start
 ```
 
-Then open [http://122.5.0.1:4173](http://122.5.0.1:4173). `npm start` also proxies Nominatim so city names that are not in the bundled list can still be resolved.
+Then open [http://127.0.0.1:4173](http://127.0.0.1:4173). `npm start` also proxies Nominatim so city names that are not in the bundled list can still be resolved.
 
 Do not open `index.html` from the File Explorer. The page needs the dev server for modules and for the data files.
 
@@ -127,7 +127,7 @@ Screenshots from a live browser run are in `docs/screenshots/`.
 1. 安装 Node.js 20 或更高版本：https://nodejs.org
 2. 在项目目录打开命令提示符或 PowerShell。
 3. 执行 `npm install`，然后 `npm run dev`。
-4. 用 Chrome 或 Edge 打开 http://122.5.0.1:5173 。不要直接双击 `index.html`。
+4. 用 Chrome 或 Edge 打开 http://127.0.0.1:5173 。不要直接双击 `index.html`。
 5. 在右侧输入 `北京`、`上海` 或 `新加坡`，点“解析”。过境列表给出升起、最高点、落下、时长和最大仰角，同时显示当地时间和 UTC。倒计时旁边写明根数是实时、缓存还是内置快照，以及 TLE 历元。查不到的城市会明确提示，不会编造时间。
 6. “星链”从 CelesTrak 加载真实星链根数并分批绘制。“分布图”显示已加载卫星的经纬度。“地面站”使用 SatNOGS 站点；加载失败会写明状态，并在有快照时标明快照时间。“回放”沿 SGP4 历史轨迹播放。“卫星资料库”只显示轨道根数和 CelesTrak SATCAT 里实际有的字段，没有的字段标为未知。
 

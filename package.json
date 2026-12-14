@@ -8,9 +8,9 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "vite --host 122.5.0.1 --port 5173",
+    "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 122.5.0.1 --port 4173",
+    "preview": "vite preview",
     "start": "npm run build && node server/serve.mjs",
     "test": "vitest run",
     "prepare-data": "node scripts/prepare-data.mjs",
