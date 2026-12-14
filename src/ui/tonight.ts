@@ -463,6 +463,7 @@ export function mountTonight(hooks: Hooks) {
 
   return {
     localize, isOpen: () => dialog.open,
+    isStandaloneListOpen: plans.isStandaloneOpen,
     catalogReady() {
       if (!dialog.open) return;
       paintTargetButtons();

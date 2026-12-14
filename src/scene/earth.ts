@@ -1956,6 +1956,11 @@ export class EarthView {
     });
   }
 
+  // Keep time spent behind a dialog out of the adaptive quality estimate.
+  resetFrameTiming(): void {
+    this.lastRenderAt = 0;
+  }
+
   render(): void {
     const now = performance.now();
     if (this.flyFrom && this.flyToPos) {

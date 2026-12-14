@@ -19,15 +19,43 @@ async function fresh(mobile) {
     deviceScaleFactor:process.env.SAVE_SHOT?1.5:1,locale:'zh-CN',hasTouch:mobile,isMobile:mobile,serviceWorkers:'block',acceptDownloads:true});
   const errors=[];
   await context.route('**/*',route=>new URL(route.request().url()).origin===url.origin?route.continue():route.abort());
-  await context.addInitScript(()=>{let n=0;window.requestAnimationFrame=()=>++n;window.cancelAnimationFrame=()=>{};});
-
   const page=await context.newPage();
   page.on('pageerror',error=>errors.push(String(error)));
   await page.clock.setFixedTime(before);
+  await page.addInitScript(()=>{
+    // Step the real frame loop on demand so software WebGL stays responsive.
+    const pending=new Map();
+    let id=0, draws=0, frameTime;
+    window.requestAnimationFrame=fn=>{pending.set(++id,fn);return id;};
+    window.cancelAnimationFrame=key=>pending.delete(key);
+    const gl=WebGL2RenderingContext.prototype;
+    for(const name of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced']){
+      const draw=gl[name];
+      gl[name]=function(...args){
+        if(this.canvas.id==='globe')draws++;
+        return draw.apply(this,args);
+      };
+    }
+    window.stepGlobe=()=>{
+      const frame=[...pending.values()];
+      pending.clear();
+      draws=0;
+      frameTime=(frameTime??performance.now())+50;
+      for(const fn of frame)fn(frameTime);
+      return draws;
+    };
+  });
   await boot(page);
   return {context,page,errors};
 }
 async function click(node){await node.evaluate(element=>element.click());}
+// The open attribute disappears before the queued close handler finishes.
+async function closeBeforeReopening(button){
+  await button.evaluate(node=>new Promise(resolve=>{
+    node.closest('dialog').addEventListener('close',()=>resolve(),{once:true});
+    node.click();
+  }));
+}
 async function tap(page,node){
   await node.evaluate(element=>element.scrollIntoView({block:'center',inline:'center'}));
   const box=await node.boundingBox();assert(box);
@@ -62,7 +90,7 @@ try{
   assert(await p.locator('#tonight-dialog').isHidden());
   await click(p.locator('#observe-dialog').getByRole('button',{name:'去今晚观测找过境'}));
   await p.locator('#tonight-dialog').waitFor({state:'visible'});
-  await click(p.locator('#tonight-close'));
+  await closeBeforeReopening(p.locator('#tonight-close'));
   await p.locator('#tonight-dialog').waitFor({state:'hidden',timeout:10000});
   const pass=await saveFromBeijing(p,click);
   assert.match(await direct.textContent(),/· 1$/);
@@ -70,7 +98,7 @@ try{
   await click(pass.getByRole('button',{name:'已保存'}));
   assert(await p.locator('#observe-dialog').isVisible());
   assert.equal((await read(p)).length,1,'Repeated save opens the existing local list');
-  await click(p.locator('#observe-close'));
+  await closeBeforeReopening(p.locator('#observe-close'));
   // Change the main view’s city. The saved-plan forecast must still use Beijing.
   await click(city(p,'新加坡'));
   await click(p.locator('#observe-open'));
@@ -106,22 +134,32 @@ try{
   console.log('PASS desktop: keyboard toolbar shortcut, empty-state planner handoff, independent recheck and no-match fallback');
 
   const m=await fresh(true),q=m.page;
+  const stepGlobe=()=>q.evaluate(()=>window.stepGlobe());
+  assert(await stepGlobe()>0,'The visible globe must draw');
   await saveFromBeijing(q,click);
+  assert.equal(await stepGlobe(),0,'Tonight’s sky covers the globe');
   await click(q.locator('#tonight-close'));
+  assert(await stepGlobe()>0,'Closing Tonight’s sky restores the globe');
   await tap(q,q.locator('#observe-shortcut'));
   assert(await q.locator('#observe-dialog').isVisible());
   assert(await q.locator('#tonight-dialog').isHidden());
-  assert.equal(await q.locator('#observe-dialog').evaluate(node=>node.scrollWidth<=node.clientWidth+2),true);
+  assert.equal(await stepGlobe(),0,'The standalone list covers the globe');
   assert.match(await q.locator('.observe-time').first().textContent(),/仰角/);
   assert.equal(await q.locator('#observe-dialog').evaluate(node=>node.scrollWidth<=node.clientWidth+2),true);
   await screen(q,'#observe-dialog','observing-list-mobile');
   await click(q.locator('#observe-future .observe-guide'));
   await q.locator('#field-dialog').waitFor({state:'visible',timeout:18000});
+  const countdown=await q.locator('#field-count').textContent();
+  await q.clock.setFixedTime(new Date(before.getTime()+10_000));
+  await q.waitForFunction(old=>document.querySelector('#field-count').textContent!==old,countdown,{polling:100});
+  assert.equal(await stepGlobe(),0,'Rechecking a pass keeps the globe covered');
+  assert.match(await q.locator('#clock').textContent(),/09:00:10 UTC/,'The standalone list keeps real time');
   // Activate the nested export in DOM; the dedicated card suite also exercises touch.
   await click(q.locator('#field-offline'));
   await q.locator('#offline-card-dialog').waitFor({state:'visible',timeout:18000});
   const downloadLink=q.locator('#offline-card-download');
   await downloadLink.waitFor({state:'visible',timeout:15000});
+  assert.equal(await stepGlobe(),0,'The offline card does not wake the globe');
   const [download]=await Promise.all([q.waitForEvent('download',{timeout:15000}),click(downloadLink)]);
   const png=await readFile(await download.path());
   assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
@@ -131,17 +169,23 @@ try{
   await q.locator('#offline-card-dialog').waitFor({state:'hidden'});
   await click(q.locator('#field-close'));
   await q.waitForFunction(()=>document.activeElement?.classList.contains('observe-guide'),null,{polling:100,timeout:12000});
+  assert.equal(await stepGlobe(),0,'Returning to the list keeps the globe covered');
   await click(q.locator('#observe-close'));
   await q.waitForFunction(()=>document.activeElement?.id==='observe-shortcut',null,{polling:100,timeout:12000});
+  assert(await stepGlobe()>0,'The first frame back on the globe must draw');
+  await click(q.locator('#play'));
   await q.clock.setFixedTime(after);
-  await click(q.locator('#observe-shortcut'));
+  await tap(q,q.locator('#observe-shortcut'));
+  assert.equal(await stepGlobe(),0,'Reopening the list suspends drawing during playback');
+  assert.match(await q.locator('#clock').textContent(),/09:00:13 UTC/,'50 ms at 60× advances the simulation by three seconds');
   const old=q.locator('#observe-past .observe-card').first();
   assert(await old.isVisible());
   await click(old.getByRole('button',{name:'看到了',exact:true}));
   assert.match(await old.locator('.observe-outcome').textContent(),/看到了/);
   assert.equal((await read(q))[0].outcome,'seen');
-  await click(q.locator('#observe-close'));
+  await closeBeforeReopening(q.locator('#observe-close'));
   await q.locator('#observe-dialog').waitFor({state:'hidden'});
+  assert(await stepGlobe()>0,'The globe also resumes during playback');
   await click(q.locator('#observe-shortcut'));
   assert.match(await old.locator('.observe-outcome').textContent(),/看到了/);
   await click(old.getByRole('button',{name:'移除',exact:true}));
@@ -152,5 +196,5 @@ try{
   assert(await old.isHidden());
   assert.deepEqual(m.errors,[]);
   await m.context.close();
-  console.log('PASS phone viewport: direct shortcut to guide, downloaded 1080×1440 PNG, focus return, preserved history and removal');
+  console.log('PASS phone viewport: globe suspension and resumption, playback, guide countdown, 1080×1440 PNG, focus, history and removal');
 }finally{await browser.close();}

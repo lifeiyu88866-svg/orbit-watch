@@ -2914,8 +2914,63 @@ export async function startApp(): Promise<void> {
   let fpsFrames = 0;
   let fpsSince = performance.now();
   let lastReal = performance.now();
+  const renderGlobe = (now: number, date: Date, ids: readonly number[]) => {
+    let markerCount = 0;
+    for (const id of ids) {
+      const state = states.get(id);
+      if (!state) continue;
+      const marker = markerPool[markerCount] ?? (markerPool[markerCount] = {
+        id: 0, lat: 0, lon: 0, altKm: 0, role: 'sat', selected: false,
+      });
+      marker.id = id;
+      marker.lat = state.latDeg;
+      marker.lon = state.lonDeg;
+      marker.altKm = state.altKm;
+      marker.role = id === 25544 ? 'iss' : id === selectedId ? 'selected' : 'sat';
+      marker.selected = id === selectedId;
+      marker.name = catalog.byId.get(id)?.name ?? '';
+      markerCount += 1;
+    }
+    const markers = markerPool.slice(0, markerCount);
+    updateLunar(date);
+    earth?.syncMarkers(markers);
+    updateTracks(date);
+    const historyMinutes = Number(els.historyWindow.value) || 90;
+    const historyKey = `${selectedId}:${Math.round(simMs / 20000)}:${historyMinutes}:${historyAnchor ?? 0}`;
+    if (historyKey !== lastHistoryKey && now - lastHistoryAt > 400) {
+      lastHistoryKey = historyKey;
+      lastHistoryAt = now;
+      const satrec = catalog.satrecFor(selectedId);
+      if (!satrec) earth?.setHistory(null);
+      else {
+        const start = historyAnchor ?? simMs - historyMinutes * 60_000;
+        const minutes = Math.max(1, (simMs - start) / 60_000);
+        earth?.setHistory(sampleHistory(satrec, date, minutes));
+      }
+    }
+    labels(date);
+    earth?.render();
+    fpsFrames += 1;
+    if (now - fpsSince >= 500) {
+      const fps = Math.round((fpsFrames * 1000) / (now - fpsSince));
+      els.fps.textContent = `${fps} FPS`;
+      els.fps.className = `pill num ${fps >= 50 ? 'ok' : fps >= 25 ? 'warn' : 'bad'}`;
+      fpsFrames = 0;
+      fpsSince = now;
+    }
+  };
+
   const frame = (now: number) => {
-    if (modelViewer.isOpen() || surfaceImagery.isOpen() || tonight.isOpen()) {
+    // The toolbar list stays open under its guide and offline card. Unlike
+    // Tonight’s sky it leaves simulation playback and propagation running.
+    const pauseSimulation = modelViewer.isOpen() || surfaceImagery.isOpen() || tonight.isOpen();
+    const globeCovered = pauseSimulation || tonight.isStandaloneListOpen();
+    if (globeCovered) {
+      fpsFrames = 0;
+      fpsSince = now;
+      earth?.resetFrameTiming();
+    }
+    if (pauseSimulation) {
       lastReal = now;
       requestAnimationFrame(frame);
       return;
@@ -2994,40 +3049,6 @@ export async function startApp(): Promise<void> {
       }
       earth?.setShellPositions(xyz, starlinkIncl);
     }
-    let markerCount = 0;
-    for (const id of ids) {
-      const state = states.get(id);
-      if (!state) continue;
-      const marker = markerPool[markerCount] ?? (markerPool[markerCount] = {
-        id: 0, lat: 0, lon: 0, altKm: 0, role: 'sat', selected: false,
-      });
-      marker.id = id;
-      marker.lat = state.latDeg;
-      marker.lon = state.lonDeg;
-      marker.altKm = state.altKm;
-      marker.role = id === 25544 ? 'iss' : id === selectedId ? 'selected' : 'sat';
-      marker.selected = id === selectedId;
-      marker.name = catalog.byId.get(id)?.name ?? '';
-      markerCount += 1;
-    }
-    const markers = markerPool.slice(0, markerCount);
-    updateLunar(date);
-    earth?.syncMarkers(markers);
-    updateTracks(date);
-    const historyMinutes = Number(els.historyWindow.value) || 90;
-    const historyKey = `${selectedId}:${Math.round(simMs / 20000)}:${historyMinutes}:${historyAnchor ?? 0}`;
-    if (historyKey !== lastHistoryKey && now - lastHistoryAt > 400) {
-      lastHistoryKey = historyKey;
-      lastHistoryAt = now;
-      const satrec = catalog.satrecFor(selectedId);
-      if (!satrec) earth?.setHistory(null);
-      else {
-        const start = historyAnchor ?? simMs - historyMinutes * 60_000;
-        const minutes = Math.max(1, (simMs - start) / 60_000);
-        earth?.setHistory(sampleHistory(satrec, date, minutes));
-      }
-    }
-    labels(date);
     if (now - lastCountAt > 200) {
       lastCountAt = now;
       paintCountdown();
@@ -3056,15 +3077,7 @@ export async function startApp(): Promise<void> {
       paintBanner();
       lastPanel = now;
     }
-    earth?.render();
-    fpsFrames += 1;
-    if (now - fpsSince >= 500) {
-      const fps = Math.round((fpsFrames * 1000) / (now - fpsSince));
-      els.fps.textContent = `${fps} FPS`;
-      els.fps.className = `pill num ${fps >= 50 ? 'ok' : fps >= 25 ? 'warn' : 'bad'}`;
-      fpsFrames = 0;
-      fpsSince = now;
-    }
+    if (!globeCovered) renderGlobe(now, date, ids);
     if (now - lastHashAt > 1000) {
       lastHashAt = now;
       const external = parseUrlState(window.location.hash);
