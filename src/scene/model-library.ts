@@ -45,10 +45,12 @@ export function spacecraftModelFor(noradId: number, name = ''): SpacecraftId {
   return 'comsat';
 }
 
-const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const assets = new Map<ModelId, Promise<THREE.Group>>();
+export type ModelAssetId = ModelId | 'iss-preview';
 
-export async function loadModel(id: ModelId): Promise<THREE.Group> {
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const assets = new Map<ModelAssetId, Promise<THREE.Group>>();
+
+export async function loadModel(id: ModelAssetId): Promise<THREE.Group> {
   let task = assets.get(id);
   if (!task) {
     task = loader.loadAsync(`/models/${id}.glb?v=2`).then(({ scene }) => scene).catch((error) => {

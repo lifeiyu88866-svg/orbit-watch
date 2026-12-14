@@ -1463,6 +1463,14 @@ export async function startApp(): Promise<void> {
     readout: must<HTMLElement>('lunar-readout'),
     compact: must<HTMLElement>('moon-info'),
   };
+  const lunarMedia = window.matchMedia('(max-width: 540px)');
+  const lunarApp = must<HTMLElement>('app');
+  const dockLunarPanel = (open: boolean) => {
+    const docked = lunarMedia.matches && open;
+    if (docked && lunar.panel.parentElement !== lunarApp) lunar.stage.after(lunar.panel);
+    else if (!docked && lunar.panel.parentElement !== lunar.stage) lunar.stage.append(lunar.panel);
+    lunarApp.classList.toggle('lunar-docked', docked);
+  };
   let lastLunarMs = Infinity;
   let lastLunarOrbit = Infinity;
   let currentLunar: LunarSystem | null = null;
@@ -1471,6 +1479,7 @@ export async function startApp(): Promise<void> {
     const zh = lang === 'zh';
     const mode = lunarMode();
     lunar.panel.hidden = mode === 'globe' || mapOn;
+    dockLunarPanel(!lunar.panel.hidden);
     lunar.open.setAttribute('aria-pressed', String(!lunar.panel.hidden));
     lunar.open.textContent = zh ? '地月系统' : 'Earth–Moon';
     lunar.title.textContent = zh ? '地月系统' : 'Earth–Moon system';
@@ -1517,10 +1526,17 @@ export async function startApp(): Promise<void> {
       els.distro.hidden = true;
       updateLunar(new Date(simMs), mode !== 'moon');
     }
+    dockLunarPanel(mode !== 'globe' && !mapOn);
+    earth.resize();
     earth.setLunarView(mode);
     paintLayers();
     paintLunar();
   };
+  lunarMedia.addEventListener('change', () => {
+    const mode = lunarMode();
+    if (!mapOn && mode !== 'globe') showLunar(mode);
+    else paintLunar();
+  });
   lunar.open.disabled = !earth;
   lunar.open.addEventListener('click', () => showLunar(lunarMode() === 'globe' || mapOn ? 'pair' : 'globe'));
   lunar.exit.addEventListener('click', () => showLunar('globe'));

@@ -13,3 +13,9 @@ The browser ships 13 local GLB assets. It lazy-loads the selected spacecraft or 
 ## Timing and frames
 
 [Astronomy Engine](https://github.com/cosinekitty/astronomy) computes the geocentric Moon and Sun, lunar orientation, and illuminated fraction. Coordinates are converted to the globe’s Earth-fixed frame: +X on the prime meridian, +Y at the north pole, and −Z at 90° east. The sketched orbit is one modelled sidereal-month track centred on the selected date, in the displayed instant’s frame, rather than a fixed ellipse or a surface ground track. The Moon model is rotated by the computed pole and prime-meridian directions. No eclipse/contact predictions are made. Neither this view nor the asset bounds should be used for engineering, collision avoidance, or navigation.
+
+## First-load quality tiers
+
+The globe starts with smaller WebP Earth maps and the NASA-derived lightweight ISS model (`iss-preview.glb`), keeping the craft’s shape without the full close-up mesh and textures. Zooming into Earth (or turning on 4K mode) loads the detailed terrain and Earth maps. The full ISS asset is retained for the gallery and 4K orbit view. The Moon’s detailed terrain and full texture load only in the lunar close-up or gallery, not in the first globe frame. All positions and relative scales remain unchanged.
+
+On phone-width displays the lunar control panel is placed below the canvas rather than covering it. The wider layout keeps the controls over the view.

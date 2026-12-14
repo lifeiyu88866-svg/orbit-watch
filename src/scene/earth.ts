@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 
-import { frameModel, loadModel, planetGeometry, spacecraftModelFor, type SpacecraftId } from './model-library';
+import { frameModel, loadModel, planetGeometry, spacecraftModelFor, type SpacecraftId, type ModelAssetId } from './model-library';
 import type { GeoPoint } from '../types';
 import { EARTH_RADIUS_KM, adaptivePixelRatio, footprintRing, isVisibleFromCamera, latLonAltToScene } from '../orbit/geo';
 import { lunarFrameRotation, type LunarSystem } from '../orbit/lunar-system';
@@ -585,13 +585,16 @@ export class EarthView {
   private readonly stage: HTMLElement;
   private readonly sunDir = new THREE.Vector3(1, 0.2, 0.4);
   private readonly earthMat: THREE.ShaderMaterial;
+  private readonly earthSurface: THREE.Mesh;
+  private earthDetailStarted = false;
+  private moonDetailStarted = false;
   private readonly cloudMat: THREE.ShaderMaterial;
   private readonly satModel = new THREE.Group();
   private readonly satFallback = buildSatelliteModel();
-  private readonly satAssets = new Map<SpacecraftId, THREE.Group>();
-  private readonly satLoading = new Set<SpacecraftId>();
-  private readonly satFailed = new Set<SpacecraftId>();
-  private activeSatAsset: SpacecraftId | null = null;
+  private readonly satAssets = new Map<ModelAssetId, THREE.Group>();
+  private readonly satLoading = new Set<ModelAssetId>();
+  private readonly satFailed = new Set<ModelAssetId>();
+  private activeSatAsset: ModelAssetId | null = null;
   private readonly moon = new THREE.Mesh(
     buildMoonGeometry(),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0, emissive: 0x141a24 }),
@@ -733,61 +736,7 @@ export class EarthView {
     });
     const earth: THREE.Mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 96), this.earthMat);
     this.scene.add(earth);
-    // Retain the shader sphere if the terrain asset cannot be loaded.
-    void loadModel('earth').then((scene) => {
-          const geometry = planetGeometry(scene);
-          earth.geometry.dispose();
-          earth.geometry = geometry;
-          const mat = new THREE.MeshStandardMaterial({
-            vertexColors: true, roughness: 0.82, metalness: 0.05,
-            emissive: 0x060a12,
-          });
-          earth.material = mat;
-          this.earthStdMat = mat;
-          // Night-lights shell: city lights fade in on the dark side.
-          new THREE.TextureLoader().load('/textures/earth-night.jpg', (nightTex) => {
-            nightTex.colorSpace = THREE.SRGBColorSpace;
-            const nightMat = new THREE.ShaderMaterial({
-              uniforms: {
-                map: { value: nightTex },
-                sunDirection: { value: this.sunDir },
-              },
-              vertexShader: `varying vec2 vUv; varying vec3 vN;
-                void main(){ vUv=uv; vN=normalize(mat3(modelMatrix)*normal);
-                gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-              fragmentShader: `uniform sampler2D map; uniform vec3 sunDirection;
-                varying vec2 vUv; varying vec3 vN;
-                void main(){ float d=dot(normalize(vN),normalize(sunDirection));
-                float night=1.0-smoothstep(-0.25,0.12,d);
-                vec3 c=texture2D(map,vUv).rgb;
-                gl_FragColor=vec4(c*2.3, night*0.98); }`,
-              transparent: true, depthWrite: false,
-              blending: THREE.AdditiveBlending,
-            });
-            const nightMesh = new THREE.Mesh(earth.geometry, nightMat);
-            nightMesh.scale.setScalar(1.003);
-            this.scene.add(nightMesh);
-          });
-          new THREE.TextureLoader().load('/textures/earth-normal.jpg', (normalTex) => {
-            mat.normalMap = normalTex;
-            mat.normalScale = new THREE.Vector2(0.85, 0.85);
-            mat.needsUpdate = true;
-          });
-          new THREE.TextureLoader().load('/textures/earth-roughness.jpg', (roughTex) => {
-            mat.roughnessMap = roughTex;
-            mat.roughness = 1.0;
-            mat.metalness = 0.12;
-            mat.needsUpdate = true;
-          });
-          new THREE.TextureLoader().load('/textures/earth-day.jpg', (tex) => {
-            tex.colorSpace = THREE.SRGBColorSpace;
-            tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-            mat.map = tex;
-            this.earthBaseTex = tex;
-            mat.vertexColors = false;
-            mat.needsUpdate = true;
-          });
-    }).catch(() => { /* keep fallback */ });
+    this.earthSurface = earth;
     this.loadTextures();
 
     this.atmosMat = new THREE.ShaderMaterial({
@@ -884,28 +833,6 @@ export class EarthView {
       if (child.name === 'beacon') this.satBeacon = child;
     });
     this.scene.add(this.moon);
-    // The procedural geometry remains the fallback if this GLB cannot load.
-    void loadModel('moon').then((scene) => {
-          const geometry = planetGeometry(scene);
-          this.moon.geometry.dispose();
-          this.moon.geometry = geometry;
-          const mat = new THREE.MeshStandardMaterial({
-            vertexColors: true, roughness: 0.96, metalness: 0, emissive: 0x0b0e13,
-          });
-          this.moon.material = mat;
-          new THREE.TextureLoader().load('/textures/moon-normal.jpg', (normalTex) => {
-            mat.normalMap = normalTex;
-            mat.normalScale = new THREE.Vector2(1.1, 1.1);
-            mat.needsUpdate = true;
-          });
-          new THREE.TextureLoader().load('/textures/moon-nasa.jpg', (tex) => {
-            tex.colorSpace = THREE.SRGBColorSpace;
-            tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-            mat.map = tex;
-            mat.vertexColors = false;
-            mat.needsUpdate = true;
-          });
-    }).catch(() => { /* keep fallback */ });
     this.moonOrbit = new THREE.Line(
       new THREE.BufferGeometry(),
       new THREE.LineBasicMaterial({ color: 0x8fb8d8, transparent: true, opacity: 0.55, depthWrite: false }),
@@ -985,6 +912,94 @@ export class EarthView {
     return texture;
   }
 
+  private loadEarthDetail(): void {
+    if (this.earthDetailStarted) return;
+    this.earthDetailStarted = true;
+    const earth = this.earthSurface;
+    // Retain the shader sphere if the terrain asset cannot be loaded.
+    void loadModel('earth').then((scene) => {
+          const geometry = planetGeometry(scene);
+          earth.geometry.dispose();
+          earth.geometry = geometry;
+          const mat = new THREE.MeshStandardMaterial({
+            vertexColors: true, roughness: 0.82, metalness: 0.05,
+            emissive: 0x060a12,
+          });
+          earth.material = mat;
+          this.earthStdMat = mat;
+          // Night-lights shell: city lights fade in on the dark side.
+          new THREE.TextureLoader().load('/textures/earth-night.jpg', (nightTex) => {
+            nightTex.colorSpace = THREE.SRGBColorSpace;
+            const nightMat = new THREE.ShaderMaterial({
+              uniforms: {
+                map: { value: nightTex },
+                sunDirection: { value: this.sunDir },
+              },
+              vertexShader: `varying vec2 vUv; varying vec3 vN;
+                void main(){ vUv=uv; vN=normalize(mat3(modelMatrix)*normal);
+                gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+              fragmentShader: `uniform sampler2D map; uniform vec3 sunDirection;
+                varying vec2 vUv; varying vec3 vN;
+                void main(){ float d=dot(normalize(vN),normalize(sunDirection));
+                float night=1.0-smoothstep(-0.25,0.12,d);
+                vec3 c=texture2D(map,vUv).rgb;
+                gl_FragColor=vec4(c*2.3, night*0.98); }`,
+              transparent: true, depthWrite: false,
+              blending: THREE.AdditiveBlending,
+            });
+            const nightMesh = new THREE.Mesh(earth.geometry, nightMat);
+            nightMesh.scale.setScalar(1.003);
+            this.scene.add(nightMesh);
+          });
+          new THREE.TextureLoader().load('/textures/earth-normal.jpg', (normalTex) => {
+            mat.normalMap = normalTex;
+            mat.normalScale = new THREE.Vector2(0.85, 0.85);
+            mat.needsUpdate = true;
+          });
+          new THREE.TextureLoader().load('/textures/earth-roughness.jpg', (roughTex) => {
+            mat.roughnessMap = roughTex;
+            mat.roughness = 1.0;
+            mat.metalness = 0.12;
+            mat.needsUpdate = true;
+          });
+          new THREE.TextureLoader().load('/textures/earth-day.jpg', (tex) => {
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+            mat.map = tex;
+            this.earthBaseTex = tex;
+            mat.vertexColors = false;
+            mat.needsUpdate = true;
+          });
+    }).catch(() => { /* keep fallback */ });
+  }
+
+  private loadMoonDetail(): void {
+    if (this.moonDetailStarted) return;
+    this.moonDetailStarted = true;
+    // The procedural geometry remains the fallback if this GLB cannot load.
+    void loadModel('moon').then((scene) => {
+          const geometry = planetGeometry(scene);
+          this.moon.geometry.dispose();
+          this.moon.geometry = geometry;
+          const mat = new THREE.MeshStandardMaterial({
+            vertexColors: true, roughness: 0.96, metalness: 0, emissive: 0x0b0e13,
+          });
+          this.moon.material = mat;
+          new THREE.TextureLoader().load('/textures/moon-normal.jpg', (normalTex) => {
+            mat.normalMap = normalTex;
+            mat.normalScale = new THREE.Vector2(1.1, 1.1);
+            mat.needsUpdate = true;
+          });
+          new THREE.TextureLoader().load('/textures/moon-nasa.jpg', (tex) => {
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+            mat.map = tex;
+            mat.vertexColors = false;
+            mat.needsUpdate = true;
+          });
+    }).catch(() => { /* keep fallback */ });
+  }
+
   private loadTextures(): void {
     const loader = new THREE.TextureLoader();
     const apply = (url: string, uniform: string, fallbackUrl: string) => {
@@ -1009,12 +1024,12 @@ export class EarthView {
       );
     };
     apply(
-      '/textures/earth-day.jpg',
+      '/textures/earth-day-preview.webp',
       'dayMap',
       'https://unpkg.com/three-globe@2.41.12/example/img/earth-blue-marble.jpg',
     );
     apply(
-      '/textures/earth-night.jpg',
+      '/textures/earth-night-preview.webp',
       'nightMap',
       'https://unpkg.com/three-globe@2.41.12/example/img/earth-night.jpg',
     );
@@ -1117,21 +1132,22 @@ export class EarthView {
   }
 
   private showSpacecraft(id: SpacecraftId): void {
-    if (id !== this.activeSatAsset) {
-      this.activeSatAsset = id;
-      for (const [key, model] of this.satAssets) model.visible = key === id;
-      this.satFallback.visible = !this.satAssets.has(id);
+    const asset: ModelAssetId = id === 'iss' && !this.highQuality ? 'iss-preview' : id;
+    if (asset !== this.activeSatAsset) {
+      this.activeSatAsset = asset;
+      for (const [key, model] of this.satAssets) model.visible = key === asset;
+      this.satFallback.visible = !this.satAssets.has(asset);
     }
-    if (this.satAssets.has(id) || this.satLoading.has(id) || this.satFailed.has(id)) return;
-    this.satLoading.add(id);
-    void loadModel(id).then((scene) => {
+    if (this.satAssets.has(asset) || this.satLoading.has(asset) || this.satFailed.has(asset)) return;
+    this.satLoading.add(asset);
+    void loadModel(asset).then((scene) => {
       const { wrapper } = frameModel(scene, id === 'iss' || id === 'tiangong' ? 7.6 : 3.4);
       wrapper.name = `${id}-model`;
-      wrapper.visible = this.activeSatAsset === id;
-      this.satAssets.set(id, wrapper);
+      wrapper.visible = this.activeSatAsset === asset;
+      this.satAssets.set(asset, wrapper);
       this.satModel.add(wrapper);
       if (wrapper.visible) this.satFallback.visible = false;
-    }).catch(() => { this.satFailed.add(id); }).finally(() => { this.satLoading.delete(id); });
+    }).catch(() => { this.satFailed.add(asset); }).finally(() => { this.satLoading.delete(asset); });
   }
 
   private rebuildMarkers(markers: Marker[]): void {
@@ -1664,6 +1680,7 @@ export class EarthView {
     const moon = this.moon.position;
     const radius = moon.length() || 60;
     if (mode === 'moon') {
+      this.loadMoonDetail();
       this.controls.target.copy(moon);
       const nearSide = moon.clone().normalize().negate();
       this.camera.position.copy(moon).addScaledVector(nearSide, 1.5).add(new THREE.Vector3(0, .25, 0));
@@ -1996,6 +2013,7 @@ export class EarthView {
     const modelScale = Math.max(0.012, this.camera.position.length() * 0.016);
     this.satModel.scale.setScalar(modelScale);
     const globe = this.lunarView === 'globe';
+    if (globe && (this.highQuality || this.camera.position.length() < 2.15)) this.loadEarthDetail();
     this.sats.visible = globe;
     this.shellPoints.visible = globe && this.shellCount > 0;
     this.ground.visible = globe;

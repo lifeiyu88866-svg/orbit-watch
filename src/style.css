@@ -493,3 +493,17 @@ body.solid #city-go, body.solid .step {
   #view-bar { width: max-content; max-width: calc(100% - 16px); overflow-x: auto; padding-bottom: 3px; }
   #view-bar button { flex: 0 0 auto; white-space: nowrap; }
 }
+
+/* On phones the Earth–Moon controls occupy their own row, not the canvas. */
+@media (max-width: 540px) {
+  #app.lunar-docked {
+    grid-template-areas: "top" "layers" "stage" "lunar" "time" "left" "right";
+    grid-template-rows: auto auto minmax(285px, 52svh) auto auto auto auto;
+  }
+  #app > #lunar-panel {
+    grid-area: lunar;
+    position: static;
+    width: 100%;
+    max-width: 100%;
+  }
+}
