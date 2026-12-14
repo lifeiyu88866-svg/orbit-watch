@@ -17,8 +17,12 @@ export function mountOfflineCard(language: () => Lang) {
   let url: string | null = null;
   let token = 0;
   let night = false;
+  let renderTimer: number | undefined;
+  const palettes = new Map<boolean, File>();
 
   function release() {
+    window.clearTimeout(renderTimer);
+    renderTimer = undefined;
     file = null;
     if (url) {
       const old = url;
@@ -43,33 +47,50 @@ export function mountOfflineCard(language: () => Lang) {
     theme.setAttribute('aria-pressed',String(night));
     dialog.dataset.ready='false';
     state.textContent=t('正在生成观测卡…','Rendering the card…');
+    const current = () => request === token && dialog.open;
     const failed = () => {
-      if (request !== token || !dialog.open) return;
+      if (!current()) return;
       state.textContent=t('这张观测卡未能生成，可以关闭后重试。','The card could not be rendered. Close and try again.');
       dialog.dataset.ready='error';
     };
-    try {
-      const canvas=document.createElement('canvas');
-      drawOfflineCard(canvas,data,night);
-      canvas.toBlob((blob)=>{
-        if(request!==token||!dialog.open)return;
-        if(!blob){failed();return;}
-        try {
-          const name=`OrbitWatch-${new Date(data.track.peak.tMs).toISOString().slice(0,16).replace(/[:T]/g,'-')}Z.png`;
-          const prepared=new File([blob],name,{type:'image/png'});
-          file=prepared;
-          url=URL.createObjectURL(blob);
-          preview.src=url;preview.hidden=false;
-          download.download=name;download.href=url;download.hidden=false;
-          let canShare=false;
-          try {canShare=typeof navigator.share==='function' && !!navigator.canShare?.({files:[prepared]});}catch{/* download remains available */}
-          share.hidden=!canShare;share.disabled=!canShare;
-          dialog.dataset.ready='true';
-          state.textContent=canShare?t('通过系统分享菜单保存或分享图片。','Use the system share sheet to save or share the image.')
-            :t('下载 PNG 后，可直接打开图片离线查看。','Download the PNG and open the image offline.');
-        } catch {failed();}
-      },'image/png');
-    } catch {failed();}
+    const show = (prepared: File) => {
+      url=URL.createObjectURL(prepared);
+      file=prepared;
+      preview.src=url;preview.hidden=false;
+      download.download=prepared.name;download.href=url;download.hidden=false;
+      let canShare=false;
+      try {canShare=typeof navigator.share==='function' && !!navigator.canShare?.({files:[prepared]});}catch{/* download remains available */}
+      share.hidden=!canShare;share.disabled=!canShare;
+      dialog.dataset.ready='true';
+      state.textContent=canShare?t('通过系统分享菜单保存或分享图片。','Use the system share sheet to save or share the image.')
+        :t('下载 PNG 后，可直接打开图片离线查看。','Download the PNG and open the image offline.');
+    };
+    const palette = night;
+    const cached = palettes.get(palette);
+    if (cached) {
+      try { show(cached); } catch { failed(); }
+      return;
+    }
+    // Let the dialog and loading message paint before creating the full-size canvas.
+    // Cancel queued work if the user closes the card or switches palettes in the meantime.
+    renderTimer=window.setTimeout(()=>{
+      renderTimer=undefined;
+      if (!current()) return;
+      try {
+        const canvas=document.createElement('canvas');
+        drawOfflineCard(canvas,data,palette);
+        canvas.toBlob((blob)=>{
+          if(!current())return;
+          if(!blob){failed();return;}
+          try {
+            const name=`OrbitWatch-${new Date(data.track.peak.tMs).toISOString().slice(0,16).replace(/[:T]/g,'-')}Z.png`;
+            const prepared=new File([blob],name,{type:'image/png'});
+            show(prepared);
+            palettes.set(palette,prepared);
+          } catch {failed();}
+        },'image/png');
+      } catch {failed();}
+    },48);
   }
 
   theme.addEventListener('click',()=>{night=!night;make();});
@@ -89,7 +110,9 @@ export function mountOfflineCard(language: () => Lang) {
   });
   el('close').addEventListener('click',()=>dialog.close());
   dialog.addEventListener('close',()=>{
+    if (dialog.open) return;
     token+=1;
+    palettes.clear();
     release();
     const opener=entry?.opener;
     entry=null;
@@ -99,6 +122,7 @@ export function mountOfflineCard(language: () => Lang) {
   return {
     open(data:OpenCard){
       if(dialog.open)return;
+      palettes.clear();
       entry=data;night=data.night;
       el('title').textContent=t('离线观测卡','Offline observing card');
       el('intro').textContent=t('保存为一张图片，没网也能看。不含精确坐标，数据不会自动更新。',

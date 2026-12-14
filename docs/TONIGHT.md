@@ -42,7 +42,7 @@ For browser coverage of storage/reopening, rechecks and history, see `scripts/ob
 
 From **Field guide → Offline card**, download a 1080 × 1440 PNG or, on supported browsers, invoke the device share sheet to save or share it. The PNG includes the computed sky path, local date and timezone, and the start/peak/end viewing direction and elevation. It labels older element data and identifies itself as a prediction snapshot. It does not contain precise observer coordinates: a locally matched public city name may be printed, while custom and address-based positions are labeled generically. The file is generated in the browser and can be opened without the app or Internet access. It does not update later.
 
-The file is prepared before the share button is enabled. Where the browser cannot share an image file, use **Download PNG**. The optional native action uses the [Web Share API](https://w3c.github.io/web-share/) and the device’s own destination picker. Canceling the share sheet does not send the image or start a download.
+The card opens before preparing the image, with a rendering status and a back button. While the card stays open, returning to a previously rendered palette reuses the exact same PNG rather than regenerating it. Closing clears that session’s image cache and cancels any draw that has not started. The file is prepared before the share button is enabled. Where the browser cannot share an image file, use **Download PNG**. The optional native action uses the [Web Share API](https://w3c.github.io/web-share/) and the device’s own destination picker. Canceling the share sheet does not send the image or start a download.
 
 ## Run the full browser check
 

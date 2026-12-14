@@ -84,6 +84,15 @@ try {
   const dim=await download(p,click);
   assert.notDeepEqual(blue,dim);
   await save('offline-card-night',dim);
+  const afterTwoRenders=await p.evaluate(()=>window.__cardText.length);
+  await click(p.locator('#offline-card-theme'));
+  await ready(p);
+  assert.equal(await p.evaluate(()=>window.__cardText.length),afterTwoRenders,'Returning to blue reuses its PNG');
+  assert.deepEqual(await download(p,click),blue);
+  await click(p.locator('#offline-card-theme'));
+  await ready(p);
+  assert.equal(await p.evaluate(()=>window.__cardText.length),afterTwoRenders,'Returning to dim reuses its PNG');
+  assert.deepEqual(await download(p,click),dim);
 
   const offline=await browser.newContext({offline:true});
   const opened=await offline.newPage();
@@ -93,9 +102,24 @@ try {
   await offline.close();
   await click(p.locator('#offline-card-close'));
   assert(await p.locator('#field-dialog').isVisible());
+  const queued=await p.evaluate(()=>{
+    document.querySelector('#field-offline').click();
+    const dialog=document.querySelector('#offline-card-dialog');
+    const state={open:dialog.open,ready:dialog.dataset.ready,drawn:window.__cardText.length};
+    document.querySelector('#offline-card-close').click();
+    return state;
+  });
+  assert.deepEqual(queued,{open:true,ready:'false',drawn:afterTwoRenders},'Dialog opens before drawing');
+  // Go through a later browser task so an uncanceled timer could have run.
+  await p.evaluate(()=>new Promise(resolve=>setTimeout(resolve,120)));
+  assert.equal(await p.evaluate(()=>window.__cardText.length),afterTwoRenders,'Closing early cancels the queued draw');
+  await click(p.locator('#field-offline'));
+  await ready(p);
+  assert((await p.evaluate(()=>window.__cardText.length))>afterTwoRenders,'Reopening starts a fresh card');
+  await click(p.locator('#offline-card-close'));
   assert.deepEqual(d.errors,[]);
   await d.context.close();
-  console.log('PASS desktop: locally generated PNG in both palettes, download fallback, opens offline, city-only label, return to guide');
+  console.log('PASS desktop: deferred drawing, canceled work on early close, cached palettes and exact downloadable PNGs, opens offline');
 
   const m=await fresh(true), q=m.page;
   await openCard(q,node=>tap(q,node));
