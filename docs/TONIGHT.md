@@ -29,3 +29,11 @@ Choose a named city, then select **Check cloud forecast** to request hourly tota
 Pass cards use the nearest model hour to culmination within ±30 minutes and show that hour in the selected city's time zone. Field guide cards use their live or rehearsal clock. Null values and coverage gaps are never treated as clear skies. **Least cloud first** sorts after a forecast is loaded and places unknowns last. Cloud cover is an hourly estimate for the location's model grid. It does not describe clouds in a particular direction, current conditions, or the spacecraft's visibility. Without a response, predictions, charts and the field guide still work.
 
 Weather data by [Open-Meteo](https://open-meteo.com/en/docs) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The public API option uses the provider's [non-commercial free service](https://open-meteo.com/en/terms); no paid endpoint or API key is used by this feature.
+
+## Save a pass and recheck it before observing
+
+Choose **Save pass** from a result and open **Observing list** at the top of Tonight’s sky. Entries include the satellite, selected site and original timing estimate. They are kept only in the current browser’s local storage (up to 40); there is no cross-device sync, automatic notification, or external service call for saving. Saving the same target, site and nearby predicted pass again opens the existing list instead of duplicating it.
+
+**Recheck & open guide** runs a new prediction for the stored site and NORAD ID using the best elements currently available in the app. It only considers passes near the original time, requires model estimates for both threshold crossings, and does not choose a later unrelated orbit. The guide shows the saved peak and the updated estimate separately; rechecking never changes a calendar file or the saved snapshot. If no updated prediction matches, the original record remains visible without opening a misleading guide. For entries whose pass has started, you can record **Saw it** or **Did not see it**; clearing an outcome leaves the original estimate intact. Removal is confirmed in the list.
+
+For browser coverage of storage/reopening, rechecks and history, see `scripts/observing-list-check.mjs`.

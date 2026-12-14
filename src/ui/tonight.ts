@@ -8,6 +8,8 @@ import type { SkyTrack } from '../orbit/sky';
 import type { SkyTrackPoint } from '../orbit/sky';
 import { mountFieldGuide } from './field-guide';
 import { mountTonightWeather, type ForecastCity } from './tonight-weather';
+import { mountObservingList } from './observing-list';
+import { matchRefreshedPass, savedCheckWindow, type SavedPlace } from '../orbit/observing-list';
 import { skyRouteFigure } from './tonight-sky';
 
 interface Site { lat: number; lon: number; heightKm: number; tz: string | null; label: string }
@@ -40,6 +42,31 @@ export function mountTonight(hooks: Hooks) {
   const dialog = el<HTMLDialogElement>('dialog');
   const guide = mountFieldGuide(hooks.language);
   const weather = mountTonightWeather({ language:hooks.language, city:hooks.weatherCity, changed:render });
+  const plans = mountObservingList({
+    language:hooks.language, locationLabel:label=>placeLabel(label), direction:angle=>direction(angle),
+    targetLabel: (item) => {
+      const name = targetName(item);
+      return name === item.name ? name : `${name} · ${item.name}`;
+    },
+    async recheck(item) {
+      const satellite = hooks.entries().find(entry => entry.noradId === item.noradId);
+      if (!satellite) return null;
+      const window = savedCheckWindow(item);
+      const prediction = await hooks.forecast(satellite,{
+        observer:{latDeg:item.place.lat,lonDeg:item.place.lon,heightKm:item.place.heightKm},observerLabel:item.place.label,
+        startMs:window.startMs,windowHours:(window.endMs-window.startMs)/3_600_000,mode:'sky',minElevationDeg:10,radiusKm:0,
+      });
+      const pass = prediction.ok ? matchRefreshedPass(item,prediction.passes,Date.now()) : null;
+      return pass ? {row:{noradId:item.noradId,name:satellite.name,epochMs:satellite.epochMs,origin:satellite.origin,pass},window} : null;
+    },
+    guide(item, refreshed, button) {
+      const zone=item.place.tz, old=clock(item.peakMs,zone,true), next=clock(refreshed.row.pass.culminationMs,zone,true);
+      const notice=t(`保存时 ${old} → 本次复核 ${next}。原清单时间仍保留。`,
+        `Saved ${old} → rechecked ${next}. The saved time is unchanged.`);
+      openField(refreshed.row,item.place,zone,refreshed.window,button,null,notice);
+    },
+    changed() { if (dialog.open) render(); },
+  });
   const city = el<HTMLInputElement>('city');
   const query = el<HTMLInputElement>('target-query');
   const cityResults = el('choices');
@@ -109,6 +136,18 @@ export function mountTonight(hooks: Hooks) {
     const pct = Math.round(sample.percent);
     return t(`预报云量 ${pct}%（${clock(sample.atMs, zone)}）`,
       `Forecast cloud ${pct}% (${clock(sample.atMs, zone)})`);
+  }
+
+  function openField(row: TonightPass, place: Site, zone: string, period: { startMs: number; endMs: number },
+    button: HTMLElement, forecastCity: ForecastCity | null, notice?: string) {
+    const guideClock = new Intl.DateTimeFormat(t('zh-CN', 'en-GB'), {
+      timeZone: zone, hourCycle:'h23', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit',
+    });
+    guide.open({
+      title:targetName(row), site:placeLabel(place.label), epochMs:row.epochMs, opener:button, notice,
+      track:hooks.track(row,place,period), clock:(ms)=>guideClock.format(ms), direction,
+      look:(at)=>hooks.point(row,place,at), clouds:(at)=>cloudLabel(at,zone,forecastCity),
+    });
   }
 
   const download = (row: TonightPass, label: string) => {
@@ -185,25 +224,31 @@ export function mountTonight(hooks: Hooks) {
       route.className = 'tonight-route';
       route.id = `tonight-track-${noradId}-${Math.round(pass.culminationMs)}`;
       route.hidden = true;
-      const guideButton = action(t('现场引导', 'Field guide'), () => {
-        const forecastCity = hooks.weatherCity();
-        const guideClock = new Intl.DateTimeFormat(t('zh-CN', 'en-GB'), {
-          timeZone: zone, hourCycle: 'h23', month: 'short', day: 'numeric', hour: '2-digit',
-          minute: '2-digit', second: '2-digit',
-        });
-        guide.open({
-          title: friendly, site: placeLabel(place.label), epochMs: row.epochMs, opener: guideButton,
-          track: hooks.track(row, place, period),
-          clock: (ms) => guideClock.format(ms),
-          direction,
-          look: (at) => hooks.point(row, place, at),
-          clouds: (at) => cloudLabel(at, zone, forecastCity),
-        });
-      });
+      const guideButton = action(t('现场引导', 'Field guide'), () => openField(row,place,zone,period,guideButton,hooks.weatherCity()));
       guideButton.classList.add('tonight-field-link');
       guideButton.setAttribute('aria-haspopup', 'dialog');
       guideButton.setAttribute('aria-controls', 'field-dialog');
       links.append(guideButton);
+      const selectedPlace: SavedPlace = { ...place, tz: zone };
+      const saveNote = document.createElement('p');
+      saveNote.className = 'observe-save-note';
+      saveNote.setAttribute('role','status');
+      saveNote.hidden = true;
+      const isSaved = () => plans.find(row,selectedPlace);
+      const saveButton = action(isSaved() ? t('已保存','Saved') : t('保存过境','Save pass'), () => {
+        if (isSaved()) { plans.show(saveButton); return; }
+        const result = plans.add(row,selectedPlace);
+        saveNote.hidden = false;
+        if (result === 'saved' || result === 'exists') {
+          saveButton.textContent = t('已保存','Saved');
+          saveButton.dataset.saved = 'true';
+          saveNote.textContent = t('已存入本机观测清单。','Added to the observing list on this device.');
+        } else saveNote.textContent = result === 'full'
+          ? t('清单已满，移除一项后再试。','The list is full. Remove an item and retry.')
+          : t('无法写入本机存储，没有保存。','Device storage is unavailable; nothing was saved.');
+      });
+      saveButton.dataset.saved = String(!!isSaved());
+      links.append(saveButton);
       const routeButton = action(t('天空路线', 'Sky path'), () => {
         const wasOpen = !route.hidden;
         if (expanded) {
@@ -240,13 +285,14 @@ export function mountTonight(hooks: Hooks) {
       if (pass.riseMs != null && pass.riseMs >= now && pass.setMs != null) {
         links.append(action(t('下载日历提醒', 'Download calendar event'), () => download(row, place.label)));
       }
-      card.append(main, links, route);
+      card.append(main, links, saveNote, route);
       results.append(card);
     }
   }
 
   function localize() {
     open.textContent = el('title').textContent = t('今晚观测', 'Tonight’s sky');
+    plans.localize();
     shortcut.textContent = t('今晚看当前目标', 'Tonight for this satellite');
     el('intro').textContent = t('选城市和卫星，一眼看清几点抬头、朝哪边看。', 'Choose a city and satellite to see when and where to look.');
     el('city-label').textContent = t('观测城市', 'Observing city');
@@ -397,6 +443,7 @@ export function mountTonight(hooks: Hooks) {
     serial += 1;
     weather.cancel();
     guide.close();
+    plans.close();
     if (!handingOff) opener.focus({preventScroll: true});
   });
   localize();

@@ -362,7 +362,10 @@
       <dialog id="tonight-dialog" aria-labelledby="tonight-title" aria-describedby="tonight-intro">
         <header class="tonight-head">
           <div><p class="tonight-kicker">ORBIT WATCH / FIELD GUIDE</p><h2 id="tonight-title">Tonight’s sky</h2></div>
-          <button id="tonight-close" class="ghost" type="button" aria-label="Close" autofocus>×</button>
+          <div class="tonight-header-actions">
+            <button id="observe-open" class="ghost" type="button" aria-haspopup="dialog" aria-controls="observe-dialog">Observing list</button>
+            <button id="tonight-close" class="ghost" type="button" aria-label="Close" autofocus>×</button>
+          </div>
         </header>
         <p id="tonight-intro"></p>
         <div class="tonight-pickers">
@@ -398,12 +401,29 @@
         <section id="tonight-results" aria-label="Predicted passes"></section>
         <p id="tonight-note"></p>
       </dialog>
+      <dialog id="observe-dialog" aria-labelledby="observe-title" aria-describedby="observe-intro">
+        <header class="observe-head">
+          <div><p class="tonight-kicker">ORBIT WATCH / OBSERVING LIST</p><h2 id="observe-title">Observing list</h2></div>
+          <button id="observe-close" class="ghost" type="button" aria-label="Return to passes" autofocus>×</button>
+        </header>
+        <p id="observe-intro"></p>
+        <p id="observe-status" role="status"></p>
+        <section aria-labelledby="observe-future-title">
+          <h3 id="observe-future-title"></h3>
+          <div id="observe-future" class="observe-results"></div>
+        </section>
+        <section id="observe-past-group" aria-labelledby="observe-past-title">
+          <h3 id="observe-past-title"></h3>
+          <div id="observe-past" class="observe-results"></div>
+        </section>
+      </dialog>
       <dialog id="field-dialog" aria-labelledby="field-title" aria-describedby="field-disclaimer">
         <header class="field-head">
           <div><p class="field-kicker">ORBIT WATCH / FIELD MODE</p><h2 id="field-title">Field guide</h2></div>
           <button id="field-close" class="ghost" type="button" aria-label="Return to passes" autofocus>×</button>
         </header>
         <p id="field-subtitle"></p>
+        <p id="field-plan-notice" hidden></p>
         <div id="field-toolbar" class="field-toolbar">
           <button id="field-clock" class="ghost" type="button" aria-pressed="true">Follow now</button>
           <button id="field-rehearsal" class="ghost" type="button" aria-pressed="false">Rehearse</button>

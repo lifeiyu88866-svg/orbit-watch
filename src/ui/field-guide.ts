@@ -9,6 +9,7 @@ interface Session {
   track: SkyTrack | null;
   epochMs: number;
   opener: HTMLElement;
+  notice?: string;
   clock(ms: number): string;
   direction(deg: number): string;
   look(at: number): SkyTrackPoint | null;
@@ -152,6 +153,8 @@ export function mountFieldGuide(language: () => Lang) {
     const range = interval();
     el('title').textContent = t('现场引导', 'Field guide');
     el('subtitle').textContent = `${next.title} · ${next.site}`;
+    el('plan-notice').hidden = !next.notice;
+    el('plan-notice').textContent = next.notice ?? '';
     el('close').setAttribute('aria-label', t('返回过境列表', 'Return to the passes'));
     el('bearing-label').textContent = t('朝向', 'Direction');
     el('elevation-label').textContent = t('仰角', 'Elevation');
