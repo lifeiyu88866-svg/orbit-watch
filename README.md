@@ -1,8 +1,8 @@
-# 太空监控中心 · ORBIT WATCH 2.4
+# 太空监控中心 · ORBIT WATCH 2.5
 
 ORBIT WATCH is a mission-control web app that draws Earth in 3D and places satellites from published orbital elements. Positions are SGP4/SDP4 propagations of [CelesTrak](https://celestrak.org/) GP data (`satellite.js` 7.2.0). The app does not invent latitudes, longitudes, pass times, station coordinates, or catalog facts.
 
-The design notes are in [docs/TECHNICAL_PLAN.md](docs/TECHNICAL_PLAN.md). Version 2.4 run steps are in [docs/RUN_3.0.md](docs/RUN_3.0.md). The changelog is [CHANGELOG.md](CHANGELOG.md).
+The design notes are in [docs/TECHNICAL_PLAN.md](docs/TECHNICAL_PLAN.md). Version 3.9 run steps are in [docs/RUN_3.0.md](docs/RUN_3.0.md). The changelog is [CHANGELOG.md](CHANGELOG.md).
 
 ## What you can do
 
@@ -19,7 +19,9 @@ The design notes are in [docs/TECHNICAL_PLAN.md](docs/TECHNICAL_PLAN.md). Versio
 - Filter the catalog by mean altitude and inclination ranges; observer, pins, and the visible-only filter persist across reloads. Share links carry satellite and simulation time.
 - Load CelesTrak legacy element archives (through 2004) for 196 satellites, compare first/middle/last sets with an ECI separation, and see inclination/mean-motion evolution charted over the archive.
 - Switch to a ground-region search and set a radius in kilometres.
-- Fullscreen. English and 中文.
+- Fullscreen. Eight languages: 中文， English, 日本語， 한국어, Русский, Español, Português, Français.
+- Liquid-glass or solid theme (T), 4K quality mode (Q, remembered), realtime FPS, local/UTC clock, and current exit IP with approximate location (click to use it as the observer). Shortcuts T/Q/M/C/G/S/A/N/R/O toggle theme, quality, model, clouds, graticule, stars, atmosphere, moon, view reset, and auto-rotate; toggles persist.
+- Procedural clouds, ocean sun glint, Moon and sun glow, and a detailed 3D model for the selected satellite. Adaptive quality protects frame rate on weaker GPUs.
 - **Starlink:** the Starlink button loads CelesTrak `GROUP=starlink` and draws the shells by inclination. Positions update in batches.
 - **Distribution:** a flat map of the loaded catalog at the current simulation time.
 - **Countdown:** time until the next rise over the chosen city, or until set if the pass has started. The element source and epoch stay on that line.
@@ -58,7 +60,7 @@ npm install
 npm run dev
 ```
 
-5. Open Chrome or Edge at [http://127.0.0.1:5173](http://127.0.0.1:5173).
+5. Open Chrome or Edge at [http://122.5.0.1:5173](http://122.5.0.1:5173).
 
 If Windows Firewall asks about Node, allow it on private networks. Leave the terminal window open while you use the app.
 
@@ -68,7 +70,7 @@ To build and serve the production files on port 4173:
 npm start
 ```
 
-Then open [http://127.0.0.1:4173](http://127.0.0.1:4173). `npm start` also proxies Nominatim so city names that are not in the bundled list can still be resolved.
+Then open [http://122.5.0.1:4173](http://122.5.0.1:4173). `npm start` also proxies Nominatim so city names that are not in the bundled list can still be resolved.
 
 Do not open `index.html` from the File Explorer. The page needs the dev server for modules and for the data files.
 
@@ -125,7 +127,7 @@ Screenshots from a live browser run are in `docs/screenshots/`.
 1. 安装 Node.js 20 或更高版本：https://nodejs.org
 2. 在项目目录打开命令提示符或 PowerShell。
 3. 执行 `npm install`，然后 `npm run dev`。
-4. 用 Chrome 或 Edge 打开 http://127.0.0.1:5173 。不要直接双击 `index.html`。
+4. 用 Chrome 或 Edge 打开 http://122.5.0.1:5173 。不要直接双击 `index.html`。
 5. 在右侧输入 `北京`、`上海` 或 `新加坡`，点“解析”。过境列表给出升起、最高点、落下、时长和最大仰角，同时显示当地时间和 UTC。倒计时旁边写明根数是实时、缓存还是内置快照，以及 TLE 历元。查不到的城市会明确提示，不会编造时间。
 6. “星链”从 CelesTrak 加载真实星链根数并分批绘制。“分布图”显示已加载卫星的经纬度。“地面站”使用 SatNOGS 站点；加载失败会写明状态，并在有快照时标明快照时间。“回放”沿 SGP4 历史轨迹播放。“卫星资料库”只显示轨道根数和 CelesTrak SATCAT 里实际有的字段，没有的字段标为未知。
 
