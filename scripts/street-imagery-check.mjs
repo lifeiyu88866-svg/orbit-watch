@@ -18,6 +18,7 @@ try {
     if (r.origin === url.origin) return route.continue();
     if (r.hostname === 'server.arcgisonline.com') {
       hits.push(r.pathname);
+      if (r.pathname.endsWith('/World_Imagery/MapServer/tile/19/260269/413393')) return route.fulfill({status:404,body:''});
       return route.fulfill({
         status: 200, contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' },
         body: '<svg width="256" height="256" xmlns="http://www.w3.org/2000/svg"><rect width="256" height="256" fill="#347f67"/></svg>',
@@ -39,10 +40,12 @@ try {
   assert(hits.some((path) => /World_Imagery\/MapServer\/tile\/16\//.test(path)));
   const layout = await p.locator('#surface-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth + 2);
   assert(layout, 'The imagery dialog should not overflow a phone viewport');
-  await p.evaluate(() => { document.getElementById('surface-closer').click(); document.getElementById('surface-closer').click(); });
+  await p.evaluate(() => { for (let i = 0; i < 3; i += 1) document.getElementById('surface-closer').click(); });
   const expected = await p.locator('#surface-scale').textContent();
-  assert.match(expected, /z18.*0\.6/);
-  await p.waitForFunction(() => document.querySelector('#surface-viewport img[src*="/tile/18/"]'), null, { polling: 100 });
+  assert.match(expected, /z19.*0\.3/);
+  await p.waitForFunction(() => document.querySelector('#surface-viewport img[src*="/tile/19/"]'), null, { polling: 100 });
+  await p.waitForFunction(() => document.querySelector('#surface-viewport .surface-fallback-tile img[src*="/tile/18/"]'), null, { polling: 100 });
+  await p.waitForFunction(() => document.getElementById('surface-status').textContent.includes('较低清晰度'), null, { polling: 100 });
   await p.evaluate(() => {
     const input = document.getElementById('surface-labels');
     input.checked = true;
@@ -55,5 +58,5 @@ try {
   await p.keyboard.press('Escape');
   assert(await p.locator('#surface-dialog').isHidden());
   assert.deepEqual(errors, []);
-  console.log('Street imagery opens on mobile, reaches z18, loads reference overlays, pans and closes.');
+  console.log('Street imagery opens on mobile, reaches z19, fills missing tiles with a marked fallback, loads reference overlays, pans and closes.');
 } finally { await b.close(); }

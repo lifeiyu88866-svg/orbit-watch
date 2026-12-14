@@ -1,10 +1,10 @@
 import type { Lang } from '../i18n';
-import { imageTileUrl, mercatorPixel, metresPerPixel, pixelLatLon, runTileQueue, tileImage, viewportTiles, TILE_SIZE } from '../scene/imagery-tiles';
+import { imageTileUrl, mercatorPixel, metresPerPixel, parentTile, pixelLatLon, runTileQueue, tileImage, viewportTiles, TILE_SIZE, type ParentTile } from '../scene/imagery-tiles';
 
 interface Spot { lat: number; lon: number; label: string }
 type ImageryHooks = { language: () => Lang; start: () => Spot | null };
 const SAMPLE = { lat: 1.2868, lon: 103.8545, label: 'Singapore / 新加坡' };
-const MIN_ZOOM = 13, MAX_ZOOM = 18;
+const MIN_ZOOM = 13, MAX_ZOOM = 19;
 
 export function mountSurfaceImagery(hooks: ImageryHooks) {
   const get = <T extends HTMLElement>(id: string) => document.getElementById(`surface-${id}`) as T;
@@ -77,22 +77,42 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
     const layer = document.createElement('div');
     layer.className = 'surface-world';
     let loaded = 0;
+    let coarser = 0;
     const imaged = new Set<(typeof tiles)[number]>();
-    const draw = (source: HTMLImageElement, left: number, top: number, overlay = false) => {
+    const draw = (source: HTMLImageElement, left: number, top: number, overlay = false, crop?: ParentTile) => {
       const image = source.cloneNode() as HTMLImageElement;
       image.alt = '';
-      image.style.left = `${left}px`;
-      image.style.top = `${top}px`;
-      if (overlay) image.className = 'surface-reference';
-      layer.append(image);
+      if (!crop) {
+        image.style.left = `${left}px`;
+        image.style.top = `${top}px`;
+        if (overlay) image.className = 'surface-reference';
+        layer.append(image);
+        return;
+      }
+      const frame = document.createElement('div');
+      frame.className = 'surface-fallback-tile';
+      frame.style.left = `${left}px`;
+      frame.style.top = `${top}px`;
+      image.style.width = image.style.height = `${TILE_SIZE * crop.scale}px`;
+      image.style.left = `${-TILE_SIZE * crop.column}px`;
+      image.style.top = `${-TILE_SIZE * crop.row}px`;
+      frame.append(image);
+      layer.append(frame);
     };
     const current = () => token === generation && dialog.open;
     status.textContent = t('正在加载中心影像…', 'Loading imagery at the centre…');
 
     void runTileQueue(tiles, 5, current, async (tile) => {
-      const base = await cachedImage(imageTileUrl('imagery', target, tile.x, tile.y));
+      let base = await cachedImage(imageTileUrl('imagery', target, tile.x, tile.y));
+      let crop: ParentTile | undefined;
+      for (let level = 1; !base && current() && level <= 2 && target - level >= MIN_ZOOM; level += 1) {
+        const parent = parentTile(tile.x, tile.y, target, level);
+        base = await cachedImage(imageTileUrl('imagery', parent.z, parent.x, parent.y));
+        if (base) crop = parent;
+      }
       if (!base || !current()) return;
-      draw(base, tile.left, tile.top);
+      draw(base, tile.left, tile.top, false, crop);
+      if (crop) coarser += 1;
       imaged.add(tile);
       if (!loaded++) {
         activeLayer?.replaceWith(layer);
@@ -108,9 +128,8 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
       }
       status.textContent = !loaded
         ? t('影像暂不可用。可以缩小一级、换位置后再试。', 'No imagery available here. Try zooming out or panning.')
-        : loaded < tiles.length
-          ? t('部分影像不可用。', 'Some imagery is unavailable.')
-          : '';
+        : [coarser ? t(`${coarser} 块使用较低清晰度的底图`, `${coarser} tiles use coarser imagery`) : '',
+          loaded < tiles.length ? t('部分影像仍不可用', 'Some imagery is still unavailable') : ''].filter(Boolean).join(' · ');
       if (!labels.checked) return;
       await runTileQueue(tiles.filter((tile) => imaged.has(tile)), 4, current, async (tile) => {
         for (const kind of ['road', 'place'] as const) {

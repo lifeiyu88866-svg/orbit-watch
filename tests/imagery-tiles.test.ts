@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { imageTileUrl, mercatorPixel, metresPerPixel, pixelLatLon, runTileQueue, viewportTiles, wrapTileX } from '../src/scene/imagery-tiles';
+import { imageTileUrl, mercatorPixel, metresPerPixel, parentTile, pixelLatLon, runTileQueue, viewportTiles, wrapTileX } from '../src/scene/imagery-tiles';
 
 describe('Earth close-up tiles', () => {
   it('round-trips the observing location and clamps the poles', () => {
@@ -20,6 +20,15 @@ describe('Earth close-up tiles', () => {
     expect(tiles.every((tile) => tile.y >= 0)).toBe(true);
     expect(tiles.map((tile) => tile.distance)).toEqual(tiles.map((tile) => tile.distance).sort((a, b) => a - b));
     expect(imageTileUrl('road', 18, 4, 19)).toContain('/Reference/World_Transportation/MapServer/tile/18/19/4');
+  });
+
+  it('crops a coarser tile at the matching address', () => {
+    expect(parentTile(413393, 260269, 19, 1)).toEqual({
+      z: 18, x: 206696, y: 130134, scale: 2, column: 1, row: 1,
+    });
+    expect(parentTile(413393, 260269, 19, 2)).toEqual({
+      z: 17, x: 103348, y: 65067, scale: 4, column: 1, row: 1,
+    });
   });
 
   it('keeps parallel requests bounded and abandons superseded jobs', async () => {

@@ -22,6 +22,6 @@ On phone-width displays the lunar control panel is placed below the canvas rathe
 
 ## Earth street imagery
 
-The **Street imagery** button opens a flat, interactive imagery close-up without changing the orbit or simulation clock. It starts at a selected observing city (or a Singapore example) and supports drag/arrow panning, zoom 13–18 and optional roads and place labels. The scale reads nominal metres per displayed Web Mercator pixel, not the guaranteed resolution of the input imagery. Esri tiles may be missing or older than the current scene; they are not live photographs or geometric buildings.
+The **Street imagery** button opens a flat, interactive imagery close-up without changing the orbit or simulation clock. It starts at a selected observing city (or a Singapore example) and supports drag/arrow panning, zoom 13–19 and optional roads and place labels. The scale reads nominal metres per displayed Web Mercator pixel, not the guaranteed resolution of the input imagery. Esri tiles may be missing or older than the current scene; they are not live photographs or geometric buildings. Missing high-zoom tiles fall back to the matching crop from up to two lower zoom levels when available, explicitly identified in the viewer. Native coverage varies by location. The z19 option is not a guarantee of detail at the nominal map scale.
 
 The 3D globe’s nearby imagery is requested centre-first with bounded concurrency. Tiles that have not arrived leave the globe beneath them visible; the last usable patch is kept while a nearby replacement begins to load.

@@ -7,7 +7,29 @@ const ARC_GIS = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 export function imageTileUrl(layer: ImageryLayer, z: number, x: number, y: number): string {
   const service = layer === 'imagery' ? 'World_Imagery'
     : layer === 'road' ? 'Reference/World_Transportation' : 'Reference/World_Boundaries_and_Places';
-  return `${ARC_GIS}/${service}/MapServer/tile/${z}/${y}/${x}`;
+  return `${ARC_GIS}/${service}/MapServer/tile/${z}/${y}/${x}${layer === 'imagery' ? '?blankTile=false' : ''}`;
+}
+
+export interface ParentTile {
+  z: number;
+  x: number;
+  y: number;
+  scale: number;
+  column: number;
+  row: number;
+}
+
+/** Crop the geographic quadrant from a coarser tile without shifting its location. */
+export function parentTile(x: number, y: number, z: number, levels: number): ParentTile {
+  const scale = 2 ** levels;
+  return {
+    z: z - levels,
+    x: Math.floor(x / scale),
+    y: Math.floor(y / scale),
+    scale,
+    column: x % scale,
+    row: y % scale,
+  };
 }
 
 export function wrapTileX(x: number, z: number): number {
