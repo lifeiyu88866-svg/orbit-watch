@@ -1,4 +1,4 @@
-/** Production smoke tests, using the shipped textures and two fresh browser contexts. */
+/** Production smoke tests using the shipped textures in fresh browser contexts. */
 import assert from 'node:assert/strict';
 import {mkdir, writeFile} from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -12,7 +12,7 @@ const browser = await chromium.launch({
   args: ['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader'],
 });
 
-async function fresh(viewport, mobile = false) {
+async function fresh(viewport, mobile = false, setup) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: (process.env.SOLAR_DETAIL_DIR || process.env.SOLAR_TERRAIN_DIR || process.env.SOLAR_SUN_DIR) ? 1.65 : 1, locale: 'zh-CN', serviceWorkers: 'block', hasTouch: mobile, isMobile: mobile });
   const page = await context.newPage();
   const requests = new Set();
@@ -23,6 +23,7 @@ async function fresh(viewport, mobile = false) {
     if (/THREE\.WebGLProgram|VALIDATE_STATUS|GL_INVALID|WebGL: INVALID/.test(message.text())) errors.push(message.text());
   });
   await page.route('**/*', (r) => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
+  await setup?.(page);
   // Pause the main globe's animation in headless software rendering; the
   // atlas still draws natively in response to input and texture loading.
   await page.addInitScript(() => { let n=0; window.requestAnimationFrame=()=>++n; window.cancelAnimationFrame=()=>{}; });
@@ -61,7 +62,98 @@ async function imageOf(page, locator, scale = 1) {
   return Buffer.from(data, 'base64');
 }
 
+async function earthCloseup(sharpFirst) {
+  const preview = '/textures/earth-day-preview.webp';
+  const sharp = '/textures/solar/earth.webp';
+  const hits = [];
+  const count = path => hits.filter(hit => hit === path).length;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const m = await fresh({width:390,height:844}, true, async page => {
+    page.on('request', req => hits.push(new URL(req.url()).pathname));
+    await page.route('**' + (sharpFirst ? preview : sharp), async route => {
+      await gate;
+      if (!sharpFirst && count(sharp) === 1) return route.fulfill({status:503, body:''});
+      return route.continue();
+    });
+    // Track actual image loads, including Three's detached images, not just HTTP responses.
+    await page.addInitScript(() => {
+      window.loadedMaps = [];
+      const create = document.createElementNS.bind(document);
+      document.createElementNS = (...args) => {
+        const el = create(...args);
+        if (el instanceof HTMLImageElement) el.addEventListener('load', () => window.loadedMaps.push(new URL(el.src).pathname));
+        return el;
+      };
+    });
+  });
+  const p = m.page;
+  const state = value => p.waitForFunction(v => document.querySelector('#solar-viewport').dataset.texture === v,
+    value, {polling:100, timeout:25000});
+  const pixels = async () => {
+    const box = await p.locator(viewer).boundingBox();
+    // Exclude the changing status badge and zoom controls.
+    return p.screenshot({clip:{x:box.x+box.width/2-90, y:box.y+box.height/2-90, width:180, height:180}});
+  };
+  await tap(p, '#solar-open');
+  assert.equal(count(sharp), 0);
+  await tap(p, '#solar-inspect');
+  if (sharpFirst) {
+    await ready(p);
+    const full = await pixels();
+    release();
+    await p.waitForFunction(path => window.loadedMaps.includes(path), preview, {polling:100});
+    await tap(p, '#solar-reset-view');
+    assert.equal(await p.locator(viewer).getAttribute('data-texture'), 'ready');
+    assert(full.equals(await pixels()), 'A late preview must not downgrade the sharp map');
+  } else {
+    await state('preview');
+    await tap(p, '#solar-close');
+    await tap(p, '#solar-open');
+    await state('preview');
+    assert.equal(count(sharp), 1, 'Reopening shares the pending full map');
+    release();
+    await state('preview-only');
+    assert.match(await p.locator('#solar-caption').textContent(), /较低分辨率/);
+    await p.waitForFunction(() => ['/textures/earth-normal.jpg', '/textures/earth-roughness.jpg',
+      '/textures/earth-night-preview.webp', '/textures/solar/earth-clouds.webp'].every(path => window.loadedMaps.includes(path)),
+      null, {polling:100});
+    const coarse = await pixels();
+    // The initial view faces the Americas. Blue geometry with clouds has no green land.
+    const land = await p.evaluate(async png => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + png;
+      await image.decode();
+      const ctx = new OffscreenCanvas(90, 90).getContext('2d');
+      ctx.drawImage(image, 0, 0, 90, 90);
+      const data = ctx.getImageData(0, 0, 90, 90).data;
+      let green = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i+1] > data[i] && data[i+1] > data[i+2] + 20) green++;
+      }
+      return green;
+    }, coarse.toString('base64'));
+    assert(land > 300, 'The failed full map must leave recognizable land in the preview');
+    await tap(p, '#solar-bodies [data-body="venus"]');
+    await ready(p);
+    assert.doesNotMatch(await p.locator('#solar-mode-note').textContent(), /预览/);
+    await tap(p, '#solar-bodies [data-body="earth"]');
+    await ready(p);
+    assert(!coarse.equals(await pixels()), 'Retry replaces the preview with the full day map');
+    assert(m.requests.has(sharp));
+  }
+  assert.equal(count(preview), 1, 'Reuse the globe preview even with HTTP caching disabled');
+  assert.equal(count(sharp), sharpFirst ? 1 : 2);
+  assert.equal(count('/textures/earth-day.jpg'), 0);
+  assert.deepEqual(m.errors, []);
+  await m.context.close();
+}
+
 try {
+  await earthCloseup(false);
+  await earthCloseup(true);
+  console.log('PASS mobile Earth: preview, reopen, failed map, retry and sharp-first loading');
+
   const d = await fresh({width:1400,height:900});
   const p=d.page;
   await activate(p, '#solar-open');

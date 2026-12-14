@@ -19,6 +19,7 @@ import {
 import { mountSolarObservation } from './solar-observation';
 
 interface Hooks {
+  dayPreview?: Promise<HTMLImageElement | null>;
   language(): Lang;
   time(): number;
   step(days: number): void;
@@ -80,6 +81,7 @@ export function mountSolarView(hooks: Hooks) {
   let lastTime = Number.NaN;
   let loadToken = 0;
   let detail: THREE.Group | null = null;
+  let preview: THREE.Texture | null = null;
   let viewError = false;
   let handingOff = false;
   const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;
@@ -272,6 +274,8 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function clearDetail() {
+    preview?.dispose();
+    preview = null;
     terrainObject = null;
     terrainBody = null;
     viewport.dataset.terrain = 'none';
@@ -320,6 +324,12 @@ export function mountSolarView(hooks: Hooks) {
     detail = base;
     viewport.dataset.texture = 'loading';
     syncSun();
+    const setSurfaceMap = (map: THREE.Texture) => {
+      material.map = map;
+      material.color.setHex(0xffffff);
+      material.needsUpdate = true;
+      render();
+    };
     const primary = [
       readTexture(planetTexture(body.id)).then((map) => {
         if (!isCurrent()) return;
@@ -329,12 +339,28 @@ export function mountSolarView(hooks: Hooks) {
           map.offset.x = .5;
           map.needsUpdate = true;
         }
-        material.map = map;
-        material.color.setHex(0xffffff);
-        material.needsUpdate = true;
-        render();
+        if (preview) {
+          preview.dispose();
+          preview = null;
+          viewport.dataset.texture = 'loading';
+          paintText();
+        }
+        setSurfaceMap(map);
       }),
     ];
+    if (body.id === 'earth') {
+      // Both day maps use the same equirectangular UVs. Share the globe's
+      // image while keeping the atlas material's sRGB interpretation.
+      void hooks.dayPreview?.then((image) => {
+        if (!image || !isCurrent() || material.map) return;
+        preview = new THREE.Texture(image);
+        preview.colorSpace = THREE.SRGBColorSpace;
+        preview.needsUpdate = true;
+        setSurfaceMap(preview);
+        viewport.dataset.texture = viewport.dataset.texture === 'fallback' ? 'preview-only' : 'preview';
+        paintText();
+      });
+    }
     if (rings && material instanceof THREE.MeshStandardMaterial) {
       primary.push(readTexture('/textures/solar/saturn-rings.webp').then((map) => {
         if (!isCurrent()) return;
@@ -387,10 +413,12 @@ export function mountSolarView(hooks: Hooks) {
         base.add(clouds);
       }));
     }
-    void Promise.all([Promise.allSettled(primary), Promise.allSettled(extras)]).then(([outcomes, extras]) => {
-      if (!isCurrent()) return;
+    const layers = Promise.allSettled(extras);
+    void Promise.allSettled(primary).then(async (outcomes) => {
       const mainReady = outcomes.every((outcome) => outcome.status === 'fulfilled');
-      viewport.dataset.texture = !mainReady ? 'fallback' : extras.some((r) => r.status === 'rejected') ? 'partial' : 'ready';
+      const partial = mainReady && (await layers).some((r) => r.status === 'rejected');
+      if (!isCurrent()) return;
+      viewport.dataset.texture = mainReady ? (partial ? 'partial' : 'ready') : (preview ? 'preview-only' : 'fallback');
       paintText();
     });
   }
@@ -513,6 +541,12 @@ export function mountSolarView(hooks: Hooks) {
       ? t('NASA/SDO 档案 · 2024-05-10', 'NASA/SDO archive · 2024-05-10')
       : mode === 'inspect' && selected.id === 'sun'
         ? t('光球三维示意 · 非实时', '3D photosphere · illustrative')
+      : mode === 'inspect' && viewport.dataset.texture === 'preview'
+        ? t('预览 · 加载中…', 'Preview · Loading…')
+      : mode === 'inspect' && viewport.dataset.texture === 'preview-only'
+        ? t('仅预览 · 高清图不可用', 'Preview only')
+      : mode === 'inspect' && selected.id === 'earth' && viewport.dataset.texture === 'fallback'
+        ? t('日间贴图不可用', 'Day map unavailable')
       : mode === 'inspect'
       ? t('近景 · 单独缩放', 'Close-up · independently framed')
       : scale === 'distance'
@@ -528,6 +562,8 @@ export function mountSolarView(hooks: Hooks) {
       ? t('此设备无法开启 WebGL。仍可切换天体、查看尺寸和轨道数据。', 'WebGL is unavailable. You can still switch bodies and read their measurements.')
       : mode === 'orbit'
         ? monthSpan()
+        : viewport.dataset.texture === 'preview-only'
+          ? t('高清日间贴图未加载，当前显示较低分辨率的地球预览。', 'The full day map is unavailable. Showing a lower-resolution Earth preview.')
         : viewport.dataset.texture === 'fallback'
           ? t('贴图未加载，当前显示形状示意。', 'The texture did not load; the model shows the body shape.')
           : viewport.dataset.texture === 'partial'
@@ -601,12 +637,13 @@ export function mountSolarView(hooks: Hooks) {
       viewError = true;
     }
     observer.observe(viewport);
-    refresh(hooks.time(), true);
     if (mode === 'inspect' && !viewError) showDetail();
+    refresh(hooks.time(), true);
     home();
   });
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
+    if (dialog.open) return;
     observation.pause();
     loadToken += 1;
     observer.disconnect();

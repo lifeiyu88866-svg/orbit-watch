@@ -578,6 +578,7 @@ function sunSprite(): THREE.Sprite {
 
 export class EarthView {
   readonly renderer: THREE.WebGLRenderer;
+  readonly dayPreview: Promise<HTMLImageElement | null>;
   readonly controls: OrbitControls;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
@@ -740,7 +741,7 @@ export class EarthView {
     const earth: THREE.Mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 96), this.earthMat);
     this.scene.add(earth);
     this.earthSurface = earth;
-    this.loadTextures();
+    this.dayPreview = this.loadTextures();
 
     this.atmosMat = new THREE.ShaderMaterial({
       uniforms: { cameraPos: { value: this.camera.position.clone() } },
@@ -1003,18 +1004,17 @@ export class EarthView {
     }).catch(() => { /* keep fallback */ });
   }
 
-  private loadTextures(): void {
+  private loadTextures() {
     const loader = new THREE.TextureLoader();
-    const apply = (url: string, uniform: string, fallbackUrl: string) => {
-      loader.load(
-        url,
+    const apply = (url: string, uniform: string, fallbackUrl: string) =>
+      loader.loadAsync(url).then(
         (texture) => {
           texture.colorSpace = THREE.NoColorSpace;
           texture.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
           texture.needsUpdate = true;
           this.earthMat.uniforms[uniform].value = texture;
+          return texture.image;
         },
-        undefined,
         () => {
           // Repository checkouts may not carry the binary textures; use the
           // same NASA imagery from a public CDN instead of a blank globe.
@@ -1023,10 +1023,10 @@ export class EarthView {
             texture.needsUpdate = true;
             this.earthMat.uniforms[uniform].value = texture;
           });
+          return null;
         },
       );
-    };
-    apply(
+    const day = apply(
       '/textures/earth-day-preview.webp',
       'dayMap',
       'https://unpkg.com/three-globe@2.41.12/example/img/earth-blue-marble.jpg',
@@ -1036,6 +1036,7 @@ export class EarthView {
       'nightMap',
       'https://unpkg.com/three-globe@2.41.12/example/img/earth-night.jpg',
     );
+    return day;
   }
 
   private buildGraticule(): THREE.LineSegments {

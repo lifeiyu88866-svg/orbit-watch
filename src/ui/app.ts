@@ -1624,6 +1624,7 @@ export async function startApp(): Promise<void> {
   lunar.later.addEventListener('click', () => stepLunarDay(1));
   paintLunar();
   const solarViewer = mountSolarView({
+    dayPreview: earth?.dayPreview,
     language: () => lang,
     time: () => simMs,
     step: stepLunarDay,
