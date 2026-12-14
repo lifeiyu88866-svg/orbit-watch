@@ -11,7 +11,7 @@ import { sampleHistory } from '../orbit/history';
 import { runForecast, runPlan } from '../orbit/plan-run';
 import { mountTonight } from './tonight';
 import { isSunlit, sunDirectionEci } from '../orbit/visibility';
-import { sampleSkyPath, skyPointXY } from '../orbit/sky';
+import { sampleSkyPath, sampleSkyTrack, skyPointXY } from '../orbit/sky';
 import { passesToIcs } from '../orbit/ics';
 import { catalogToCsv, compareToCsv, planToCsv, screeningToCsv } from '../orbit/csv';
 import type { ApproachEvent } from '../orbit/screening';
@@ -935,6 +935,14 @@ export async function startApp(): Promise<void> {
       } catch {
         return runForecast(item, options);
       }
+    },
+    track: (row, place, window) => {
+      const satellite = catalog.byId.get(row.noradId);
+      // Do not combine a cached forecast with a newer element set that
+      // may have different pass times after a background catalog refresh.
+      if (!satellite || satellite.epochMs !== row.epochMs) return null;
+      const satrec = catalog.satrecFor(row.noradId);
+      return satrec ? sampleSkyTrack(satrec, { latDeg: place.lat, lonDeg: place.lon, heightKm: place.heightKm }, row.pass, window) : null;
     },
     preview: (id, peak, place) => {
       selectedId = id;

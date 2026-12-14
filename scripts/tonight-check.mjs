@@ -57,6 +57,15 @@ try {
   await activate(p.locator('#tonight-target-search'));
   await waitStatus(p,/已计算 1 个目标/);
   assert.match(await cards.first().locator('small').textContent(), /NORAD 25544/);
+  const routeButton = cards.first().getByRole('button',{name:'天空路线'});
+  await activate(routeButton);
+  const desktopRoute = cards.first().locator('.tonight-route');
+  assert(await desktopRoute.isVisible());
+  assert(await desktopRoute.locator('svg path.sky-good').count() > 0);
+  assert.equal(await desktopRoute.locator('ol li').count(),3);
+  assert.equal(await routeButton.getAttribute('aria-expanded'),'true');
+  await activate(routeButton);
+  assert(await desktopRoute.isHidden());
   const event = p.waitForEvent('download');
   await activate(cards.first().getByRole('button',{name:'下载日历提醒'}));
   assert.match((await event).suggestedFilename(), /^orbit-watch-25544-.*\.ics$/);
@@ -69,7 +78,7 @@ try {
   assert(await p.locator('#tonight-dialog').isHidden());
   assert.deepEqual(d.errors,[]);
   await d.context.close();
-  console.log('PASS desktop: local city zone, exact NORAD lookup, computed pass, calendar and globe preview');
+  console.log('PASS desktop: local city zone, exact NORAD search, plotted sky route, calendar and globe preview');
 
   const m = await fresh(true,'2026-12-14T09:00:00Z');
   const q=m.page;
@@ -84,11 +93,27 @@ try {
   await tap(q,q.locator('#tonight-visible'));
   await q.locator('.tonight-pass').first().waitFor({state:'visible'});
   assert.match(await q.locator('.tonight-pass h3').first().textContent(), /哈勃/);
+  // A high, well-lit ISS pass from the bundled elements on the previous fixture night.
+  await q.clock.setFixedTime(new Date('2026-12-13T09:00:00Z'));
+  await tap(q,city(q,'北京'));
+  const iss = q.locator('.tonight-pass').filter({ hasText: 'NORAD 25544' }).first();
+  await iss.waitFor({state:'visible'});
+  await tap(q,iss.getByRole('button',{name:'天空路线'}));
+  const mobileRoute = iss.locator('.tonight-route');
+  assert(await mobileRoute.isVisible());
+  assert(await mobileRoute.locator('svg .sky-arrow').count() > 0);
+  assert(await mobileRoute.evaluate(node => {
+    const arrow = node.querySelector('.sky-arrow').getBBox();
+    const peak = node.querySelector('.sky-peak');
+    return Math.hypot(arrow.x + arrow.width / 2 - Number(peak.getAttribute('cx')),
+      arrow.y + arrow.height / 2 - Number(peak.getAttribute('cy'))) > 12;
+  }), 'Direction arrow should be visible away from the culmination marker');
+  assert.match(await mobileRoute.locator('.sky-peak-label').textContent(), /最高点.*\d{2}:\d{2}.*\d+°/);
   assert.equal(await q.locator('#tonight-dialog').evaluate(node => node.scrollWidth <= node.clientWidth + 2),true);
-  await q.locator('#tonight-dialog').evaluate(node => node.scrollTop=0);
   if (process.env.TONIGHT_SHOT) {
+    await mobileRoute.evaluate(node => node.scrollIntoView({block:'nearest',inline:'nearest'}));
     await mkdir(process.env.TONIGHT_SHOT,{recursive:true});
-    await screenshot(q,process.env.TONIGHT_SHOT + '/tonight-mobile.png');
+    await screenshot(q,process.env.TONIGHT_SHOT + '/tonight-sky-mobile.png');
   }
   await tap(q,q.locator('#tonight-close'));
   await q.reload({waitUntil:'domcontentloaded'});
@@ -98,5 +123,5 @@ try {
   assert.match(await q.locator('#tonight-place').textContent(), /Asia\/Shanghai/);
   assert.deepEqual(m.errors,[]);
   await m.context.close();
-  console.log('PASS phone viewport: tap flow, empty-state filter recovery, visibility result, width and remembered city after reload');
+  console.log('PASS phone viewport: touch sky route, lighting filter recovery, chart markers, width and remembered city after reload');
 } finally { await browser.close(); }

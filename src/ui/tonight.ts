@@ -4,6 +4,8 @@ import type { PlanInputItem, RunPlanOptions } from '../orbit/plan-run';
 import type { PassForecast } from '../orbit/passes';
 import { passesToIcs } from '../orbit/ics';
 import { compassIndex, matchTonightTargets, tonightRows, tonightWindow, type TonightPass } from '../orbit/tonight';
+import type { SkyTrack } from '../orbit/sky';
+import { skyRouteFigure } from './tonight-sky';
 
 interface Site { lat: number; lon: number; heightKm: number; tz: string | null; label: string }
 interface Hooks {
@@ -14,6 +16,7 @@ interface Hooks {
   entries(): readonly PlanInputItem[];
   current(): number;
   forecast(item: PlanInputItem, options: RunPlanOptions): Promise<PassForecast>;
+  track(row: TonightPass, place: Site, window: { startMs: number; endMs: number }): SkyTrack | null;
   preview(id: number, at: number, place: Site): void;
 }
 type Target = Pick<PlanInputItem, 'noradId' | 'name'>;
@@ -122,6 +125,7 @@ export function mountTonight(hooks: Hooks) {
       } else if (!shown.length) status.textContent += t('。此时段没有符合条件的过境。', '. No qualifying passes in this window.');
     } else status.textContent = t('当前轨道数据无法计算。刷新目录后再试。', 'Could not predict passes from the available elements. Refresh the catalog and retry.');
 
+    let expanded: { node: HTMLElement; button: HTMLButtonElement } | null = null;
     for (const row of shown) {
       const { pass, name, noradId, origin, epochMs } = row;
       const active = pass.riseMs != null && pass.riseMs <= now && pass.setMs != null && pass.setMs >= now;
@@ -148,6 +152,38 @@ export function mountTonight(hooks: Hooks) {
       main.append(title, badge, peak, detail, source);
       const links = document.createElement('div');
       links.className = 'tonight-pass-actions';
+      const route = document.createElement('section');
+      route.className = 'tonight-route';
+      route.id = `tonight-track-${noradId}-${Math.round(pass.culminationMs)}`;
+      route.hidden = true;
+      const routeButton = action(t('天空路线', 'Sky path'), () => {
+        const wasOpen = !route.hidden;
+        if (expanded) {
+          expanded.node.hidden = true;
+          expanded.button.setAttribute('aria-expanded', 'false');
+          expanded = null;
+        }
+        if (wasOpen) return;
+        route.replaceChildren();
+        const heading = document.createElement('h4');
+        heading.textContent = t('天空路线', 'Sky path');
+        route.append(heading);
+        const track = hooks.track(row, place, { ...period, startMs: Math.max(Date.now(), period.startMs) });
+        if (track) {
+          route.append(skyRouteFigure(track, hooks.language(), (ms) => clock(ms, zone), direction));
+        } else {
+          const note = document.createElement('p');
+          note.textContent = t('剩余过境时段过短，或当前数据不足以绘制路线。', 'The remaining pass is too short, or there is not enough data to draw the path.');
+          route.append(note);
+        }
+        route.hidden = false;
+        routeButton.setAttribute('aria-expanded', 'true');
+        expanded = { node: route, button: routeButton };
+        route.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      });
+      routeButton.setAttribute('aria-controls', route.id);
+      routeButton.setAttribute('aria-expanded', 'false');
+      links.append(routeButton);
       links.append(action(t('地球仪预演', 'Preview on globe'), () => {
         handingOff = true;
         dialog.close();
@@ -156,7 +192,7 @@ export function mountTonight(hooks: Hooks) {
       if (pass.riseMs != null && pass.riseMs >= now && pass.setMs != null) {
         links.append(action(t('下载日历提醒', 'Download calendar event'), () => download(row, place.label)));
       }
-      card.append(main, links);
+      card.append(main, links, route);
       results.append(card);
     }
   }

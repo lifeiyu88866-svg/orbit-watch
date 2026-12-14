@@ -7,3 +7,9 @@ The planner searches the remainder of the selected city's 18:00–06:00 civil-ti
 The local city file resolves city presets and names without sending location to a third-party geocoder. The last chosen city is stored in browser storage for this guide; no location prompt is needed. The catalog and prediction support the existing bundled-data fallback.
 
 Run the production smoke test with `CHROME_PATH=/path/to/chromium BASE_URL=http://127.0.0.1:4173/ node scripts/tonight-check.mjs`. Browser checks use the repository’s archived elements and a fixed UTC clock, not a real-time observing recommendation.
+
+## Sky path for a pass
+
+Open **Sky path** under an individual pass. The polar plot keeps north up and east right, with the horizon at the rim and zenith at the center. The dot, amber peak and square mark the plotted beginning, highest point and end; the arrow points in time order. Each row below the plot includes the observing city's local time, direction and elevation. The dashed reference ring is the 10° cutoff.
+
+The guide samples each pass on demand, with the same orbital elements used to forecast it. The route starts no earlier than the current time or the selected observing window, so dates already elapsed are not presented as instructions. The sampled route may be clipped, and a clipped chart endpoint is not described as a 10° crossing. Solid segments require both adjacent calculated samples to be sunlit while the site is dark; dashed segments do not pass that test. They do not encode weather or obstacles, and missing samples are not joined across gaps. The chart does not read the device compass.
