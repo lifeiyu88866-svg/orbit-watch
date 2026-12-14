@@ -851,3 +851,18 @@ body.solid #city-go, body.solid .step {
 #field-manual-note, #field-disclaimer { margin: 5px 0; color: var(--field-sub); font-size: 12px; line-height: 1.45; }
 .field-heading-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
 .field-heading-buttons button { min-width: 44px; }
+
+.tonight-weather {
+  display: flex; align-items: center; gap: 8px; padding: 7px 9px; margin: 3px 0 6px;
+  border: 1px solid #35566a; background: #0a2232; border-radius: 9px;
+}
+.tonight-weather > button { min-height: 44px; flex: 0 0 auto; font-size: 13px; }
+#tonight-cloud-status { margin: 0 0 2px; color: #b3ccd8; font-size: 12px; line-height: 1.35; }
+#tonight-cloud-source { color: #9ad8f3; font-size: 12px; white-space: nowrap; }
+.tonight-weather[data-state="error"] #tonight-cloud-status { color: #f2c893; }
+.tonight-pass p.tonight-cloud {
+  display: inline-block; margin: 2px 0 5px; padding: 3px 7px;
+  color: #a8dff6; background: #102c42; border: 1px solid #315875; border-radius: 5px;
+}
+.tonight-pass small { display: block; }
+#field-cloud { grid-column: 1 / -1; margin: 0; color: var(--field-sub); font-size: 13px; }

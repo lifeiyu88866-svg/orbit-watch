@@ -918,6 +918,9 @@ export async function startApp(): Promise<void> {
   const tonight = mountTonight({
     language: () => lang,
     place: placeOf,
+    weatherCity: () => observer?.kind === 'city'
+      ? { lat: observer.city.lat, lon: observer.city.lon, tz: observer.city.tz }
+      : null,
     search: (query) => {
       if (!cityIndex) return null;
       const match = resolveLocal(cityIndex, query);

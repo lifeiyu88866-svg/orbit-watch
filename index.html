@@ -387,7 +387,11 @@
         </div>
         <div class="tonight-controls">
           <label><input id="tonight-visible" type="checkbox" checked> <span id="tonight-visible-label">Good lighting only</span></label>
-          <label><span id="tonight-sort-label">Sort</span> <select id="tonight-order"><option value="earliest">Earliest first</option><option value="highest">Highest first</option></select></label>
+          <label><span id="tonight-sort-label">Sort</span> <select id="tonight-order"><option value="earliest">Earliest first</option><option value="highest">Highest first</option><option value="cloud" disabled>Least cloud first</option></select></label>
+        </div>
+        <div id="tonight-weather" class="tonight-weather">
+          <button id="tonight-cloud-go" class="ghost" type="button" disabled>Check cloud forecast</button>
+          <div><p id="tonight-cloud-status" role="status"></p><a id="tonight-cloud-source" target="_blank" rel="noopener">Open-Meteo</a></div>
         </div>
         <p id="tonight-place"></p>
         <p id="tonight-status" role="status"></p>
@@ -414,6 +418,7 @@
           <div><span id="field-elevation-label">Elevation</span><strong id="field-elevation">—</strong></div>
           <p id="field-instruction"></p>
           <p id="field-lighting"></p>
+          <p id="field-cloud" hidden></p>
         </div>
         <p id="field-stale" hidden></p>
         <div id="field-rehearsal-controls" hidden>

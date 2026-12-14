@@ -21,3 +21,11 @@ Choose **Field guide** on a pass. It opens a dedicated view over the observing l
 **Rehearse** uses its own timeline and optional 60× playback while leaving the globe’s timeline and the real-time guide unchanged. **Dim night view** changes only the guide palette; it does not change device brightness. An observer who already knows their facing direction can choose N/E/S/W to see how far to turn. This is manual, does not track turns or read orientation sensors, and does not request device location or camera access. Under the hood the guide removes its timer on close and returns keyboard focus to the originating pass.
 
 For production checks, use the same server and Chromium as above with `node scripts/field-guide-check.mjs`.
+
+## Optional cloud estimates
+
+Choose a named city, then select **Check cloud forecast** to request hourly total cloud cover from [Open-Meteo](https://open-meteo.com/). No forecast is sent or requested on app startup, city selection or opening a guide. This sends the selected city centre rounded to two decimal places, not GPS, a street address, a satellite ID, or a user identifier. If the main app is using coordinates or device location rather than a named city, the cloud button is unavailable. The browser omits credentials and the referrer. Data are cached in memory per city for 30 minutes; changing city never silently fetches the next forecast.
+
+Pass cards use the nearest model hour to culmination within ±30 minutes and show that hour in the selected city's time zone. Field guide cards use their live or rehearsal clock. Null values and coverage gaps are never treated as clear skies. **Least cloud first** sorts after a forecast is loaded and places unknowns last. Cloud cover is an hourly estimate for the location's model grid. It does not describe clouds in a particular direction, current conditions, or the spacecraft's visibility. Without a response, predictions, charts and the field guide still work.
+
+Weather data by [Open-Meteo](https://open-meteo.com/en/docs) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The public API option uses the provider's [non-commercial free service](https://open-meteo.com/en/terms); no paid endpoint or API key is used by this feature.

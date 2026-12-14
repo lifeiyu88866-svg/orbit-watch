@@ -7,12 +7,14 @@ import { compassIndex, matchTonightTargets, tonightRows, tonightWindow, type Ton
 import type { SkyTrack } from '../orbit/sky';
 import type { SkyTrackPoint } from '../orbit/sky';
 import { mountFieldGuide } from './field-guide';
+import { mountTonightWeather, type ForecastCity } from './tonight-weather';
 import { skyRouteFigure } from './tonight-sky';
 
 interface Site { lat: number; lon: number; heightKm: number; tz: string | null; label: string }
 interface Hooks {
   language(): Lang;
   place(): Site | null;
+  weatherCity(): ForecastCity | null;
   search(query: string): City[] | null;
   choose(city: City): void;
   entries(): readonly PlanInputItem[];
@@ -37,6 +39,7 @@ export function mountTonight(hooks: Hooks) {
   const shortcut = el<HTMLButtonElement>('current');
   const dialog = el<HTMLDialogElement>('dialog');
   const guide = mountFieldGuide(hooks.language);
+  const weather = mountTonightWeather({ language:hooks.language, city:hooks.weatherCity, changed:render });
   const city = el<HTMLInputElement>('city');
   const query = el<HTMLInputElement>('target-query');
   const cityResults = el('choices');
@@ -100,6 +103,14 @@ export function mountTonight(hooks: Hooks) {
     return `${name} ${((Math.round(degrees) % 360) + 360) % 360}°`;
   };
 
+  function cloudLabel(at: number, zone: string, city = hooks.weatherCity()) {
+    const sample = weather.near(at, city);
+    if (!sample) return '';
+    const pct = Math.round(sample.percent);
+    return t(`预报云量 ${pct}%（${clock(sample.atMs, zone)}）`,
+      `Forecast cloud ${pct}% (${clock(sample.atMs, zone)})`);
+  }
+
   const download = (row: TonightPass, label: string) => {
     const ics = passesToIcs({ satelliteName: row.name, noradId: row.noradId, observerLabel: label, passes: [row.pass], nowMs: Date.now() });
     const href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
@@ -111,6 +122,9 @@ export function mountTonight(hooks: Hooks) {
   };
 
   function render() {
+    weather.sync();
+    order.options[2].disabled = !weather.hasForecast();
+    if (order.value === 'cloud' && order.options[2].disabled) order.value = 'earliest';
     results.replaceChildren();
     if (!completed) return;
     const { place, zone, window: period, rows, count, failed } = completed;
@@ -119,6 +133,10 @@ export function mountTonight(hooks: Hooks) {
     const allRemaining = tonightRows(rows, remaining, false);
     const shown = visible.checked ? allRemaining.filter((row) => row.pass.visibleLikely) : allRemaining;
     if (order.value === 'highest') shown.sort((a, b) => b.pass.maxElevationDeg - a.pass.maxElevationDeg);
+    if (order.value === 'cloud') {
+      const scores = new Map(shown.map(row => [row, weather.near(row.pass.culminationMs)?.percent ?? 101]));
+      shown.sort((a, b) => scores.get(a)! - scores.get(b)!);
+    }
     placeLine.textContent = `${placeLabel(place.label)} · ${clock(period.startMs, zone, true)} → ${clock(period.endMs, zone, true)} · ${zone}`;
     if (count) {
       status.textContent = t(`已计算 ${count} 个目标 · ${shown.length} 次过境`, `${count} targets checked · ${shown.length} passes`);
@@ -153,7 +171,14 @@ export function mountTonight(hooks: Hooks) {
       detail.textContent = (active ? t('正在过境', 'In progress') : t('过境时段', 'Pass window')) + ` ${from}–${until}`;
       const source = document.createElement('small');
       source.textContent = `NORAD ${noradId} · ${origin.toUpperCase()} · ${t('轨道数据', 'Elements')} ${clock(epochMs, 'UTC', true)} UTC`;
-      main.append(title, badge, peak, detail, source);
+      main.append(title, badge, peak, detail);
+      if (weather.hasForecast()) {
+        const clouds = document.createElement('p');
+        clouds.className = 'tonight-cloud';
+        clouds.textContent = cloudLabel(pass.culminationMs, zone) || t('这次过境附近没有逐小时云量数据。', 'No hourly cloud estimate near this pass.');
+        main.append(clouds);
+      }
+      main.append(source);
       const links = document.createElement('div');
       links.className = 'tonight-pass-actions';
       const route = document.createElement('section');
@@ -161,6 +186,7 @@ export function mountTonight(hooks: Hooks) {
       route.id = `tonight-track-${noradId}-${Math.round(pass.culminationMs)}`;
       route.hidden = true;
       const guideButton = action(t('现场引导', 'Field guide'), () => {
+        const forecastCity = hooks.weatherCity();
         const guideClock = new Intl.DateTimeFormat(t('zh-CN', 'en-GB'), {
           timeZone: zone, hourCycle: 'h23', month: 'short', day: 'numeric', hour: '2-digit',
           minute: '2-digit', second: '2-digit',
@@ -171,6 +197,7 @@ export function mountTonight(hooks: Hooks) {
           clock: (ms) => guideClock.format(ms),
           direction,
           look: (at) => hooks.point(row, place, at),
+          clouds: (at) => cloudLabel(at, zone, forecastCity),
         });
       });
       guideButton.classList.add('tonight-field-link');
@@ -233,10 +260,11 @@ export function mountTonight(hooks: Hooks) {
     el('sort-label').textContent = t('排序', 'Sort');
     order.options[0].text = t('最早过境', 'Earliest first');
     order.options[1].text = t('仰角最高', 'Highest first');
+    order.options[2].text = t('云量低优先', 'Least cloud first');
     results.setAttribute('aria-label', t('预测过境', 'Predicted passes'));
     el('note').textContent = t(
-      '按观测城市当地时间计算今晚 18:00 至次日 06:00 的剩余时段，最低仰角 10°。光照估算只看最高点的日照和地影，不考虑天气、光污染或卫星亮度。',
-      'Covers the remaining 18:00–06:00 local window above 10°. The lighting filter checks sunlight and Earth’s shadow at peak, not weather, light pollution, or satellite brightness.',
+      '按当地 18:00 至次日 06:00 计算，最低仰角 10°。光照过滤看卫星受光和地影。云量是单独的城市逐小时预报，不代表卫星方向实况。',
+      'Local 18:00–06:00 window above 10°. The lighting filter checks sunlight and shadow. Cloud cover is a separate hourly city forecast, not conditions along the line of sight.',
     );
     el('cities').replaceChildren(...CITIES.map(([zh, en]) => action(t(zh, en), () => { city.value = en; findCity(); })));
     paintTargetButtons();
@@ -247,6 +275,9 @@ export function mountTonight(hooks: Hooks) {
     const token = ++serial;
     completed = null;
     waitingForCatalog = false;
+    weather.sync();
+    if (!weather.hasForecast() && order.value === 'cloud') order.value = 'earliest';
+    order.options[2].disabled = !weather.hasForecast();
     results.replaceChildren();
     const place = hooks.place();
     placeLine.textContent = place ? placeLabel(place.label) : '';
@@ -364,6 +395,7 @@ export function mountTonight(hooks: Hooks) {
   el('close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     serial += 1;
+    weather.cancel();
     guide.close();
     if (!handingOff) opener.focus({preventScroll: true});
   });

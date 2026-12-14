@@ -12,6 +12,7 @@ interface Session {
   clock(ms: number): string;
   direction(deg: number): string;
   look(at: number): SkyTrackPoint | null;
+  clouds(at: number): string;
 }
 const HEADINGS = [0, 90, 180, 270];
 const STALE_MS = 72 * 3_600_000;
@@ -116,6 +117,10 @@ export function mountFieldGuide(language: () => Lang) {
     el('lighting').textContent = point ? point.favorable ? t('卫星受日照，地点较暗', 'Sunlit satellite, dark site')
       : t('此时光照条件不佳', 'Lighting is unfavorable at this moment') : '';
     el('lighting').dataset.good = String(!!point?.favorable);
+    const clouds = el('cloud');
+    const cloudText = moment.phase === 'ended' ? '' : session.clouds(moment.at);
+    clouds.hidden = !cloudText;
+    clouds.textContent = cloudText;
     el('stale').hidden = !stale;
     if (figure) skyRoutePointer(figure, point);
     if (previewAt != null) {
