@@ -13,6 +13,20 @@ function node<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string
 const polar = (p: SkyTrackPoint) => skyPointXY(p.azDeg, p.elDeg, centre, centre, radius);
 const loc = (az: number, el: number) => skyPointXY(az, el, centre, centre, radius);
 
+export function skyRoutePointer(figure: HTMLElement, point: SkyTrackPoint | null) {
+  const svg = figure.querySelector('svg');
+  if (!svg) return;
+  let cursor = svg.querySelector('.sky-pointer');
+  if (!point) { cursor?.remove(); return; }
+  if (!cursor) {
+    cursor = node('g', { class: 'sky-pointer', 'aria-hidden': 'true' });
+    cursor.append(node('circle', { r: 8.5 }), node('circle', { r: 1.8 }));
+    svg.append(cursor);
+  }
+  const { x, y } = polar(point);
+  cursor.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
+}
+
 export function skyRouteFigure(track: SkyTrack, lang: Lang, clock: (ms: number) => string, direction: (deg: number) => string) {
   const t = (zh: string, en: string) => lang === 'zh' ? zh : en;
   const figure = document.createElement('figure');

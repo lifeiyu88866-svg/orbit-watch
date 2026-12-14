@@ -394,6 +394,46 @@
         <section id="tonight-results" aria-label="Predicted passes"></section>
         <p id="tonight-note"></p>
       </dialog>
+      <dialog id="field-dialog" aria-labelledby="field-title" aria-describedby="field-disclaimer">
+        <header class="field-head">
+          <div><p class="field-kicker">ORBIT WATCH / FIELD MODE</p><h2 id="field-title">Field guide</h2></div>
+          <button id="field-close" class="ghost" type="button" aria-label="Return to passes" autofocus>×</button>
+        </header>
+        <p id="field-subtitle"></p>
+        <div id="field-toolbar" class="field-toolbar">
+          <button id="field-clock" class="ghost" type="button" aria-pressed="true">Follow now</button>
+          <button id="field-rehearsal" class="ghost" type="button" aria-pressed="false">Rehearse</button>
+          <button id="field-night" class="ghost" type="button" aria-pressed="false">Dim night view</button>
+        </div>
+        <div id="field-status-panel">
+          <time id="field-time"></time><strong id="field-count"></strong>
+        </div>
+        <p id="field-phase" role="status"></p>
+        <div id="field-bearing-panel" class="field-bearing-panel">
+          <div><span id="field-bearing-label">Direction</span><strong id="field-bearing">—</strong></div>
+          <div><span id="field-elevation-label">Elevation</span><strong id="field-elevation">—</strong></div>
+          <p id="field-instruction"></p>
+          <p id="field-lighting"></p>
+        </div>
+        <p id="field-stale" hidden></p>
+        <div id="field-rehearsal-controls" hidden>
+          <button id="field-play" class="ghost" type="button">Play 60×</button>
+          <input id="field-seek" type="range" min="0" max="1" step="1" value="0" aria-label="Rehearsal timeline">
+        </div>
+        <div id="field-map"></div>
+        <details id="field-manual">
+          <summary id="field-manual-label">If you know which way you face</summary>
+          <p id="field-manual-note"></p>
+          <div class="field-heading-buttons">
+            <button class="ghost" type="button" data-heading="0" aria-pressed="false">N</button>
+            <button class="ghost" type="button" data-heading="90" aria-pressed="false">E</button>
+            <button class="ghost" type="button" data-heading="180" aria-pressed="false">S</button>
+            <button class="ghost" type="button" data-heading="270" aria-pressed="false">W</button>
+            <button id="field-manual-reset" class="ghost" type="button">Clear</button>
+          </div>
+        </details>
+        <p id="field-disclaimer"></p>
+      </dialog>
       <dialog id="solar-dialog" aria-labelledby="solar-title" aria-describedby="solar-caption">
         <header class="solar-head">
           <div><p class="solar-eyebrow">ORBIT WATCH <span> / </span> SOLAR ATLAS</p>

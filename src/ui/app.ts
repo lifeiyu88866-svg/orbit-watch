@@ -944,6 +944,13 @@ export async function startApp(): Promise<void> {
       const satrec = catalog.satrecFor(row.noradId);
       return satrec ? sampleSkyTrack(satrec, { latDeg: place.lat, lonDeg: place.lon, heightKm: place.heightKm }, row.pass, window) : null;
     },
+    point: (row, place, at) => {
+      const entry = catalog.byId.get(row.noradId);
+      if (!entry || entry.epochMs !== row.epochMs) return null;
+      const satrec = catalog.satrecFor(row.noradId);
+      const current = satrec ? lookAt(satrec, new Date(at), { latDeg: place.lat, lonDeg: place.lon, heightKm: place.heightKm }) : null;
+      return current ? { tMs: current.tMs, azDeg: current.azDeg, elDeg: current.elDeg, favorable: current.sunlit && current.observerSunElDeg < -6 } : null;
+    },
     preview: (id, peak, place) => {
       selectedId = id;
       playing = false;

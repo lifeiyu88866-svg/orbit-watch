@@ -781,3 +781,73 @@ body.solid #city-go, body.solid .step {
   .tonight-route { width: 100%; flex-basis: auto; }
   .tonight-head { position: sticky; z-index: 1; top: -12px; padding: 4px 0; background: #0a1723; border-radius: 1px; }
 }
+
+/* A dedicated, low-clutter field view that stays legible outdoors. */
+.tonight-field-link { border-color: #6cd3bf; background: #124038; color: #b8ffeb; font-weight: 700; }
+#field-dialog {
+  --field-bg: #0a1725; --field-panel: #102539; --field-edge: #35566c;
+  --field-text: #e5f6ff; --field-sub: #aac6d7; --field-accent: #9af5d5; --field-warn: #ffcd8c;
+  width: min(540px, calc(100% - 18px)); max-height: calc(100dvh - 18px);
+  padding: clamp(12px, 3vw, 22px); overflow: auto; overscroll-behavior: contain;
+  color: var(--field-text); background: var(--field-bg); border: 1px solid var(--field-edge); border-radius: 19px;
+  box-shadow: 0 22px 90px #000a;
+}
+#field-dialog::backdrop { background: #03070dec; }
+#field-dialog[data-night="on"] {
+  --field-bg: #140908; --field-panel: #24110f; --field-edge: #65352e;
+  --field-text: #edb0a1; --field-sub: #c99083; --field-accent: #ff9171; --field-warn: #ecad8b;
+}
+#field-dialog[data-night="on"]::backdrop { background: #0d0302fa; }
+#field-dialog :focus-visible { outline: 2px solid var(--field-accent); outline-offset: 2px; }
+.field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.field-head h2 { font-size: clamp(26px, 7vw, 39px); margin: 2px 0; line-height: 1.04; }
+.field-kicker { margin: 0; color: var(--field-accent); letter-spacing: .16em; font-size: 10px; }
+#field-close { min-width: 44px; font-size: 22px; padding: 0; }
+#field-dialog .ghost { min-height: 44px; color: var(--field-text); background: var(--field-panel); border-color: var(--field-edge); }
+#field-dialog .ghost[aria-pressed="true"] { color: var(--field-accent); border-color: var(--field-accent); }
+#field-subtitle { color: var(--field-sub); margin: 6px 0 8px; font-size: 13px; overflow-wrap: anywhere; }
+.field-toolbar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px; font-size: 13px; }
+.field-toolbar[hidden], #field-status-panel[hidden], #field-map[hidden], .field-bearing-panel[hidden], #field-rehearsal-controls[hidden] { display: none; }
+#field-night { margin-left: auto; }
+#field-status-panel { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 3px 12px; }
+#field-time, #field-count { font-variant-numeric: tabular-nums; font-size: 13px; }
+#field-time { color: var(--field-sub); }
+#field-count { color: var(--field-accent); }
+#field-phase { margin: 5px 0 8px; color: var(--field-warn); font-size: 12px; }
+#field-dialog[data-phase="tracking"] #field-phase { color: var(--field-accent); }
+.field-bearing-panel {
+  display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 3px 10px;
+  padding: 9px 11px; background: var(--field-panel); border: 1px solid var(--field-edge); border-radius: 11px;
+}
+.field-bearing-panel span { display: block; color: var(--field-sub); font-size: 12px; }
+.field-bearing-panel strong { display: block; font-size: clamp(25px, 7vw, 36px); letter-spacing: -.035em; font-variant-numeric: tabular-nums; line-height: 1.17; }
+#field-instruction, #field-lighting { grid-column: 1 / -1; margin: 0; font-size: 13px; }
+#field-instruction { min-height: 1.2em; }
+#field-lighting { color: var(--field-sub); }
+#field-lighting[data-good="true"] { color: var(--field-accent); }
+#field-stale { color: var(--field-warn); margin: 6px 0; font-size: 12px; }
+#field-rehearsal-controls { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+#field-play { flex: 0 0 auto; white-space: nowrap; font-size: 13px; }
+#field-seek { min-width: 0; width: 100%; min-height: 42px; margin: 0; accent-color: var(--field-accent); }
+#field-map .tonight-route-figure { display: block; margin: 6px 0; }
+#field-map .tonight-route-figure svg { max-width: min(245px, 42dvh, 100%); }
+#field-map .tonight-route-figure figcaption { display: none; }
+.sky-pointer circle:first-child { fill: #0c263135; stroke: #f5ffff; stroke-width: 2; }
+.sky-pointer circle:last-child { fill: #f5ffff; }
+#field-dialog[data-night="on"] .tonight-route-figure svg { background: #1c0b0a; }
+#field-dialog[data-night="on"] .sky-gridline, #field-dialog[data-night="on"] .sky-threshold,
+#field-dialog[data-night="on"] .sky-horizon { stroke: #774037; }
+#field-dialog[data-night="on"] .sky-cardinal, #field-dialog[data-night="on"] .sky-angle,
+#field-dialog[data-night="on"] .sky-zenith { fill: #ca8977; }
+#field-dialog[data-night="on"] .sky-good { stroke: #ff905f; }
+#field-dialog[data-night="on"] .sky-dim { stroke: #a97060; }
+#field-dialog[data-night="on"] .sky-start { fill: #230f0d; stroke: #f5aa91; }
+#field-dialog[data-night="on"] .sky-end, #field-dialog[data-night="on"] .sky-arrow { fill: #d88979; stroke: #21100d; }
+#field-dialog[data-night="on"] .sky-peak { fill: #ecb07e; stroke: #21100d; }
+#field-dialog[data-night="on"] .sky-pointer circle:first-child { stroke: #ffd1b4; fill: #65352e4d; }
+#field-dialog[data-night="on"] .sky-pointer circle:last-child { fill: #ffd1b4; }
+#field-manual { border-top: 1px solid var(--field-edge); padding-top: 8px; color: var(--field-sub); font-size: 12px; }
+#field-manual summary { min-height: 34px; cursor: pointer; }
+#field-manual-note, #field-disclaimer { margin: 5px 0; color: var(--field-sub); font-size: 12px; line-height: 1.45; }
+.field-heading-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.field-heading-buttons button { min-width: 44px; }

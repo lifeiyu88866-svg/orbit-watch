@@ -5,6 +5,8 @@ import type { PassForecast } from '../orbit/passes';
 import { passesToIcs } from '../orbit/ics';
 import { compassIndex, matchTonightTargets, tonightRows, tonightWindow, type TonightPass } from '../orbit/tonight';
 import type { SkyTrack } from '../orbit/sky';
+import type { SkyTrackPoint } from '../orbit/sky';
+import { mountFieldGuide } from './field-guide';
 import { skyRouteFigure } from './tonight-sky';
 
 interface Site { lat: number; lon: number; heightKm: number; tz: string | null; label: string }
@@ -17,6 +19,7 @@ interface Hooks {
   current(): number;
   forecast(item: PlanInputItem, options: RunPlanOptions): Promise<PassForecast>;
   track(row: TonightPass, place: Site, window: { startMs: number; endMs: number }): SkyTrack | null;
+  point(row: TonightPass, place: Site, at: number): SkyTrackPoint | null;
   preview(id: number, at: number, place: Site): void;
 }
 type Target = Pick<PlanInputItem, 'noradId' | 'name'>;
@@ -33,6 +36,7 @@ export function mountTonight(hooks: Hooks) {
   const open = el<HTMLButtonElement>('open');
   const shortcut = el<HTMLButtonElement>('current');
   const dialog = el<HTMLDialogElement>('dialog');
+  const guide = mountFieldGuide(hooks.language);
   const city = el<HTMLInputElement>('city');
   const query = el<HTMLInputElement>('target-query');
   const cityResults = el('choices');
@@ -156,6 +160,23 @@ export function mountTonight(hooks: Hooks) {
       route.className = 'tonight-route';
       route.id = `tonight-track-${noradId}-${Math.round(pass.culminationMs)}`;
       route.hidden = true;
+      const guideButton = action(t('现场引导', 'Field guide'), () => {
+        const guideClock = new Intl.DateTimeFormat(t('zh-CN', 'en-GB'), {
+          timeZone: zone, hourCycle: 'h23', month: 'short', day: 'numeric', hour: '2-digit',
+          minute: '2-digit', second: '2-digit',
+        });
+        guide.open({
+          title: friendly, site: placeLabel(place.label), epochMs: row.epochMs, opener: guideButton,
+          track: hooks.track(row, place, period),
+          clock: (ms) => guideClock.format(ms),
+          direction,
+          look: (at) => hooks.point(row, place, at),
+        });
+      });
+      guideButton.classList.add('tonight-field-link');
+      guideButton.setAttribute('aria-haspopup', 'dialog');
+      guideButton.setAttribute('aria-controls', 'field-dialog');
+      links.append(guideButton);
       const routeButton = action(t('天空路线', 'Sky path'), () => {
         const wasOpen = !route.hidden;
         if (expanded) {
@@ -341,7 +362,11 @@ export function mountTonight(hooks: Hooks) {
   open.addEventListener('click', () => show(open, false));
   shortcut.addEventListener('click', () => show(shortcut, true));
   el('close').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => { serial += 1; if (!handingOff) opener.focus({preventScroll: true}); });
+  dialog.addEventListener('close', () => {
+    serial += 1;
+    guide.close();
+    if (!handingOff) opener.focus({preventScroll: true});
+  });
   localize();
 
   return {
