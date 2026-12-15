@@ -17,13 +17,14 @@ import {
   type TerrainFactor,
 } from '../scene/solar-terrain';
 import { mountSolarObservation } from './solar-observation';
-import { formatSolarHash } from './url-state';
+import { formatSolarHash, parseSolarUtc } from './url-state';
 
 interface Hooks {
   dayPreview?: Promise<HTMLImageElement | null>;
   language(): Lang;
   time(): number;
   step(days: number): void;
+  jump(timeMs: number): void;
   now(): void;
   earthMoon(): void;
 }
@@ -45,6 +46,12 @@ export function mountSolarView(hooks: Hooks) {
   const copyStatus = get('copy-status');
   const link = get<HTMLInputElement>('link');
   const dialog = get<HTMLDialogElement>('dialog');
+  const stamp = get<HTMLTimeElement>('time');
+  const jump = get<HTMLButtonElement>('jump');
+  const form = get<HTMLFormElement>('jump-form');
+  const dateInput = get<HTMLInputElement>('date');
+  const timeInput = get<HTMLInputElement>('clock');
+  const error = get('jump-error');
   const viewport = get('viewport');
   const observation = mountSolarObservation(viewport, get('spectrum'), () => { paintText(); render(); });
   const labelLayer = get('labels');
@@ -90,6 +97,46 @@ export function mountSolarView(hooks: Hooks) {
   let handingOff = false;
   const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;
   const label = (b: SolarBody) => t(b.zh, b.en);
+
+  function closeJump() {
+    form.hidden = true;
+    jump.setAttribute('aria-expanded', 'false');
+    error.textContent = '';
+  }
+
+  jump.addEventListener('click', () => {
+    if (!form.hidden) return closeJump();
+    dateInput.value = stamp.dateTime.slice(0, 10);
+    timeInput.value = stamp.dateTime.slice(11, 19);
+    form.hidden = false;
+    jump.setAttribute('aria-expanded', 'true');
+    dateInput.focus();
+    form.scrollIntoView({ block: 'nearest' });
+  });
+  function cancelJump() {
+    closeJump();
+    jump.focus();
+  }
+  get('cancel').addEventListener('click', cancelJump);
+  dialog.addEventListener('cancel', event => {
+    if (form.hidden) return;
+    event.preventDefault();
+    cancelJump();
+  });
+  form.addEventListener('input', () => { error.textContent = ''; });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const ms = parseSolarUtc(dateInput.value, timeInput.value);
+    if (ms === null) {
+      error.textContent = t('请输入 1957 至 2100 年内有效的 UTC 日期和时间。', 'Enter a valid UTC date and time from 1957 through 2100.');
+      (dateInput.validity.valid ? timeInput : dateInput).focus();
+      form.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    hooks.jump(ms);
+    refresh(hooks.time(), true);
+    jump.focus();
+  });
 
   let copyAttempt = 0;
   function clearLink() {
@@ -535,6 +582,11 @@ export function mountSolarView(hooks: Hooks) {
     get('zoom-in').setAttribute('aria-label', t('放大近景', 'Zoom in'));
     get('zoom-out').setAttribute('aria-label', t('缩小近景', 'Zoom out'));
     get('now').textContent = t('回到现在', 'Back to now');
+    jump.textContent = t('跳转到 UTC', 'Jump to UTC');
+    get('date-label').textContent = t('UTC 日期', 'UTC date');
+    get('clock-label').textContent = t('UTC 时间', 'UTC time');
+    get('apply').textContent = t('应用', 'Apply');
+    get('cancel').textContent = t('取消', 'Cancel');
     get('now').setAttribute('aria-label', get('now').textContent!);
     get('day-back').setAttribute('aria-label', t('后退一天', 'Back one day'));
     get('day-forward').setAttribute('aria-label', t('前进一天', 'Forward one day'));
@@ -608,10 +660,6 @@ export function mountSolarView(hooks: Hooks) {
             ? t('部分细节图层未加载。可旋转、缩放查看其余内容。', 'Some detail layers could not load. Rotate or zoom to inspect the available view.')
             : t('拖动旋转，双指或 + / − 缩放。近景各自取景，纹理与光照不是实时状态。',
               'Drag to orbit, pinch or use + / − to zoom. Views are framed independently; textures and lighting are illustrative.');
-    const d = new Date(hooks.time());
-    const time = get<HTMLTimeElement>('time');
-    time.dateTime = Number.isFinite(d.getTime()) ? d.toISOString() : '';
-    time.textContent = time.dateTime ? `${time.dateTime.slice(0, 16).replace('T', ' ')} UTC` : '—';
     for (const b of SOLAR_BODIES) {
       const node = bodyNodes.get(b.id)!;
       const active = b.id === selected.id;
@@ -624,9 +672,18 @@ export function mountSolarView(hooks: Hooks) {
     credits.hidden = false;
   }
 
+  let shownSecond = NaN;
   function refresh(time: number, force = false) {
-    if (!dialog.open || !Number.isFinite(time) || (!force && Math.abs(time - lastTime) < 60_000)) return;
-    if (force) clearLink();
+    if (!dialog.open || !Number.isFinite(time)) return;
+    const second = Math.floor(time / 1000);
+    if (force || second !== shownSecond) {
+      shownSecond = second;
+      const date = new Date(time);
+      stamp.dateTime = Number.isFinite(date.getTime()) ? date.toISOString() : '';
+      stamp.textContent = stamp.dateTime ? `${stamp.dateTime.slice(0, 19).replace('T', ' ')} UTC` : '—';
+    }
+    if (!force && Math.abs(time - lastTime) < 60_000) return;
+    if (force) { clearLink(); closeJump(); }
     lastTime = time;
     const date = new Date(time);
     for (const b of SOLAR_BODIES) {
@@ -691,6 +748,7 @@ export function mountSolarView(hooks: Hooks) {
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
+    closeJump();
     clearLink();
     observation.pause();
     loadToken += 1;

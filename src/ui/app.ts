@@ -1616,15 +1616,17 @@ export async function startApp(): Promise<void> {
   lunar.open.addEventListener('click', () => showLunar(lunarMode() === 'globe' || mapOn ? 'pair' : 'globe'));
   lunar.exit.addEventListener('click', () => showLunar('globe'));
   for (const mode of ['pair', 'orbit', 'moon'] as const) lunar[mode].addEventListener('click', () => showLunar(mode));
-  const stepLunarDay = (days: number) => {
+  const setAtlasTime = (timeMs: number) => {
     playing = false;
     followNow = false;
-    simMs += days * 86_400_000;
+    historyEnd = historyAnchor = null;
+    simMs = timeMs;
     ensureSpan();
     updateLunar(new Date(simMs));
     paintChrome();
     schedulePasses();
   };
+  const stepLunarDay = (days: number) => setAtlasTime(simMs + days * 86_400_000);
   lunar.earlier.addEventListener('click', () => stepLunarDay(-1));
   lunar.later.addEventListener('click', () => stepLunarDay(1));
   paintLunar();
@@ -1633,6 +1635,7 @@ export async function startApp(): Promise<void> {
     language: () => lang,
     time: () => simMs,
     step: stepLunarDay,
+    jump: setAtlasTime,
     now: () => els.now.click(),
     earthMoon: () => showLunar('pair'),
   });

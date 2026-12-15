@@ -593,6 +593,17 @@ body.solid #city-go, body.solid .step {
 .solar-caption { padding: 6px 8px; border-left: 2px solid #b79063; margin: 8px 0; font-size: 13px; color: #c1d0dd; }
 .solar-time { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 5px 10px; }
 .solar-time > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.solar-time button { min-height: 44px; min-width: 44px; }
+#solar-jump, #solar-apply { color: #ffe1ad; border-color: #c49d66; }
+#solar-jump-form:not([hidden]) {
+  display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: end; gap: 8px;
+  padding: 10px; background: #0c1c2b; border: 1px solid #31495f; border-radius: 12px; font-size: 13px;
+}
+#solar-jump-form label, #solar-jump-form > div { flex: 1 1 172px; min-width: 0; }
+#solar-jump-form input { display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 6px; font-size: 16px; }
+#solar-jump-form > div { display: flex; gap: 8px; }
+#solar-jump-form button { flex: 1; }
+#solar-jump-error:not(:empty) { flex-basis: 100%; color: #ffb1b9; }
 #solar-time { font-size: 13px; font-variant-numeric: tabular-nums; color: #deecfa; font-weight: 700; }
 #solar-credit { font-size: 11px; margin-top: 8px; color: #9cb5c9; line-height: 1.6; }
 #solar-credit a { color: #b4ddf5; }

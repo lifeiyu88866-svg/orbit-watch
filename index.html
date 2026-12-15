@@ -555,7 +555,21 @@
             <button id="solar-now" class="ghost" type="button">Back to now</button>
             <button id="solar-day-forward" class="ghost" type="button" aria-label="Forward one day">+1d</button>
             <button id="solar-month-forward" class="ghost" type="button" aria-label="Forward 30 days">+30d</button>
+            <button id="solar-jump" class="ghost" type="button" aria-expanded="false" aria-controls="solar-jump-form">Jump to UTC</button>
           </div>
+          <form id="solar-jump-form" aria-labelledby="solar-jump" hidden novalidate>
+            <label><span id="solar-date-label">UTC date</span>
+              <input id="solar-date" type="date" required min="1957-01-01" max="2100-12-31" aria-describedby="solar-jump-error" />
+            </label>
+            <label><span id="solar-clock-label">UTC time</span>
+              <input id="solar-clock" type="time" step="1" required aria-describedby="solar-jump-error" />
+            </label>
+            <div>
+              <button id="solar-apply" class="ghost" type="submit">Apply</button>
+              <button id="solar-cancel" class="ghost" type="button">Cancel</button>
+            </div>
+            <span id="solar-jump-error" role="alert"></span>
+          </form>
         </div>
         <footer id="solar-credit">
           <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope / INOVE</a> ·

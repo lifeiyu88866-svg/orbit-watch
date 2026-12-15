@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SOLAR_BODIES } from '../src/orbit/solar-system';
-import { formatSolarHash, formatUrlState, parseUrlState } from '../src/ui/url-state';
+import { formatSolarHash, formatUrlState, parseSolarUtc, parseUrlState } from '../src/ui/url-state';
 
 describe('url state', () => {
   it('round-trips satellite and time', () => {
@@ -14,6 +14,22 @@ describe('url state', () => {
     expect(parseUrlState('')).toEqual({ satId: null, timeMs: null });
     expect(parseUrlState('#sat=abc&t=-5')).toEqual({ satId: null, timeMs: null });
     expect(parseUrlState('#sat=25544')).toEqual({ satId: 25544, timeMs: null });
+  });
+
+  it('interprets atlas fields as UTC at both limits, the epoch and leap day', () => {
+    expect(parseSolarUtc('1957-01-01', '00:00')).toBe(Date.UTC(1957, 0, 1));
+    expect(parseSolarUtc('1970-01-01', '00:00:00')).toBe(0);
+    expect(parseSolarUtc('2028-02-29', '23:59:57')).toBe(Date.UTC(2028, 1, 29, 23, 59, 57));
+    expect(parseSolarUtc('2100-12-31', '23:59:59')).toBe(Date.UTC(2100, 11, 31, 23, 59, 59));
+  });
+
+  it('rejects empty, impossible, out-of-range or zone-bearing atlas fields', () => {
+    for (const date of ['', '1956-12-31', '2101-01-01', '2100-02-29', '2028-02-30', '2028-13-01']) {
+      expect(parseSolarUtc(date, '12:00')).toBeNull();
+    }
+    for (const time of ['', '24:00', '12:60', '12:00:60', '12:00Z', '12:00+08:00']) {
+      expect(parseSolarUtc('2028-02-29', time)).toBeNull();
+    }
   });
 
   it('round-trips every close-up with millisecond precision', () => {

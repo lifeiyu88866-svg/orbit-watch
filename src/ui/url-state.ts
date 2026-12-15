@@ -6,9 +6,21 @@ export interface UrlState {
   solarBody?: SolarBody;
 }
 
-export function formatSolarHash(id: SolarId, timeMs: number): string | null {
+function inSolarRange(timeMs: number): boolean {
   // Cover the satellite era through 2100, including historical simulations.
-  if (!(timeMs >= Date.UTC(1957, 0, 1) && timeMs < Date.UTC(2101, 0, 1))) return null;
+  return timeMs >= Date.UTC(1957, 0, 1) && timeMs < Date.UTC(2101, 0, 1);
+}
+
+/** Native date and time fields supply calendar components, independent of the device zone. */
+export function parseSolarUtc(date: string, time: string): number | null {
+  const iso = `${date}T${time.length === 5 ? time + ':00' : time}.000Z`;
+  const ms = Date.parse(iso);
+  // Date.parse can roll an impossible day into the following month.
+  return inSolarRange(ms) && new Date(ms).toISOString() === iso ? ms : null;
+}
+
+export function formatSolarHash(id: SolarId, timeMs: number): string | null {
+  if (!inSolarRange(timeMs)) return null;
   return `#solar=${id}&utc=${new Date(timeMs).toISOString()}`;
 }
 
