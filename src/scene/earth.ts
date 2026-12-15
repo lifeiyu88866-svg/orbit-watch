@@ -1097,8 +1097,20 @@ export class EarthView {
   }
 
   setAutoRotate(on: boolean): void {
+    if (this.controls.autoRotate === on) return;
     this.controls.autoRotate = on;
     this.controls.autoRotateSpeed = 0.4;
+    if (!on && this.controls.enableDamping) {
+      // Flush OrbitControls' damped rotation without jumping to the end of the coast.
+      const position = this.camera.position.clone();
+      const target = this.controls.target.clone();
+      this.controls.enableDamping = false;
+      this.controls.update();
+      this.controls.enableDamping = true;
+      this.camera.position.copy(position);
+      this.controls.target.copy(target);
+      this.controls.update();
+    }
   }
 
   syncMarkers(markers: Marker[]): void {

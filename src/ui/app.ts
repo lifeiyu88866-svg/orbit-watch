@@ -1132,7 +1132,12 @@ export async function startApp(): Promise<void> {
   let starsOn = true;
   let atmosOn = true;
   let moonOn = true;
-  let autoRotate = false;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const applyRotation = (on: boolean) => {
+    els.autoRotate.checked = on;
+    earth?.setAutoRotate(on);
+  };
+  let savedRotation = false;
   try {
     if (localStorage.getItem('orbit-watch-model') === 'off') {
       modelOn = false;
@@ -1158,13 +1163,20 @@ export async function startApp(): Promise<void> {
       moonOn = false;
       earth?.setMoonVisible(false);
     }
-    if (localStorage.getItem('orbit-watch-rotate') === 'on') {
-      autoRotate = true;
-      earth?.setAutoRotate(true);
-    }
+    savedRotation = localStorage.getItem('orbit-watch-rotate') === 'on';
   } catch {
     // storage unavailable
   }
+  applyRotation(savedRotation && !reducedMotion.matches);
+  // Only an explicit choice can start motion again or change the saved preference.
+  reducedMotion.addEventListener('change', ({ matches }) => {
+    if (matches) applyRotation(false);
+  });
+  els.autoRotate.addEventListener('change', () => {
+    const on = els.autoRotate.checked;
+    applyRotation(on);
+    try { localStorage.setItem('orbit-watch-rotate', on ? 'on' : 'off'); } catch { /* storage unavailable */ }
+  });
   const syncLayers = () => {
     const state: Record<string, boolean> = {
       labels: labelsOn, radar: radarOn, quakes: quakesOn, flights: flightsOn,
@@ -1477,7 +1489,6 @@ export async function startApp(): Promise<void> {
     simMs = centerMs - spanMs + (Number(els.scrub.value) / 10000) * 2 * spanMs;
     paintChrome();
   });
-  els.autoRotate.addEventListener('change', () => earth?.setAutoRotate(els.autoRotate.checked));
   els.fullscreen.addEventListener('click', async () => {
     const root = document.getElementById('app');
     if (!root) return;
@@ -1686,7 +1697,10 @@ export async function startApp(): Promise<void> {
     if (event.defaultPrevented || modelViewer.isOpen() || surfaceImagery.isOpen() || solarViewer.isOpen() || tonight.isOpen()) return;
     const target = event.target as HTMLElement | null;
     if (event.key === ' ' && target?.closest('button, a[href]')) return;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return;
+    const rotateKey = event.key === 'o' || event.key === 'O';
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
+      if (target !== els.autoRotate || !rotateKey) return;
+    }
     if (event.key === ' ') {
       event.preventDefault();
       playing = !playing;
@@ -1714,10 +1728,8 @@ export async function startApp(): Promise<void> {
     if (event.key === 'p' || event.key === 'P') {
       must<HTMLButtonElement>('snapshot').click();
     }
-    if (event.key === 'o' || event.key === 'O') {
-      autoRotate = !autoRotate;
-      earth?.setAutoRotate(autoRotate);
-      try { localStorage.setItem('orbit-watch-rotate', autoRotate ? 'on' : 'off'); } catch { /* ignore */ }
+    if (rotateKey && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      els.autoRotate.click();
     }
     if (event.key === 'r' || event.key === 'R') {
       showLunar('globe');
