@@ -489,7 +489,10 @@
           </select></label>
           <button id="solar-top-view" class="ghost" type="button">Top view</button>
           <button id="solar-reset-view" class="ghost" type="button">Reset view</button>
+          <button id="solar-copy" class="ghost" type="button" hidden>Copy view link</button>
         </div>
+        <div id="solar-copy-status" role="status"></div>
+        <input id="solar-link" type="text" readonly hidden aria-describedby="solar-copy-status" />
         <div id="solar-bodies" class="solar-bodies" role="group" aria-label="Solar system bodies"></div>
         <div id="solar-spectrum" class="solar-spectrum" role="group" hidden></div>
         <div id="solar-replay-panel" class="solar-replay-panel" hidden>

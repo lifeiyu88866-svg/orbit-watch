@@ -261,7 +261,7 @@ export async function startApp(): Promise<void> {
   let simMs = Date.now();
   const urlState = parseUrlState(window.location.hash);
   if (urlState.satId) selectedId = urlState.satId;
-  if (urlState.timeMs) {
+  if (urlState.timeMs != null) {
     simMs = urlState.timeMs;
     followNow = false;
   }
@@ -1509,7 +1509,7 @@ export async function startApp(): Promise<void> {
       paintList();
       ensureSatcat();
     }
-    if (state.timeMs) {
+    if (state.timeMs != null) {
       simMs = state.timeMs;
       followNow = false;
       playing = false;
@@ -1517,6 +1517,11 @@ export async function startApp(): Promise<void> {
       paintChrome();
       schedulePasses();
     }
+    if (state.solarBody) {
+      historyEnd = historyAnchor = null;
+      lastHash = '';
+      solarViewer.show(state.solarBody);
+    } else if (state.satId && solarViewer.isOpen()) solarViewer.close();
   });
   const lunar = {
     stage: must<HTMLElement>('stage'),
@@ -1631,7 +1636,7 @@ export async function startApp(): Promise<void> {
     now: () => els.now.click(),
     earthMoon: () => showLunar('pair'),
   });
-
+  if (urlState.solarBody) solarViewer.show(urlState.solarBody);
 
   const helpOverlay = must<HTMLDivElement>('help-overlay');
   const toggleHelp = (force?: boolean) => {

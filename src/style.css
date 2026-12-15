@@ -558,6 +558,9 @@ body.solid #city-go, body.solid .step {
 .solar-close { min-width: 44px; min-height: 44px; font-size: 23px; }
 .solar-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 4px 0 7px; }
 .solar-bar button, .solar-bar select, .solar-time button { min-height: 38px; font-size: 13px; }
+#solar-copy { min-height: 44px; }
+#solar-copy-status { font-size: 13px; color: #b4ddf5; }
+#solar-link { width: 100%; min-height: 44px; margin-top: 4px; padding: 6px; font-size: 16px; }
 #solar-dialog button[aria-pressed="true"] { color: #ffe1ad; border-color: #c49d66; background: #514337; }
 #solar-scale { max-width: 100%; background: #1c2d3f; }
 #solar-scale option { background: #142638; }

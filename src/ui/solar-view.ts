@@ -17,6 +17,7 @@ import {
   type TerrainFactor,
 } from '../scene/solar-terrain';
 import { mountSolarObservation } from './solar-observation';
+import { formatSolarHash } from './url-state';
 
 interface Hooks {
   dayPreview?: Promise<HTMLImageElement | null>;
@@ -40,6 +41,9 @@ export function mountSolarView(hooks: Hooks) {
   const get = <T extends HTMLElement>(id: string) => document.getElementById(`solar-${id}`) as T;
   const open = get<HTMLButtonElement>('open');
   const close = get<HTMLButtonElement>('close');
+  const copy = get<HTMLButtonElement>('copy');
+  const copyStatus = get('copy-status');
+  const link = get<HTMLInputElement>('link');
   const dialog = get<HTMLDialogElement>('dialog');
   const viewport = get('viewport');
   const observation = mountSolarObservation(viewport, get('spectrum'), () => { paintText(); render(); });
@@ -86,6 +90,36 @@ export function mountSolarView(hooks: Hooks) {
   let handingOff = false;
   const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;
   const label = (b: SolarBody) => t(b.zh, b.en);
+
+  let copyAttempt = 0;
+  function clearLink() {
+    copyAttempt++;
+    copyStatus.textContent = '';
+    link.hidden = true;
+    link.value = '';
+  }
+
+  copy.addEventListener('click', async () => {
+    clearLink();
+    const attempt = copyAttempt;
+    const hash = formatSolarHash(selected.id, hooks.time());
+    if (!hash || location.origin === 'null') {
+      copyStatus.textContent = t('无法为当前视图生成链接。', 'A link is unavailable for this view.');
+      return;
+    }
+    const url = location.origin + location.pathname + hash;
+    try {
+      await navigator.clipboard.writeText(url);
+      if (attempt === copyAttempt) copyStatus.textContent = t('视图链接已复制', 'View link copied');
+    } catch {
+      if (attempt !== copyAttempt) return;
+      copyStatus.textContent = t('请手动复制下方链接。', 'Copy the link below manually.');
+      link.value = url;
+      link.hidden = false;
+      link.focus();
+      link.select();
+    }
+  });
 
   scene.add(orbitGroup, detailGroup);
   const key = new THREE.DirectionalLight(0xfff7ed, 2.85);
@@ -460,6 +494,10 @@ export function mountSolarView(hooks: Hooks) {
     inspectButton.setAttribute('aria-pressed', String(mode === 'inspect'));
     get('top-view').textContent = t('俯视', 'Top view');
     get('reset-view').textContent = t('重置视角', 'Reset view');
+    copy.hidden = mode !== 'inspect' || !!archive || viewError;
+    copy.textContent = t('复制视图链接', 'Copy view link');
+    link.setAttribute('aria-label', t('视图链接', 'View link'));
+    if (copy.hidden) clearLink();
     get('phase-label').textContent = t('光照角度', 'Lighting angle');
     get('phase-field').hidden = mode !== 'inspect' || selected.id === 'sun' || viewError;
     const terrain = SOLAR_TERRAIN[selected.id];
@@ -571,8 +609,9 @@ export function mountSolarView(hooks: Hooks) {
             : t('拖动旋转，双指或 + / − 缩放。近景各自取景，纹理与光照不是实时状态。',
               'Drag to orbit, pinch or use + / − to zoom. Views are framed independently; textures and lighting are illustrative.');
     const d = new Date(hooks.time());
-    const dateString = Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 16).replace('T', ' ') : '—';
-    get('time').textContent = `${dateString} UTC`;
+    const time = get<HTMLTimeElement>('time');
+    time.dateTime = Number.isFinite(d.getTime()) ? d.toISOString() : '';
+    time.textContent = time.dateTime ? `${time.dateTime.slice(0, 16).replace('T', ' ')} UTC` : '—';
     for (const b of SOLAR_BODIES) {
       const node = bodyNodes.get(b.id)!;
       const active = b.id === selected.id;
@@ -587,6 +626,7 @@ export function mountSolarView(hooks: Hooks) {
 
   function refresh(time: number, force = false) {
     if (!dialog.open || !Number.isFinite(time) || (!force && Math.abs(time - lastTime) < 60_000)) return;
+    if (force) clearLink();
     lastTime = time;
     const date = new Date(time);
     for (const b of SOLAR_BODIES) {
@@ -604,6 +644,7 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function choose(body: SolarBody) {
+    clearLink();
     selected = body;
     if (mode === 'inspect' && !viewError) { showDetail(); home(); }
     paintText();
@@ -627,9 +668,9 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   const observer = new ResizeObserver(resize);
-  open.addEventListener('click', () => {
+  function show(body?: SolarBody) {
     handingOff = false;
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
     try {
       ensureRenderer();
       viewError = false;
@@ -637,13 +678,20 @@ export function mountSolarView(hooks: Hooks) {
       viewError = true;
     }
     observer.observe(viewport);
+    if (body) {
+      selected = body;
+      observation.sync(false, hooks.language());
+      if (mode !== 'inspect') return setMode('inspect');
+    }
     if (mode === 'inspect' && !viewError) showDetail();
     refresh(hooks.time(), true);
     home();
-  });
+  }
+  open.addEventListener('click', () => show());
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
+    clearLink();
     observation.pause();
     loadToken += 1;
     observer.disconnect();
@@ -698,5 +746,5 @@ export function mountSolarView(hooks: Hooks) {
   detailGroup.visible = false;
   paintText();
 
-  return { refresh, localize: paintText, isOpen: () => dialog.open };
+  return { show, close: () => dialog.close(), refresh, localize: paintText, isOpen: () => dialog.open };
 }
