@@ -596,6 +596,11 @@ body.solid #city-go, body.solid .step {
 @media (max-width: 690px) {
   .solar-grid { grid-template-columns: minmax(0, 1fr); }
   .solar-viewport { height: clamp(248px, 46dvh, 400px); }
+  .solar-viewport[data-view="inspect"][data-sun-view="model"] #solar-mode-note {
+    /* Reserve two 44px buttons, their 5px gap, two 9px insets and 6px clearance. */
+    max-width: calc(100% - 117px);
+    text-wrap: balance;
+  }
   .solar-sheet { padding: 9px; }
   .solar-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
   .solar-metrics dd { font-size: 14px; overflow-wrap: anywhere; }

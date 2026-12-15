@@ -149,7 +149,43 @@ async function earthCloseup(sharpFirst) {
   await m.context.close();
 }
 
+async function narrowZoom(lang) {
+  const {page, context, errors} = await fresh({width:320,height:640}, true);
+  await page.locator('#lang-select').selectOption(lang);
+  await tap(page, '#solar-open');
+  await tap(page, '#solar-inspect');
+  for (const body of ['earth', 'sun']) {
+    if (body === 'sun') await tap(page, '#solar-bodies [data-body="sun"]');
+    await ready(page);
+    const note = page.locator('#solar-mode-note');
+    await page.locator(viewer).evaluate(el => el.scrollIntoView({block:'center'}));
+    const badge = await note.boundingBox();
+    assert(badge && await note.innerText(), 'Show the close-up status');
+    assert(await note.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
+    const names = lang === 'en' ? ['Zoom in', 'Zoom out'] : ['放大近景', '缩小近景'];
+    for (const name of names) {
+      const button = page.locator('#solar-zoom').getByRole('button', {name, exact:true});
+      const box = await button.boundingBox();
+      assert(box && box.width >= 44 && box.height >= 44, name);
+      // The badge ignores pointer events, so a tap can succeed through an obscured button.
+      const gap = Math.max(box.x - badge.x - badge.width, box.y - badge.y - badge.height);
+      assert(gap >= 5, `${lang} ${body} ${name}: badge gap ${gap}px`);
+      assert(await button.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return document.elementFromPoint(r.x+r.width/2, r.y+r.height/2) === el;
+      }));
+      await page.touchscreen.tap(box.x+box.width/2, box.y+box.height/2);
+    }
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+}
+
 try {
+  await narrowZoom('en');
+  await narrowZoom('zh');
+  console.log('PASS 320px mobile Earth and Sun: readable badges and accessible zoom targets');
+
   await earthCloseup(false);
   await earthCloseup(true);
   console.log('PASS mobile Earth: preview, reopen, failed map, retry and sharp-first loading');
