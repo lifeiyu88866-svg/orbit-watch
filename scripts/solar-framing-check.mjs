@@ -1,5 +1,6 @@
 /** Run against the production server with BASE_URL and CHROME_PATH as in solar-atlas-check. */
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
 const base = new URL(process.env.BASE_URL ?? 'http://127.0.0.1:4173/');
@@ -14,6 +15,7 @@ async function open(viewport, mobile, noContext = false) {
   const p = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, locale: 'en-US', serviceWorkers: 'block' });
   p.on('pageerror', e => errors.push(String(e)));
   await p.route('**/*', r => new URL(r.request().url()).origin === base.origin ? r.continue() : r.abort());
+  await p.clock.setFixedTime(new Date('2028-02-29T23:59:57.123Z'));
   await p.addInitScript(disable => {
     // Pause the background globe as in solar-atlas-check. Leave ResizeObserver native.
     window.requestAnimationFrame = () => 0;
@@ -40,7 +42,10 @@ async function open(viewport, mobile, noContext = false) {
             w: this.drawingBufferWidth, h: this.drawingBufferHeight };
         }
       }
-      return draw.apply(this, args);
+      draw.apply(this, args);
+      if (window.record && this.canvas.parentElement?.id === 'solar-viewport') {
+        window.reference = this.canvas.toDataURL();
+      }
     };
   }, noContext);
   await p.goto(base.href, { waitUntil: 'domcontentloaded' });
@@ -74,6 +79,38 @@ function same(actual, reference, distance = reference.d) {
 }
 const fit = f => Math.min(1, Math.max(.53, f.w / f.h));
 
+// Compare the downloaded file with the last real draw BEFORE tapping Save.
+async function checkPng(p, press, expected) {
+  const reference = await p.evaluate(() => {
+    window.record = false;
+    const canvas = document.querySelector('#solar-viewport canvas');
+    if (canvas.getContext('webgl2').getContextAttributes().preserveDrawingBuffer) throw Error('Preserved buffer');
+    return window.reference;
+  });
+  const [file] = await Promise.all([p.waitForEvent('download'), press('#solar-png')]);
+  assert.equal(file.suggestedFilename(), 'orbit-watch-saturn-2028-02-29T23-59-57.123Z.png');
+  const data = await readFile(await file.path());
+  assert.equal(data.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  const offline = await browser.newPage({ offline: true });
+  const result = await offline.evaluate(async sources => {
+    const pixels = await Promise.all(sources.map(async src => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const { width, height } = image;
+      const ctx = new OffscreenCanvas(width, height).getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      return { width, height, rgba: ctx.getImageData(0, 0, width, height).data };
+    }));
+    const [a, b] = pixels;
+    return { w: b.width, h: b.height, colors: new Set(new Uint32Array(b.rgba.buffer)).size,
+      equal: a.width === b.width && a.height === b.height && a.rgba.every((v, i) => v === b.rgba[i]) };
+  }, [reference, 'data:image/png;base64,' + data.toString('base64')]);
+  await offline.close();
+  console.log('Offline PNG', result);
+  assert.ok(result.colors > 100 && result.equal && result.w === expected.w && result.h === expected.h);
+}
+
 async function mobile() {
   const { p, wait, press, frame } = await open(phone, true);
   await press('button[data-body="saturn"]');
@@ -104,11 +141,16 @@ async function mobile() {
     await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
   }
   await cdp.detach();
+  await p.evaluate(() => { window.record = true; });
   await press('#solar-zoom-in');
   const chosen = await frame();
   near(chosen.d, before.d * .8);
   assert.ok(chosen.axis.some((x, i) => Math.abs(x - before.axis[i]) > .01));
-  same(await frame(phone), chosen, chosen.d / fit(start));
+  await checkPng(p, press, chosen);
+  await p.evaluate(() => { window.record = true; window.reference = null; });
+  const rotated = await frame(phone);
+  same(rotated, chosen, chosen.d / fit(start));
+  await checkPng(p, press, rotated);
   same(await frame(wide), chosen);
   await frame(phone);
   await press('#solar-reset-view');
@@ -138,6 +180,7 @@ async function mobile() {
   await press('[data-sun-mode="304"]');
   await wait(() => document.querySelector('#solar-observation').dataset.state === 'ready');
   await press('#solar-zoom-in');
+  assert(await p.locator('#solar-png').isHidden());
   const archive = () => p.evaluate(() => [window.draws, document.querySelector('#solar-observation-image').style.transform]);
   const still = await archive();
   assert.match(still[1], /scale\(1\.25\)/);
@@ -181,6 +224,7 @@ try {
   await p.setViewportSize(wide);
   await press('#solar-inspect');
   await p.setViewportSize(phone);
+  assert(await p.locator('#solar-png').isHidden());
   assert.match(await p.locator('#solar-caption').innerText(), /WebGL is unavailable/);
   await p.close();
   assert.deepEqual(errors, []);

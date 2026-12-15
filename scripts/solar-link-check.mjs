@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 
 const base = new URL(process.env.BASE_URL ?? 'http://127.0.0.1:4173/');
-const root = base.origin + base.pathname;
+const web = new URL('https://atlas.test/index.html');
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || undefined,
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
@@ -14,7 +14,14 @@ async function open(url, locale, width, blocked = false) {
     viewport: { width, height: 740 }, locale, isMobile: true, hasTouch: true, serviceWorkers: 'block',
   });
   p.on('pageerror', e => errors.push(String(e)));
-  await p.route('**/*', r => new URL(r.request().url()).origin === base.origin ? r.continue() : r.abort());
+  // Serve the reserved web origin entirely from the same local production build.
+  await p.route('**/*', async r => {
+    const target = new URL(r.request().url());
+    if (target.origin !== new URL(url).origin || target.pathname.startsWith('/api/')) return r.abort();
+    if (target.origin === base.origin) return r.continue();
+    const response = await r.fetch({ url: base.origin + target.pathname + target.search });
+    await r.fulfill({ response });
+  });
   await p.addInitScript(deny => {
     window.writes = [];
     Object.defineProperty(navigator, 'clipboard', { value: { async writeText(value) {
@@ -29,7 +36,7 @@ async function open(url, locale, width, blocked = false) {
   return p;
 }
 
-try {
+async function check(root, local) {
   const start = Date.parse('2026-12-13T23:59:57.123Z');
   const legacy = `#sat=25994&t=${start}`;
   const p = await open(root + '?example=omit' + legacy, 'en-US', 320);
@@ -39,16 +46,20 @@ try {
   assert.deepEqual(await p.evaluate(() => window.writes), [root + legacy]);
   await p.locator('#solar-open').tap();
   assert(await p.locator('#solar-copy').isHidden());
+  assert(await p.locator('#solar-png').isHidden());
   await p.locator('#solar-bodies [data-body="mars"]').tap();
   await p.locator('#solar-inspect').tap();
   await p.locator('#solar-day-forward').tap();
   assert.deepEqual(await p.evaluate(() => window.writes), [root + legacy]);
   const before = await p.evaluate(() => [location.href, history.length]);
-  await p.getByRole('button', { name: 'Copy view link' }).tap();
+  const name = local ? 'Copy link (this device only)' : 'Copy view link';
+  await p.getByRole('button', { name, exact: true }).tap();
   const utc = '2026-12-14T23:59:57.123Z';
   const [, link] = await p.evaluate(() => window.writes);
   assert.equal(link, root + '#solar=mars&utc=' + utc);
-  assert.equal(await p.locator('#solar-copy-status').textContent(), 'View link copied');
+  assert.equal(await p.locator('#solar-copy-status').textContent(), local
+    ? 'Link copied. It works only on this device while Orbit Watch is running.' : 'View link copied');
+  assert(await p.locator('#solar-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 2));
   assert.deepEqual(await p.evaluate(() => [location.href, history.length]), before);
   await p.close();
 
@@ -59,11 +70,12 @@ try {
   assert(await q.locator('#solar-viewport canvas').isVisible());
   await q.clock.setFixedTime(new Date('2027-01-01T00:00:00Z'));
   await q.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await q.getByRole('button', { name: '复制视图链接' }).tap();
+  await q.getByRole('button', { name: local ? '复制链接（仅限本机）' : '复制视图链接', exact: true }).tap();
   assert.deepEqual(await q.evaluate(() => window.writes), [link]);
   assert.equal(await q.locator('#solar-time').getAttribute('datetime'), utc);
   assert.equal(q.url(), link);
-  assert.match(await q.locator('#solar-copy-status').textContent(), /手动复制/);
+  assert.equal(await q.locator('#solar-copy-status').textContent(), local
+    ? '请手动复制下方链接，仅限在本机运行 Orbit Watch 时打开。' : '请手动复制下方链接。');
   assert(await q.locator('#solar-link').isVisible());
   assert.equal(await q.locator('#solar-link').inputValue(), link);
   assert(await q.locator('#solar-link').evaluate(el => el.readOnly && el.selectionEnd - el.selectionStart === el.value.length));
@@ -73,6 +85,7 @@ try {
   await q.locator('#solar-bodies [data-body="sun"]').tap();
   await q.locator('#solar-spectrum [data-sun-mode="304"]').tap();
   assert(await q.locator('#solar-copy').isHidden());
+  assert(await q.locator('#solar-png').isHidden());
   await q.goto(link.replace('mars', 'sun'));
   await q.waitForSelector('#solar-viewport[data-sun-view="model"] canvas');
   assert.equal(await q.locator('#solar-selected').textContent(), '太阳');
@@ -90,5 +103,10 @@ try {
     await bad.close();
   }
   assert.deepEqual(errors, []);
-  console.log('PASS', browser.version(), 'legacy satellite, independent paused close-up, clipboard denial and invalid link');
+  console.log('PASS', browser.version(), root, 'legacy satellite, independent paused close-up, clipboard denial and invalid link');
+}
+
+try {
+  await check(base.origin + base.pathname, true);
+  await check(web.href, false);
 } finally { await browser.close(); }

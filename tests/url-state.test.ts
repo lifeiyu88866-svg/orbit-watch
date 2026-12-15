@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SOLAR_BODIES } from '../src/orbit/solar-system';
-import { formatSolarHash, formatUrlState, parseSolarUtc, parseUrlState } from '../src/ui/url-state';
+import { formatSolarHash, formatUrlState, isLocalViewHost, parseSolarUtc, parseUrlState } from '../src/ui/url-state';
 
 describe('url state', () => {
   it('round-trips satellite and time', () => {
@@ -29,6 +29,17 @@ describe('url state', () => {
     }
     for (const time of ['', '24:00', '12:60', '12:00:60', '12:00Z', '12:00+08:00']) {
       expect(parseSolarUtc('2028-02-29', time)).toBeNull();
+    }
+  });
+
+  it('identifies device-only hosts without assuming other hosts are public', () => {
+    for (const host of ['LOCALHOST.', 'app.localhost', '127.0.0.1:41739', '127.1', '127.255.0.8',
+      '[::1]', '[0:0:0:0:0:0:0:1]', '[::ffff:127.0.0.1]', '0.0.0.0', '[::]']) {
+      expect(isLocalViewHost(new URL(`http://${host}/`).hostname), host).toBe(true);
+    }
+    for (const host of ['localhost.example', 'notlocalhost', '127.0.0.1.example', '192.168.1.2',
+      '127.example', '[::ffff:192.0.2.1]', '[2001:db8::1]']) {
+      expect(isLocalViewHost(new URL(`https://${host}/`).hostname), host).toBe(false);
     }
   });
 

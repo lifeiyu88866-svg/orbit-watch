@@ -17,7 +17,7 @@ import {
   type TerrainFactor,
 } from '../scene/solar-terrain';
 import { mountSolarObservation } from './solar-observation';
-import { formatSolarHash, parseSolarUtc } from './url-state';
+import { formatSolarHash, isLocalViewHost, parseSolarUtc } from './url-state';
 
 interface Hooks {
   dayPreview?: Promise<HTMLImageElement | null>;
@@ -44,6 +44,8 @@ export function mountSolarView(hooks: Hooks) {
   const open = get<HTMLButtonElement>('open');
   const close = get<HTMLButtonElement>('close');
   const copy = get<HTMLButtonElement>('copy');
+  const localLink = isLocalViewHost(location.hostname);
+  const png = get<HTMLButtonElement>('png');
   const copyStatus = get('copy-status');
   const link = get<HTMLInputElement>('link');
   const dialog = get<HTMLDialogElement>('dialog');
@@ -158,14 +160,47 @@ export function mountSolarView(hooks: Hooks) {
     const url = location.origin + location.pathname + hash;
     try {
       await navigator.clipboard.writeText(url);
-      if (attempt === copyAttempt) copyStatus.textContent = t('视图链接已复制', 'View link copied');
+      if (attempt !== copyAttempt) return;
+      copyStatus.textContent = localLink
+        ? t('链接已复制，仅限在本机运行 Orbit Watch 时打开。', 'Link copied. It works only on this device while Orbit Watch is running.')
+        : t('视图链接已复制', 'View link copied');
     } catch {
       if (attempt !== copyAttempt) return;
-      copyStatus.textContent = t('请手动复制下方链接。', 'Copy the link below manually.');
+      copyStatus.textContent = localLink
+        ? t('请手动复制下方链接，仅限在本机运行 Orbit Watch 时打开。',
+          'Copy the link below manually. It only works on this device while Orbit Watch is running.')
+        : t('请手动复制下方链接。', 'Copy the link below manually.');
       link.value = url;
       link.hidden = false;
       link.focus();
       link.select();
+    }
+  });
+
+  png.addEventListener('click', async () => {
+    if (!dialog.open || mode !== 'inspect' || observation.isArchive() || !renderer || !detail) return;
+    clearLink();
+    const attempt = copyAttempt;
+    const failed = () => {
+      if (attempt === copyAttempt) copyStatus.textContent = t('无法生成 PNG 图片。', 'Could not create the PNG.');
+    };
+    const canvas = renderer.domElement;
+    if (!canvas.width || !canvas.height || renderer.getContext().isContextLost()) return failed();
+    try {
+      const utc = new Date(hooks.time()).toISOString().replace(/:/g, '-');
+      const filename = `orbit-watch-${selected.id}-${utc}.png`;
+      // Capture in the same turn as the draw. WebGL discards the buffer after compositing.
+      render();
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (!blob?.size || blob.type !== 'image/png') return failed();
+      const url = URL.createObjectURL(blob);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = filename;
+      download.click();
+    } catch {
+      failed();
     }
   });
 
@@ -560,8 +595,13 @@ export function mountSolarView(hooks: Hooks) {
     get('top-view').textContent = t('俯视', 'Top view');
     get('reset-view').textContent = t('重置视角', 'Reset view');
     copy.hidden = mode !== 'inspect' || !!archive || viewError;
-    copy.textContent = t('复制视图链接', 'Copy view link');
-    link.setAttribute('aria-label', t('视图链接', 'View link'));
+    copy.textContent = localLink
+      ? t('复制链接（仅限本机）', 'Copy link (this device only)') : t('复制视图链接', 'Copy view link');
+    link.setAttribute('aria-label', localLink
+      ? t('仅限本机的视图链接', 'View link for this device only') : t('视图链接', 'View link'));
+    png.hidden = copy.hidden;
+    png.disabled = viewport.dataset.texture === 'loading';
+    png.textContent = t('保存 PNG', 'Save PNG');
     if (copy.hidden) clearLink();
     get('phase-label').textContent = t('光照角度', 'Lighting angle');
     get('phase-field').hidden = mode !== 'inspect' || selected.id === 'sun' || viewError;

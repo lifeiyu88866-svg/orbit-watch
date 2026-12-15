@@ -19,6 +19,15 @@ export function parseSolarUtc(date: string, time: string): number | null {
   return inSolarRange(ms) && new Date(ms).toISOString() === iso ? ms : null;
 }
 
+/** Use the browser's canonical hostname, including expanded IPv4 and compressed IPv6. */
+export function isLocalViewHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  return host === 'localhost' || host.endsWith('.localhost')
+    || /^127(?:\.\d{1,3}){3}$/.test(host) || host === '[::1]'
+    || /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(host)
+    || host === '0.0.0.0' || host === '[::]';
+}
+
 export function formatSolarHash(id: SolarId, timeMs: number): string | null {
   if (!inSolarRange(timeMs)) return null;
   return `#solar=${id}&utc=${new Date(timeMs).toISOString()}`;
