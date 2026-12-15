@@ -30,6 +30,7 @@ interface Hooks {
 }
 type Mode = 'orbit' | 'inspect';
 
+const viewportFit = (aspect: number) => THREE.MathUtils.clamp(aspect, .53, 1);
 const planetTexture = (body: SolarId) => `/textures/solar/${body}.webp`;
 const LANDMARKS = {
   mars: [[18.65, -133.8, '奥林帕斯山', 'Olympus Mons'], [-14, -64, '水手谷', 'Valles Marineris']],
@@ -247,15 +248,30 @@ export function mountSolarView(hooks: Hooks) {
     patchLabels();
   }
 
+  // Keep the requested zoom separate from the distance allowed in this viewport.
+  let framing: { fitted: number; distance: number } | undefined;
+
+  function onCameraChange() {
+    // Orbiting alone can introduce roundoff. Only a real zoom replaces the fit.
+    if (controls && framing && Math.abs(controls.getDistance() - framing.distance) > 1e-7) {
+      framing = undefined;
+    }
+    render();
+  }
+
   function resize() {
     if (!renderer || !dialog.open) return;
     const w = viewport.clientWidth, h = viewport.clientHeight;
     if (!w || !h) return;
     const nextAspect = w / h;
-    const oldFit = Math.min(1, Math.max(.53, camera.aspect));
-    const nextFit = Math.min(1, Math.max(.53, nextAspect));
-    if (controls && nextFit < oldFit - .03) {
-      camera.position.sub(controls.target).multiplyScalar(oldFit / nextFit).add(controls.target);
+    const oldFit = viewportFit(camera.aspect);
+    const nextFit = viewportFit(nextAspect);
+    if (controls && nextFit !== oldFit) {
+      const { target, minDistance, maxDistance } = controls;
+      const fitted = framing?.fitted ?? controls.getDistance() * oldFit;
+      const distance = THREE.MathUtils.clamp(fitted / nextFit, minDistance, maxDistance);
+      framing = { fitted, distance };
+      camera.position.sub(target).setLength(distance).add(target);
     }
     camera.aspect = nextAspect;
     camera.updateProjectionMatrix();
@@ -265,7 +281,8 @@ export function mountSolarView(hooks: Hooks) {
 
   function home(overhead = false) {
     if (!controls) return;
-    const portrait = Math.min(1, Math.max(.53, camera.aspect));
+    framing = undefined;
+    const portrait = viewportFit(camera.aspect);
     controls.target.set(0, 0, 0);
     camera.up.set(0, 1, 0);
     if (mode === 'inspect') {
@@ -291,7 +308,8 @@ export function mountSolarView(hooks: Hooks) {
   function focusTerrain(lat: number, lon: number) {
     if (!terrainObject || !terrainBody || !controls) return;
     const point = terrainObject.localToWorld(terrainLocation(terrainBody, lat, lon));
-    const portrait = Math.min(1, Math.max(.53, camera.aspect));
+    framing = undefined;
+    const portrait = viewportFit(camera.aspect);
     controls.target.set(0, 0, 0);
     camera.position.copy(point).setLength(2.86 / portrait);
     focusYaw = Math.atan2(point.x, point.z) - THREE.MathUtils.degToRad(15);
@@ -313,7 +331,7 @@ export function mountSolarView(hooks: Hooks) {
     controls.enablePan = false;
     controls.rotateSpeed = .65;
     controls.zoomSpeed = .82;
-    controls.addEventListener('change', render);
+    controls.addEventListener('change', onCameraChange);
     renderer.domElement.addEventListener('pointerdown', (event) => {
       if (event.isPrimary) pointer = { x: event.clientX, y: event.clientY };
     });
@@ -790,8 +808,7 @@ export function mountSolarView(hooks: Hooks) {
     const delta = camera.position.clone().sub(controls.target);
     const distance = THREE.MathUtils.clamp(delta.length() * factor, controls.minDistance, controls.maxDistance);
     camera.position.copy(controls.target).add(delta.setLength(distance));
-    controls.update();
-    render();
+    if (!controls.update()) onCameraChange();
   }
   get('zoom-in').addEventListener('click', () => zoomBy(.80));
   get('zoom-out').addEventListener('click', () => zoomBy(1.25));
