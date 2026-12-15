@@ -577,6 +577,12 @@ body.solid #city-go, body.solid .step {
 .solar-viewport[data-view="inspect"] { background: radial-gradient(ellipse at center, #1c2a42, #0b1424 58%, #070b15); }
 .solar-viewport canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .solar-viewport canvas:active { cursor: grabbing; }
+#solar-dialog canvas:focus-visible { outline-offset: -4px; }
+#solar-camera-keys { display: none; }
+.solar-viewport canvas:focus-visible ~ #solar-camera-keys {
+  display: block; position: absolute; top: 9px; left: 9px; right: 9px; width: fit-content;
+  pointer-events: none; padding: 5px 8px; border-radius: 6px; background: #081322ed; color: #fff; font-size: 13px;
+}
 #solar-labels { position: absolute; inset: 0; pointer-events: none; }
 #solar-labels[hidden], .solar-label[hidden] { display: none; }
 .solar-label { position: absolute; transform: translateX(-50%); max-width: 90px; white-space: nowrap;

@@ -66,7 +66,8 @@ async function open(viewport, mobile, noContext = false) {
     });
     return p.evaluate(() => window.frame);
   }
-  await press('#solar-open');
+  if (mobile) await press('#solar-open');
+  else await p.locator('#solar-open').press('Enter');
   return { p, wait, press, frame };
 }
 
@@ -179,6 +180,7 @@ async function mobile() {
   const sun = await frame();
   await press('[data-sun-mode="304"]');
   await wait(() => document.querySelector('#solar-observation').dataset.state === 'ready');
+  assert.equal(await canvas.getAttribute('tabindex'), null);
   await press('#solar-zoom-in');
   assert(await p.locator('#solar-png').isHidden());
   const archive = () => p.evaluate(() => [window.draws, document.querySelector('#solar-observation-image').style.transform]);
@@ -196,6 +198,81 @@ async function mobile() {
   assert.ok(await p.evaluate(() => window.draws) > still[0]);
   same(await frame(), sun);
   await p.close();
+}
+
+async function keyboard() {
+  const { p, wait, frame } = await open({ width: 1050, height: 780 }, false);
+  const canvas = p.locator('#solar-viewport canvas');
+  const key = k => p.keyboard.press(k);
+  const focused = selector => p.evaluate(s => document.activeElement.matches(s), selector);
+  async function tabTo(selector, direction = 'Tab') {
+    for (let i = 0; i < 25; i++) {
+      if (await focused(selector)) return;
+      await key(direction);
+    }
+    assert.fail('Cannot tab to ' + selector);
+  }
+  assert.equal(await canvas.getAttribute('tabindex'), null);
+  await tabTo('#solar-inspect');
+  await key('Enter');
+  assert(await focused('#solar-inspect'));
+  await tabTo('button[data-body="saturn"]');
+  await key('Enter');
+  await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
+  await tabTo('canvas:focus-visible');
+  assert.match(await canvas.getAttribute('aria-label'), /Saturn/);
+  assert(await p.locator('#solar-camera-keys').isVisible());
+  const home = await frame();
+  await p.evaluate(() => window.addEventListener('keydown', e => { window.handled = e.defaultPrevented; }));
+  for (const k of ['Control++', 'Meta+-', 'Shift+ArrowUp', 'Alt+ArrowDown', 'o']) {
+    await key(k);
+    assert.equal(await p.evaluate(() => window.handled), false, k);
+    same(await frame(), home);
+  }
+  for (const [out, back, axis] of [['ArrowRight', 'ArrowLeft', 0], ['ArrowUp', 'ArrowDown', 1]]) {
+    await key(out);
+    assert(await p.evaluate(() => window.handled));
+    const moved = await frame();
+    near(moved.d, home.d);
+    assert(moved.axis[axis] > home.axis[axis] + .03);
+    await key(back);
+    same(await frame(), home);
+  }
+  await key('ArrowLeft');
+  const turned = await frame();
+  await key('Shift+Equal');
+  same(await frame(), turned, home.d * .8);
+  for (let i = 0; i < 5; i++) await key('+');
+  same(await frame(), turned, 2.7);
+  for (let i = 0; i < 13; i++) await key('-');
+  same(await frame(), turned, 32);
+  await key('Home');
+  same(await frame(), home);
+  await key('Tab');
+  assert(await focused('#solar-zoom-out'));
+  await key('ArrowRight');
+  same(await frame(), home);
+  await tabTo('#solar-phase');
+  const phase = p.locator('#solar-phase');
+  const before = Number(await phase.inputValue());
+  await key('ArrowRight');
+  assert.equal(Number(await phase.inputValue()), before + 1);
+  same(await frame(), home);
+  await tabTo('#solar-jump');
+  await key('Enter');
+  assert(await focused('#solar-date'));
+  const date = p.locator('#solar-date');
+  const original = await date.inputValue();
+  await key('ArrowUp');
+  assert.notEqual(await date.inputValue(), original);
+  same(await frame(), home);
+  await key('Escape');
+  assert(await focused('#solar-jump'));
+  await tabTo('canvas', 'Shift+Tab');
+  await key('Escape');
+  await wait(() => document.activeElement.id === 'solar-open');
+  await p.close();
+  console.log('PASS keyboard camera, clamps, focus, modifiers and native controls');
 }
 
 async function desktop() {
@@ -218,6 +295,7 @@ async function desktop() {
 }
 
 try {
+  await keyboard();
   await mobile();
   await desktop();
   const { p, press } = await open(phone, true, true);
@@ -225,6 +303,7 @@ try {
   await press('#solar-inspect');
   await p.setViewportSize(phone);
   assert(await p.locator('#solar-png').isHidden());
+  assert.equal(await p.locator('#solar-viewport [tabindex="0"]').count(), 0);
   assert.match(await p.locator('#solar-caption').innerText(), /WebGL is unavailable/);
   await p.close();
   assert.deepEqual(errors, []);

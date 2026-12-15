@@ -353,13 +353,39 @@ export function mountSolarView(hooks: Hooks) {
     syncSun();
   }
 
+  function cameraActive() {
+    return dialog.open && mode === 'inspect' && !viewError && !observation.isArchive()
+      && viewport.dataset.texture !== 'fallback';
+  }
+
+  function cameraKey(event: KeyboardEvent) {
+    if (!controls || !renderer || !cameraActive() || renderer.getContext().isContextLost()
+      || event.target !== renderer.domElement || document.activeElement !== event.target
+      || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey
+      || (event.shiftKey && event.key !== '+')) return;
+    const step = THREE.MathUtils.degToRad(5);
+    switch (event.key) {
+      case 'ArrowLeft': controls.rotateLeft(step); break;
+      case 'ArrowRight': controls.rotateLeft(-step); break;
+      case 'ArrowUp': controls.rotateUp(step); break;
+      case 'ArrowDown': controls.rotateUp(-step); break;
+      case '+': zoomBy(.80); break;
+      case '-': zoomBy(1.25); break;
+      case 'Home': home(); break;
+      default: return;
+    }
+    event.preventDefault();
+  }
+
   function ensureRenderer() {
     if (renderer) return;
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.14;
-    renderer.domElement.setAttribute('aria-hidden', 'true');
+    renderer.domElement.setAttribute('role', 'application');
+    renderer.domElement.setAttribute('aria-describedby', 'solar-camera-keys');
+    renderer.domElement.addEventListener('keydown', cameraKey);
     viewport.prepend(renderer.domElement);
     controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = false;
@@ -592,6 +618,18 @@ export function mountSolarView(hooks: Hooks) {
     observation.sync(mode === 'inspect' && selected.id === 'sun', hooks.language());
     const archive = observation.frame();
     const sunReplay = observation.isReplay();
+    const canvas = renderer?.domElement;
+    if (canvas && cameraActive()) {
+      canvas.removeAttribute('aria-hidden');
+      canvas.tabIndex = 0;
+      canvas.setAttribute('aria-label', t(`${selected.zh}三维近景`, `${selected.en} 3D close-up`));
+      get('camera-keys').textContent = t('方向键旋转 · + / − 缩放 · Home 重置视角',
+        'Arrow keys rotate · + / − zoom · Home resets the view');
+    } else if (canvas) {
+      if (document.activeElement === canvas) (mode === 'orbit' ? orbitButton : inspectButton).focus();
+      canvas.removeAttribute('tabindex');
+      canvas.setAttribute('aria-hidden', 'true');
+    }
     open.textContent = t('太阳系', 'Solar system');
     get('title').textContent = t('太阳系', 'Solar system');
     get('subtitle').textContent = t('太阳与八大行星 · 同一模拟时钟', 'The Sun and eight planets · one simulation clock');
