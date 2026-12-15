@@ -297,7 +297,7 @@ export async function startApp(): Promise<void> {
   let densityAt = 0;
   let densityCache: { cells: DensityCell[]; title: string } | null = null;
   let densityKey = '';
-  let densityBusy = false;
+  let densityJob: symbol | null = null;
   let densityGenSent = -1;
   let consoleState: ConsoleState = loadConsole(localStorage.getItem(CONSOLE_KEY));
   const compareColors = [0xff6eb4, 0x49f0b5, 0xc6ff6a, 0xff9a3c];
@@ -315,7 +315,9 @@ export async function startApp(): Promise<void> {
   let starlinkStatusText = '';
   let shellClient: ShellClient | null = null;
   let screeningClient: ScreeningClient | null = null;
-  let shellApplied = 0;
+  let shellApplied: number | null = null;
+  let shellSuspended = false;
+  let shellRebuildPending = false;
   let shellUpdateMs = 0;
   let lastHistoryKey = '';
   let lastHistoryAt = 0;
@@ -2574,7 +2576,16 @@ export async function startApp(): Promise<void> {
     tonight.catalogReady();
   });
 
+  const invalidateShellMap = () => {
+    densityJob = null;
+    densityCache = null;
+    lastMapAt = -Infinity;
+  };
+
   const rebuildStarlink = () => {
+    // A group load can finish under the list. Keep catalog entries available for pass checks.
+    shellRebuildPending = tonight.isStandaloneListOpen();
+    if (shellRebuildPending) return;
     const list = catalog.entries.filter((entry) => entry.group === 'starlink');
     if (list.length === starlinkIds.length && list.every((entry, index) => entry.noradId === starlinkIds[index])) return;
     starlinkIds = list.map((entry) => entry.noradId);
@@ -2585,7 +2596,7 @@ export async function startApp(): Promise<void> {
     starlinkReady = new Uint8Array(list.length);
     starlinkCursor = 0;
     if (!shellClient) {
-      shellClient = new ShellClient();
+      shellClient = new ShellClient(() => enabled.has('starlink') && !tonight.isStandaloneListOpen());
       shellClient.onPositions = (positions) => {
         starlinkLat = positions.lat;
         starlinkLon = positions.lon;
@@ -2598,6 +2609,8 @@ export async function startApp(): Promise<void> {
             ready += 1;
           }
         }
+        // Replace a catalog-only map promptly, even if its density job is still running.
+        if (shellApplied === null && ready > 0) invalidateShellMap();
         shellApplied = positions.timeMs;
         shellUpdateMs = positions.elapsedMs;
         if (ready === 0) return;
@@ -2609,7 +2622,7 @@ export async function startApp(): Promise<void> {
         paintLayers();
       };
     }
-    shellApplied = 0;
+    shellApplied = null;
     shellClient.init(list.map((entry) => entry.omm));
   };
 
@@ -2719,7 +2732,9 @@ export async function startApp(): Promise<void> {
     });
   };
 
+  const shellCovered = () => starlinkIds.length > 0 && tonight.isStandaloneListOpen();
   const paintLayers = () => {
+    if (shellCovered()) return;
     const parts: string[] = [];
     if (starlinkPhase === 'loading' && starlinkStatusText) parts.push(starlinkStatusText);
     else if (starlinkIds.length && enabled.has('starlink')) {
@@ -2826,6 +2841,7 @@ export async function startApp(): Promise<void> {
       drawTrackMap();
       return;
     }
+    if (shellCovered()) return;
     const points: DistroPoint[] = [];
     for (const [id, state] of states) {
       const entry = catalog.byId.get(id);
@@ -2852,11 +2868,13 @@ export async function startApp(): Promise<void> {
         drawDensity(els.distro, densityCache.cells, densityCache.title, 10, 10, lang);
         return;
       }
-      if (densityBusy) {
+      if (densityJob) {
         if (densityCache) drawDensity(els.distro, densityCache.cells, densityCache.title, 10, 10, lang);
         return;
       }
-      densityBusy = true;
+      const job = Symbol();
+      densityJob = job;
+      const obsolete = () => densityJob !== job || shellCovered();
       densityAt = performance.now();
       const requestKey = key;
       const requestMs = simMs;
@@ -2867,6 +2885,7 @@ export async function startApp(): Promise<void> {
         starlinkLatLon[i * 2 + 1] = starlinkReady[i] ? starlinkLon[i] : Number.NaN;
       }
       const finishDensity = (cells: DensityCell[], catalogCount: number, starlinkReadyCount: number) => {
+        if (obsolete()) return;
         const title = lang === 'zh'
           ? `${catalogCount}/${loaded.length} 颗已加载目录卫星 · ${formatUtc(requestMs)}\n${starlinkIds.length ? `Starlink 已定位 ${starlinkReadyCount}/${starlinkIds.length}` : 'Starlink 未加载'}。观测站不计入。`
           : `${catalogCount}/${loaded.length} loaded catalog satellites at ${formatUtc(requestMs)}\n${starlinkIds.length ? `Starlink ${starlinkReadyCount}/${starlinkIds.length} positioned` : 'Starlink not loaded'}. Stations are not included.`;
@@ -2882,6 +2901,7 @@ export async function startApp(): Promise<void> {
         .then((result) => finishDensity(result.cells, result.catalogCount, result.starlinkReadyCount))
         .catch(() => {
           densityGenSent = -1;
+          if (obsolete()) return;
           const date = new Date(requestMs);
           const positions: { lat: number; lon: number }[] = [];
           for (const entry of loaded) {
@@ -2899,7 +2919,7 @@ export async function startApp(): Promise<void> {
           finishDensity(binDensity(positions), catalogCount, starlinkReadyCount);
         })
         .finally(() => {
-          densityBusy = false;
+          if (densityJob === job) densityJob = null;
         });
       if (densityCache) drawDensity(els.distro, densityCache.cells, densityCache.title, 10, 10, lang);
       return;
@@ -2971,7 +2991,7 @@ export async function startApp(): Promise<void> {
 
   const frame = (now: number) => {
     // The toolbar list stays open under its guide and offline card. Unlike
-    // Tonight’s sky it leaves simulation playback and propagation running.
+    // Tonight’s sky it leaves playback and individual satellite updates running.
     const pauseSimulation = modelViewer.isOpen() || surfaceImagery.isOpen() || tonight.isOpen();
     const globeCovered = pauseSimulation || tonight.isStandaloneListOpen();
     if (globeCovered) {
@@ -3029,12 +3049,24 @@ export async function startApp(): Promise<void> {
       }
     }
     if (playing) covered = false;
-    if (!enabled.has('starlink') && shellApplied !== 0) {
-      shellApplied = 0;
-      earth?.setShellPositions(new Float32Array(), new Float32Array());
-    } else if (enabled.has('starlink') && shellClient?.available && starlinkIds.length && Math.abs(simMs - shellApplied) > 200) {
+    if (!globeCovered && shellRebuildPending) rebuildStarlink();
+    const shellEnabled = enabled.has('starlink') && starlinkIds.length > 0;
+    const updateShell = !globeCovered && shellEnabled;
+    const resumeShell = updateShell && shellSuspended && simMs !== shellApplied;
+    shellSuspended = globeCovered;
+    if (!updateShell) shellClient?.cancel();
+    if (resumeShell || (!globeCovered && !shellEnabled && shellApplied !== null)) {
+      // Keep the catalog live while waiting for fresh shell coordinates.
+      starlinkReady.fill(0);
+      invalidateShellMap();
+      if (densityOn) els.distro.getContext('2d')?.clearRect(0, 0, els.distro.width, els.distro.height);
+      shellApplied = null;
+      // The CPU fallback replaces the points synchronously below.
+      if (!shellEnabled || shellClient?.available) earth?.setShellPositions(new Float32Array(), new Float32Array());
+    }
+    if (updateShell && shellClient?.available && (shellApplied === null || Math.abs(simMs - shellApplied) > 200)) {
       shellClient.request(simMs);
-    } else if (enabled.has('starlink') && starlinkIds.length && !shellClient?.available) {
+    } else if (updateShell && !shellClient?.available) {
       const budget = 240;
       for (let n = 0; n < budget; n += 1) {
         const index = starlinkCursor % starlinkIds.length;
@@ -3057,11 +3089,17 @@ export async function startApp(): Promise<void> {
         xyz[i * 3 + 2] = scene.z;
       }
       earth?.setShellPositions(xyz, starlinkIncl);
+      shellApplied = simMs;
     }
     if (now - lastCountAt > 200) {
       lastCountAt = now;
       paintCountdown();
-      if (pinned.length) paintCompare();
+      if (pinned.length) {
+        if (globeCovered && shellEnabled && !shellClient?.available) {
+          for (const id of pinned) if (id !== selectedId && catalog.byId.get(id)?.group === 'starlink') propOne(id, date);
+        }
+        paintCompare();
+      }
       paintLayers();
     }
     if (mapOn && now - lastMapAt > 500) {

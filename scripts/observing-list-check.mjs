@@ -36,11 +36,11 @@ async function fresh(mobile) {
         return draw.apply(this,args);
       };
     }
-    window.stepGlobe=()=>{
+    window.stepGlobe=(elapsed=50)=>{
       const frame=[...pending.values()];
       pending.clear();
       draws=0;
-      frameTime=(frameTime??performance.now())+50;
+      frameTime=(frameTime??performance.now())+elapsed;
       for(const fn of frame)fn(frameTime);
       return draws;
     };
@@ -80,6 +80,149 @@ async function screen(page,id,file){
   const {data}=await c.send('Page.captureScreenshot',{format:'png',clip:{...clip,scale:1.5},captureBeyondViewport:true});
   await c.detach();
   await writeFile(process.env.SAVE_SHOT+'/'+file+'.png',Buffer.from(data,'base64'));
+}
+async function checkShell(fallback) {
+  const {context,page:p,errors}=await fresh(true);
+  await saveFromBeijing(p,click);
+  await closeBeforeReopening(p.locator('#tonight-close'));
+  const count=997;
+  const sample=JSON.parse(await readFile(new URL('../public/data/fallback-omm.json',import.meta.url),'utf8')).satellites[0].omm;
+  const fixture=Array.from({length:count},(_,i)=>({...sample,NORAD_CAT_ID:90000+i,OBJECT_NAME:'SHELL TEST '+i,MEAN_ANOMALY:i%360}));
+  await p.route('https://celestrak.org/**?GROUP=starlink&FORMAT=JSON',r=>r.fulfill({json:fixture,headers:{'access-control-allow-origin':'*'}}));
+  await p.evaluate(({fallback,count})=>{
+    const work=window.shellWork={ready:false,requests:[],replies:0,updates:0,density:[],titles:[],plots:[]};
+    const ctx=CanvasRenderingContext2D.prototype, text=ctx.fillText;
+    ctx.fillText=function(label,...args){
+      if(this.canvas.id==='distro'){
+        if(label.includes(' plotted'))work.plots.push(parseInt(label,10));
+        if(label.includes('UTC') || label.includes('Starlink'))work.titles.push(label);
+      }
+      return text.call(this,label,...args);
+    };
+    // Count actual writes of propagated fixture states on the main thread.
+    const set=Map.prototype.set;
+    Map.prototype.set=function(id,value){
+      if(typeof id==='number' && id>=90000 && id<90000+count && Number.isFinite(value?.speedKms))work.updates++;
+      return set.call(this,id,value);
+    };
+    const post=Worker.prototype.postMessage;
+    Worker.prototype.postMessage=function(message,...args){
+      if(message.type==='propagate')work.requests.push(message.timeMs);
+      if(message.type==='density')work.density.push(message.starlinkLatLon.filter(Number.isFinite).length/2);
+      return post.call(this,message,...args);
+    };
+    window.Worker=class extends Worker {
+      constructor(url,options) {
+        const shell=String(url).includes('shell.worker');
+        if(shell && fallback){work.ready=true;throw new Error('No shell worker');}
+        super(url,options);
+        if(shell)this.addEventListener('message',event=>{
+          const {data}=event;
+          if(data.type==='positions' && work.hold){
+            event.stopImmediatePropagation();
+            window.releaseShell=()=>{
+              delete window.releaseShell;
+              work.hold=false;
+              this.dispatchEvent(new MessageEvent('message',{data}));
+            };
+            return;
+          }
+          if(data.type==='ready')work.ready=true;
+          if(data.type==='positions')work.replies++;
+        });
+      }
+    };
+  },{fallback,count});
+  const touch=id=>tap(p,p.locator('#'+id));
+  const step=()=>p.evaluate(()=>window.stepGlobe());
+  const work=()=>p.evaluate(()=>window.shellWork);
+  const settle=()=>p.waitForFunction(()=>window.shellWork.requests.length===window.shellWork.replies,null,{polling:30,timeout:10000});
+  await touch('toggle-starlink');
+  await p.waitForFunction(()=>window.shellWork.ready && document.querySelector('#toggle-starlink.on'),null,{polling:50});
+  await click(p.locator('#play'));
+  for(let i=0;i<2;i++){assert(await step()>0);await settle();}
+  const visible=await work();
+  assert.equal(visible.requests.length,fallback?0:2);
+  assert.equal(visible.updates,fallback?480:0);
+  await touch('observe-shortcut');
+  for(const id of ['observe-dialog','field-dialog','offline-card-dialog']){
+    if(id==='field-dialog')await click(p.locator('.observe-guide').first());
+    if(id==='offline-card-dialog')await click(p.locator('#field-offline'));
+    await p.locator('#'+id).waitFor({state:'visible'});
+    for(let i=0;i<4;i++)assert.equal(await step(),0);
+    assert.deepEqual(await work(),visible,'No bulk Starlink work under '+id);
+  }
+  await p.locator('#offline-card-download').waitFor({state:'visible'});
+  assert.match(await p.locator('#clock').textContent(),/09:00:42 UTC/);
+  for(const id of ['offline-card-close','field-close','observe-close'])await closeBeforeReopening(p.locator('#'+id));
+  assert(await step()>0);
+  await settle();
+  if(fallback)assert.equal((await work()).updates-visible.updates,240);
+  else assert.deepEqual((await work()).requests.slice(2),[before.getTime()+45000]);
+
+  await touch('toggle-starlink');
+  const disabled=await work();
+  await step();
+  assert.deepEqual(await work(),disabled);
+  await touch('toggle-starlink');
+  await touch('observe-shortcut');
+  assert.equal(await step(),0);
+  assert.deepEqual(await work(),disabled);
+  await closeBeforeReopening(p.locator('#observe-close'));
+  await step();
+  await settle();
+  if(fallback){
+    assert.equal((await work()).updates-disabled.updates,240);
+    await touch('view-density');
+    assert.deepEqual((await work()).density,[240],'Only the resumed CPU batch has fresh coordinates');
+  }else{
+    assert.equal((await work()).requests.at(-1),before.getTime()+54000);
+    const waitFor=fn=>p.waitForFunction(fn,null,{polling:30,timeout:10000});
+    const reopenMap=async()=>{
+      const visible=await work();
+      await touch('observe-shortcut');
+      for(let i=0;i<12;i++)await step();
+      assert.deepEqual(await work(),visible);
+      await p.evaluate(()=>window.shellWork.hold=true);
+      await touch('observe-close');
+      await step(); // Inspect the first visible frame before allowing a shell reply.
+      return work();
+    };
+    await touch('view-density');
+    await waitFor(()=>window.shellWork.titles.length>=2);
+    const density=await reopenMap();
+    assert.deepEqual(density.density,[count,0],'Request live catalog density without stale shell points');
+    await waitFor(()=>window.releaseShell && window.shellWork.titles.length>=4);
+    const titles=(await work()).titles;
+    assert.match(titles.at(-2),/^[1-9].*09:01:33 UTC/);
+    assert(titles.at(-1).includes(' 0/'+count));
+    await p.evaluate(()=>window.releaseShell());
+    await step();
+    assert.deepEqual((await work()).density,[count,0,count],'Fresh shell replaces catalog-only density');
+    await settle();
+    await waitFor(()=>window.shellWork.titles.length>=6);
+
+    await touch('view-distro');
+    const {plots}=await reopenMap();
+    assert.equal(plots.length,2);
+    assert(plots[1]>0 && plots[1]===plots[0]-count,'Only catalog points return on the first frame');
+    await waitFor(()=>!!window.releaseShell);
+    await p.evaluate(()=>window.stepGlobe(550));
+    assert.equal((await work()).plots[2],plots[1],'Catalog keeps drawing with no shell reply');
+    await touch('toggle-starlink');
+    await step();
+    await p.evaluate(()=>window.releaseShell());
+    await touch('toggle-starlink');
+    await touch('view-distro');
+    assert.equal((await work()).plots.at(-1),plots[1],'Disabled reply never becomes visible');
+    await step();
+    await settle();
+    await step();
+    assert.equal((await work()).plots.at(-1),plots[0]);
+  }
+  assert.deepEqual(errors,[]);
+  await context.close();
+  console.log('PASS mobile Starlink',fallback?'CPU fallback':'worker','list, guide, offline card, toggle and current-time resume');
 }
 try{
   const d=await fresh(false),p=d.page;
@@ -197,4 +340,6 @@ try{
   assert.deepEqual(m.errors,[]);
   await m.context.close();
   console.log('PASS phone viewport: globe suspension and resumption, playback, guide countdown, 1080×1440 PNG, focus, history and removal');
+  await checkShell(false);
+  await checkShell(true);
 }finally{await browser.close();}

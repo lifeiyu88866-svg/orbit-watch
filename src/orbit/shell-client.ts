@@ -15,13 +15,14 @@ export class ShellClient {
   private worker: Worker | null = null;
   private ready = false;
   private busy = false;
+  private discard = false;
   private pending: number | null = null;
   private failed = false;
   onPositions: ((positions: ShellPositions) => void) | null = null;
   onReady: ((count: number, elapsedMs: number) => void) | null = null;
   onError: ((message: string) => void) | null = null;
 
-  constructor() {
+  constructor(private readonly active: () => boolean = () => true) {
     try {
       this.worker = new Worker(new URL('./shell.worker.ts', import.meta.url), { type: 'module' });
     } catch (error) {
@@ -30,6 +31,8 @@ export class ShellClient {
       return;
     }
     this.worker.onmessage = (event: MessageEvent) => {
+      // A dialog can open between frames, before a ready/positions reply flushes the queue.
+      if (!this.active()) this.cancel();
       const data = event.data as { type: string; count?: number; elapsedMs?: number; timeMs?: number; lat?: Float32Array; lon?: Float32Array; alt?: Float32Array; xyz?: Float32Array };
       if (data.type === 'ready') {
         this.ready = true;
@@ -40,7 +43,7 @@ export class ShellClient {
       }
       if (data.type === 'positions' && data.lat && data.lon && data.alt && data.xyz) {
         this.busy = false;
-        this.onPositions?.({
+        if (!this.discard) this.onPositions?.({
           timeMs: data.timeMs ?? 0,
           elapsedMs: data.elapsedMs ?? 0,
           count: data.count ?? data.lat.length,
@@ -64,6 +67,7 @@ export class ShellClient {
 
   init(omms: Omm[]): void {
     if (!this.worker) return;
+    this.cancel();
     this.ready = false;
     this.worker.postMessage({ type: 'init', omms });
   }
@@ -73,10 +77,17 @@ export class ShellClient {
     this.flush();
   }
 
+  cancel(): void {
+    this.pending = null;
+    // Keep the single in-flight slot busy until its reply, even if the view reopens.
+    this.discard = true;
+  }
+
   private flush(): void {
     if (!this.worker || !this.ready || this.busy || this.pending == null) return;
     const timeMs = this.pending;
     this.pending = null;
+    this.discard = false;
     this.busy = true;
     this.worker.postMessage({ type: 'propagate', timeMs });
   }
