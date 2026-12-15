@@ -88,10 +88,20 @@ async function checkPng(p, press, expected) {
     if (canvas.getContext('webgl2').getContextAttributes().preserveDrawingBuffer) throw Error('Preserved buffer');
     return window.reference;
   });
-  const [file] = await Promise.all([p.waitForEvent('download'), press('#solar-png')]);
-  assert.equal(file.suggestedFilename(), 'orbit-watch-saturn-2028-02-29T23-59-57.123Z.png');
-  const data = await readFile(await file.path());
-  assert.equal(data.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  async function download() {
+    const [file] = await Promise.all([p.waitForEvent('download'), press('#solar-png')]);
+    assert.equal(file.suggestedFilename(), 'orbit-watch-saturn-2028-02-29T23-59-57.123Z.png');
+    const data = await readFile(await file.path());
+    assert.equal(data.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    return 'data:image/png;base64,' + data.toString('base64');
+  }
+  const option = p.getByRole('checkbox', { name: 'Transparent background' });
+  assert.equal(await option.isChecked(), false);
+  const dark = await download();
+  await press('#solar-transparent-label');
+  assert(await option.isChecked());
+  const transparent = await download();
+  await press('#solar-transparent-label');
   const offline = await browser.newPage({ offline: true });
   const result = await offline.evaluate(async sources => {
     const pixels = await Promise.all(sources.map(async src => {
@@ -103,10 +113,24 @@ async function checkPng(p, press, expected) {
       ctx.drawImage(image, 0, 0);
       return { width, height, rgba: ctx.getImageData(0, 0, width, height).data };
     }));
-    const [a, b] = pixels;
-    return { w: b.width, h: b.height, colors: new Set(new Uint32Array(b.rgba.buffer)).size,
+    const [a, b, flat] = pixels;
+    if (flat.width !== b.width || flat.height !== b.height) throw Error('Dark PNG resized');
+    const bg = [8, 13, 23];
+    let partial = 0;
+    for (let i = 0; i < b.rgba.length; i += 4) {
+      const alpha = b.rgba[i + 3] / 255;
+      if (flat.rgba[i + 3] !== 255) throw Error('Non-opaque dark PNG');
+      const blended = alpha > 0 && alpha < 1;
+      if (blended) partial++;
+      for (let c = 0; c < 3; c++) {
+        const expected = Math.round(b.rgba[i + c] * alpha + bg[c] * (1 - alpha));
+        if (Math.abs(flat.rgba[i + c] - expected) > (blended ? 1 : 0)) throw Error('Wrong PNG blend');
+      }
+    }
+    if (b.rgba[3] !== 0 || partial < b.width * b.height * .01) throw Error('Missing background or rings');
+    return { w: b.width, h: b.height, partial, colors: new Set(new Uint32Array(b.rgba.buffer)).size,
       equal: a.width === b.width && a.height === b.height && a.rgba.every((v, i) => v === b.rgba[i]) };
-  }, [reference, 'data:image/png;base64,' + data.toString('base64')]);
+  }, [reference, transparent, dark]);
   await offline.close();
   console.log('Offline PNG', result);
   assert.ok(result.colors > 100 && result.equal && result.w === expected.w && result.h === expected.h);
@@ -183,6 +207,7 @@ async function mobile() {
   assert.equal(await canvas.getAttribute('tabindex'), null);
   await press('#solar-zoom-in');
   assert(await p.locator('#solar-png').isHidden());
+  assert(await p.locator('#solar-transparent').isHidden());
   const archive = () => p.evaluate(() => [window.draws, document.querySelector('#solar-observation-image').style.transform]);
   const still = await archive();
   assert.match(still[1], /scale\(1\.25\)/);
@@ -303,6 +328,7 @@ try {
   await press('#solar-inspect');
   await p.setViewportSize(phone);
   assert(await p.locator('#solar-png').isHidden());
+  assert(await p.locator('#solar-transparent').isHidden());
   assert.equal(await p.locator('#solar-viewport [tabindex="0"]').count(), 0);
   assert.match(await p.locator('#solar-caption').innerText(), /WebGL is unavailable/);
   await p.close();

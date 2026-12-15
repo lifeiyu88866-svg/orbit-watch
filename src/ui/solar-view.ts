@@ -46,6 +46,7 @@ export function mountSolarView(hooks: Hooks) {
   const copy = get<HTMLButtonElement>('copy');
   const localLink = isLocalViewHost(location.hostname);
   const png = get<HTMLButtonElement>('png');
+  const transparent = get<HTMLInputElement>('transparent');
   const copyStatus = get('copy-status');
   const link = get<HTMLInputElement>('link');
   const dialog = get<HTMLDialogElement>('dialog');
@@ -191,7 +192,18 @@ export function mountSolarView(hooks: Hooks) {
       const filename = `orbit-watch-${selected.id}-${utc}.png`;
       // Capture in the same turn as the draw. WebGL discards the buffer after compositing.
       render();
-      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+      let output = canvas;
+      if (!transparent.checked) {
+        output = document.createElement('canvas');
+        output.width = canvas.width;
+        output.height = canvas.height;
+        const ctx = output.getContext('2d');
+        if (!ctx) return failed();
+        ctx.fillStyle = '#080d17'; // Solid mid-tone from the close-up backdrop.
+        ctx.fillRect(0, 0, output.width, output.height);
+        ctx.drawImage(canvas, 0, 0);
+      }
+      const blob = await new Promise<Blob | null>(resolve => output.toBlob(resolve, 'image/png'));
       if (!blob?.size || blob.type !== 'image/png') return failed();
       const url = URL.createObjectURL(blob);
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -645,7 +657,8 @@ export function mountSolarView(hooks: Hooks) {
       ? t('复制链接（仅限本机）', 'Copy link (this device only)') : t('复制视图链接', 'Copy view link');
     link.setAttribute('aria-label', localLink
       ? t('仅限本机的视图链接', 'View link for this device only') : t('视图链接', 'View link'));
-    png.hidden = copy.hidden;
+    get('export').hidden = copy.hidden;
+    get('transparent-label').textContent = t('透明背景', 'Transparent background');
     png.disabled = viewport.dataset.texture === 'loading';
     png.textContent = t('保存 PNG', 'Save PNG');
     if (copy.hidden) clearLink();

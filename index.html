@@ -490,7 +490,10 @@
           <button id="solar-top-view" class="ghost" type="button">Top view</button>
           <button id="solar-reset-view" class="ghost" type="button">Reset view</button>
           <button id="solar-copy" class="ghost" type="button" hidden>Copy view link</button>
-          <button id="solar-png" class="ghost" type="button" hidden>Save PNG</button>
+          <span id="solar-export" hidden>
+            <button id="solar-png" class="ghost" type="button">Save PNG</button>
+            <label><input type="checkbox" id="solar-transparent" /><span id="solar-transparent-label">Transparent background</span></label>
+          </span>
         </div>
         <div id="solar-copy-status" role="status"></div>
         <input id="solar-link" type="text" readonly hidden aria-describedby="solar-copy-status" />
