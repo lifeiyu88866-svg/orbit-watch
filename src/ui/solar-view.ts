@@ -408,6 +408,7 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function clearDetail() {
+    get('ring-credit').hidden = true;
     preview?.dispose();
     preview = null;
     terrainObject = null;
@@ -496,8 +497,15 @@ export function mountSolarView(hooks: Hooks) {
       });
     }
     if (rings && material instanceof THREE.MeshStandardMaterial) {
-      primary.push(readTexture('/textures/solar/saturn-rings.webp').then((map) => {
+      let measured = true;
+      const strip = readTexture('/textures/solar/saturn-pps.png').catch((error) => {
+        if (!isCurrent()) throw error;
+        measured = false;
+        return readTexture('/textures/solar/saturn-rings.webp');
+      });
+      primary.push(strip.then((map) => {
         if (!isCurrent()) return;
+        get('ring-credit').hidden = !measured;
         rings.material.map = map;
         rings.material.opacity = 1;
         rings.material.color.setHex(0xffffff);

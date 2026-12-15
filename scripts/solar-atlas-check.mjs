@@ -6,6 +6,8 @@ import { chromium } from 'playwright-core';
 const startUrl = new URL(process.env.BASE_URL ?? 'http://127.0.0.1:4173/').href;
 const origin = new URL(startUrl).origin;
 const viewer = '#solar-viewport';
+const profile = '/textures/solar/saturn-pps.png';
+const legacyRing = '/textures/solar/saturn-rings.webp';
 const bodies = ['sun','mercury','venus','earth','mars','jupiter','saturn','uranus','neptune'];
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || undefined,
@@ -211,8 +213,10 @@ try {
 
   await activate(p, '#solar-inspect');
   for (const id of bodies) {
+    if (id === 'saturn') assert(!d.requests.has(profile), 'Only Saturn needs the ring profile');
     await activate(p, `#solar-bodies [data-body="${id}"]`);
     await ready(p);
+    assert.equal(await p.locator('#solar-ring-credit').isVisible(), id === 'saturn');
     const path = `/textures/solar/${id}.webp`;
     assert(d.requests.has(path), path);
     if (process.env.SOLAR_DETAIL_DIR) {
@@ -295,7 +299,8 @@ try {
       if (process.env.SOLAR_TERRAIN_DIR) await writeFile(process.env.SOLAR_TERRAIN_DIR + '/' + id + '-terrain.png', await imageOf(p, viewer, 1.5));
     }
   }
-  assert(d.requests.has('/textures/solar/saturn-rings.webp'));
+  assert(d.requests.has(profile));
+  assert(!d.requests.has(legacyRing), 'Do not also download the fallback');
   await activate(p, '#solar-bodies [data-body="saturn"]');
   await ready(p);
   const initialImage = await imageOf(p, viewer);
@@ -366,6 +371,19 @@ try {
   assert.equal(await q.locator('#solar-dialog').evaluate((node) => node.scrollWidth <= node.clientWidth + 2), true);
   await tap(q, '#solar-spectrum [data-sun-mode="model"]');
   assert(await q.locator(viewer + ' canvas').isVisible());
+  let attempts = 0;
+  await q.route('**' + profile, route => ++attempts === 1 ? route.abort() : route.continue());
+  await tap(q, '#solar-bodies [data-body="saturn"]');
+  await ready(q);
+  assert(m.requests.has(legacyRing));
+  assert(await q.locator('#solar-ring-credit').isHidden());
+  const fallback = await imageOf(q, viewer);
+  await tap(q, '#solar-close');
+  await tap(q, '#solar-open');
+  await ready(q);
+  assert(m.requests.has(profile));
+  assert(await q.locator('#solar-ring-credit').isVisible());
+  assert(!fallback.equals(await imageOf(q, viewer)), 'Profile retry must change the rendered rings');
   assert.deepEqual(m.errors, []);
   await m.context.close();
   console.log('PASS mobile fresh context: inline Sun replay, touch landmark and flare seek, no horizontal overflow, date step and close/reopen');

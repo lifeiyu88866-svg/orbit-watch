@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { SATURN_RING_INNER_KM, SATURN_RING_OUTER_KM, SOLAR_BODIES } from '../src/orbit/solar-system';
@@ -35,5 +37,33 @@ describe('solar geometry', () => {
     const [a,b,c] = [0,1,2].map((i) => new Vector3().fromBufferAttribute(xyz, idx.getX(i)));
     expect(b.sub(a).cross(c.sub(a)).y).toBeGreaterThan(0);
     expect(() => makeSaturnRingGeometry(0)).toThrow(RangeError);
+  });
+
+  it('locates the Cassini Division and Encke Gap in the shipped Saturn strip', () => {
+    // build-saturn-rings writes one unfiltered RGBA row in a single IDAT.
+    const png = readFileSync(new URL('../public/textures/solar/saturn-pps.png', import.meta.url));
+    const width = png.readUInt32BE(16);
+    const idat = png.indexOf('IDAT');
+    const row = inflateSync(png.subarray(idat + 4, idat + 4 + png.readUInt32BE(idat - 4)));
+    expect(row[0]).toBe(0);
+    expect(row.length).toBe(1 + 4 * width);
+    const meanAlpha = (from: number, to: number) => {
+      const step = (SATURN_RING_OUTER_KM - SATURN_RING_INNER_KM) / width;
+      const start = Math.round((from - SATURN_RING_INNER_KM) / step);
+      const end = Math.round((to - SATURN_RING_INNER_KM) / step);
+      let sum = 0;
+      for (let x = start; x < end; x++) sum += row[4 + x * 4];
+      return sum / (end - start);
+    };
+    expect(meanAlpha(70000, 74000)).toBe(0);
+    expect(meanAlpha(115500, 117300)).toBeGreaterThan(150);
+    const division = meanAlpha(117700, 121900);
+    expect(division).toBeGreaterThan(5); // low opacity, not empty
+    expect(division).toBeLessThan(50);
+    expect(meanAlpha(122300, 123500)).toBeGreaterThan(80);
+    expect(meanAlpha(133100, 133330)).toBeGreaterThan(75);
+    expect(meanAlpha(133480, 133670)).toBeLessThan(15);
+    expect(meanAlpha(133800, 134100)).toBeGreaterThan(75);
+    expect(meanAlpha(136850, 140220)).toBe(0);
   });
 });
