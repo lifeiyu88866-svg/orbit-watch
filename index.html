@@ -489,6 +489,7 @@
           </select></label>
           <button id="solar-top-view" class="ghost" type="button">Top view</button>
           <button id="solar-reset-view" class="ghost" type="button">Reset view</button>
+          <label id="solar-stars-control" hidden><input id="solar-stars" type="checkbox" checked /><span id="solar-stars-label"></span></label>
           <button id="solar-copy" class="ghost" type="button" hidden>Copy view link</button>
           <span id="solar-export" hidden>
             <button id="solar-png" class="ghost" type="button">Save PNG</button>
@@ -509,6 +510,7 @@
           </div>
         </div>
         <div class="solar-grid">
+          <canvas id="solar-sky" aria-hidden="true" hidden></canvas>
           <div id="solar-viewport" class="solar-viewport" data-view="orbit">
             <div id="solar-labels" aria-hidden="true"></div>
             <div id="solar-observation" class="solar-observation" hidden>

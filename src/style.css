@@ -561,8 +561,8 @@ body.solid #city-go, body.solid .step {
 #solar-copy, #solar-png { min-height: 44px; }
 #solar-export:not([hidden]) { display: flex; align-items: center; gap: 8px; }
 #solar-png { white-space: nowrap; }
-#solar-export label { display: flex; align-items: center; gap: 5px; min-height: 44px; font-size: 13px; cursor: pointer; }
-#solar-transparent { flex: none; width: 18px; height: 18px; margin: 0; }
+#solar-stars-control:not([hidden]), #solar-export label { display: flex; align-items: center; gap: 5px; min-height: 44px; font-size: 13px; cursor: pointer; }
+#solar-stars, #solar-transparent { flex: none; width: 18px; height: 18px; margin: 0; }
 #solar-copy-status { font-size: 13px; color: #b4ddf5; }
 #solar-link { width: 100%; min-height: 44px; margin-top: 4px; padding: 6px; font-size: 16px; }
 #solar-dialog button[aria-pressed="true"] { color: #ffe1ad; border-color: #c49d66; background: #514337; }
@@ -573,8 +573,14 @@ body.solid #city-go, body.solid .step {
 .solar-chip::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; vertical-align: 1px;
   border-radius: 50%; background-color: var(--body-tint); }
 .solar-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 227px); gap: 10px; }
+#solar-sky, .solar-viewport { grid-area: 1 / 1; min-width: 0; height: clamp(268px, 53dvh, 510px); }
+#solar-sky {
+  width: 100%; border: 1px solid transparent; border-radius: 12px; pointer-events: none;
+  background: radial-gradient(ellipse at 35% 25%, #10233a, #080f1e 58%, #030711);
+}
+#solar-sky:not([hidden]) + .solar-viewport { background: radial-gradient(ellipse, #060c1980 24%, transparent 92%); }
 .solar-viewport {
-  position: relative; overflow: hidden; min-width: 0; height: clamp(268px, 53dvh, 510px);
+  position: relative; overflow: hidden;
   background: radial-gradient(ellipse at center, #192e44, #0b1526 56%, #050913);
   border: 1px solid #3d5671; border-radius: 12px;
 }
@@ -621,7 +627,7 @@ body.solid #city-go, body.solid .step {
 #solar-credit a { color: #b4ddf5; }
 @media (max-width: 690px) {
   .solar-grid { grid-template-columns: minmax(0, 1fr); }
-  .solar-viewport { height: clamp(248px, 46dvh, 400px); }
+  #solar-sky, .solar-viewport { height: clamp(248px, 46dvh, 400px); }
   .solar-viewport[data-view="inspect"][data-sun-view="model"] #solar-mode-note {
     /* Reserve two 44px buttons, their 5px gap, two 9px insets and 6px clearance. */
     max-width: calc(100% - 117px);

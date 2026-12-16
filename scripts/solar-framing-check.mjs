@@ -137,6 +137,21 @@ async function checkPng(p, press, expected) {
   assert.ok(result.colors > 100 && result.equal && result.w === expected.w && result.h === expected.h);
 }
 
+async function skyPixels(p) {
+  const sky = p.locator('#solar-sky');
+  assert(await sky.isVisible());
+  return sky.evaluate(c => {
+    const model = document.querySelector('#solar-viewport canvas');
+    if (c.width !== model.width || c.height !== model.height) throw Error('Sky size mismatch');
+    const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    // Compare exact positions and alpha. Chromium can round RGB on repeated readback.
+    const lit = [];
+    for (let i = 3; i < data.length; i += 4) if (data[i]) lit.push(i, data[i]);
+    if (lit.length < 200 || lit.length > c.width * c.height * .1) throw Error('Missing or crowded sky');
+    return lit.join(',');
+  });
+}
+
 async function retryDetails() {
   const { p, press, frame, wait } = await open({ width: 320, height: 640 }, true);
   const hits = [];
@@ -192,6 +207,13 @@ async function retryDetails() {
   assert.equal(await p.locator('#solar-phase').inputValue(), '52');
   assert.deepEqual(hits.sort(), ['saturn-pps.png', 'saturn-pps.png', 'saturn-pps.png', 'saturn-rings.webp', 'saturn.webp']);
   const upgraded = await capture();
+  const sky = await skyPixels(p);
+  assert((await p.locator('#solar-stars-control').boundingBox()).height >= 44);
+  await press('#solar-stars-label');
+  assert(await p.locator('#solar-sky').isHidden());
+  assert(upgraded.equals(await capture()), 'Screen stars must not change the model PNG');
+  await press('#solar-stars-label');
+  assert(await skyPixels(p) === sky);
   assert(!legacy.equals(upgraded));
   await press(saturn);
   await ready();
@@ -295,6 +317,8 @@ async function mobile() {
   await press('#solar-zoom-in');
   assert(await p.locator('#solar-png').isHidden());
   assert(await p.locator('#solar-transparent').isHidden());
+  assert(await p.locator('#solar-sky').isHidden());
+  assert(await p.locator('#solar-stars').isHidden());
   const archive = () => p.evaluate(() => [window.draws, document.querySelector('#solar-observation-image').style.transform]);
   const still = await archive();
   assert.match(still[1], /scale\(1\.25\)/);
@@ -325,7 +349,15 @@ async function keyboard() {
     assert.fail('Cannot tab to ' + selector);
   }
   assert.equal(await canvas.getAttribute('tabindex'), null);
-  await tabTo('#solar-inspect');
+  await frame();
+  const overview = await skyPixels(p);
+  await tabTo('#solar-stars');
+  assert(await p.getByRole('checkbox', { name: 'Illustrative stars' }).isChecked());
+  await key('Space');
+  assert(await p.locator('#solar-sky').isHidden());
+  await key('Space');
+  assert(await skyPixels(p) === overview);
+  await tabTo('#solar-inspect', 'Shift+Tab');
   await key('Enter');
   assert(await focused('#solar-inspect'));
   await tabTo('button[data-body="saturn"]');
@@ -350,7 +382,10 @@ async function keyboard() {
     await key(back);
     same(await frame(), home);
   }
+  const initial = await skyPixels(p);
   await key('ArrowLeft');
+  const rotated = await skyPixels(p);
+  assert(rotated !== initial, 'Rotate the sky with the camera');
   const turned = await frame();
   await key('Shift+Equal');
   same(await frame(), turned, home.d * .8);
@@ -358,7 +393,9 @@ async function keyboard() {
   same(await frame(), turned, 2.7);
   for (let i = 0; i < 13; i++) await key('-');
   same(await frame(), turned, 32);
+  assert(await skyPixels(p) === rotated, 'Dolly zoom must not move the stars');
   await key('Home');
+  assert(await skyPixels(p) === initial, 'Reset must restore the same stars');
   same(await frame(), home);
   await key('Tab');
   assert(await focused('#solar-zoom-out'));
@@ -417,6 +454,8 @@ try {
   await p.setViewportSize(phone);
   assert(await p.locator('#solar-png').isHidden());
   assert(await p.locator('#solar-transparent').isHidden());
+  assert(await p.locator('#solar-sky').isHidden());
+  assert(await p.locator('#solar-stars').isHidden());
   assert.equal(await p.locator('#solar-viewport [tabindex="0"]').count(), 0);
   assert.match(await p.locator('#solar-caption').innerText(), /WebGL is unavailable/);
   await p.close();

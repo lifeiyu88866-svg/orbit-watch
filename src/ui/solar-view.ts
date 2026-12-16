@@ -7,6 +7,7 @@ import {
   type SolarBody, type SolarId, type SolarScale, type SolarVec,
 } from '../orbit/solar-system';
 import { makeSolarBodyGeometry, makeSaturnRingGeometry } from '../scene/solar-geometry';
+import { makeSolarSky } from '../scene/solar-sky';
 import { buildSolarLimb } from '../scene/solar-atmosphere';
 import {
   addEarthNight, addSaturnRingShadow, makeEarthClouds, makeSaturnRingMaterial,
@@ -57,6 +58,11 @@ export function mountSolarView(hooks: Hooks) {
   const timeInput = get<HTMLInputElement>('clock');
   const error = get('jump-error');
   const viewport = get('viewport');
+  const starsControl = get('stars-control');
+  const stars = get<HTMLInputElement>('stars');
+  const sky = get<HTMLCanvasElement>('sky');
+  let drawSky: ReturnType<typeof makeSolarSky>;
+  stars.addEventListener('change', updateSky);
   const retry = get<HTMLButtonElement>('retry');
   let retryFailed: (() => void) | null = null;
   let retrying = false;
@@ -293,6 +299,13 @@ export function mountSolarView(hooks: Hooks) {
     }
   }
 
+  // Separate screen layer keeps both model PNG formats unchanged.
+  function updateSky() {
+    const hidden = starsControl.hidden || !stars.checked;
+    if (sky.hidden !== hidden) sky.hidden = hidden;
+    if (!hidden && renderer) drawSky?.(camera, renderer.domElement, renderer.getPixelRatio());
+  }
+
   function render() {
     if (!dialog.open || !renderer || observation.isArchive()) return;
     if (mode === 'orbit') {
@@ -301,6 +314,7 @@ export function mountSolarView(hooks: Hooks) {
       halo.quaternion.copy(camera.quaternion);
       halo.scale.setScalar(radius[selected.id] * 3.35);
     }
+    updateSky();
     renderer.render(scene, camera);
     patchLabels();
   }
@@ -414,6 +428,7 @@ export function mountSolarView(hooks: Hooks) {
       if (cameraActive() && event.cancelable) event.preventDefault();
     }, { passive: false });
     viewport.prepend(renderer.domElement);
+    drawSky ??= makeSolarSky(sky);
     controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = false;
     controls.enablePan = false;
@@ -681,6 +696,9 @@ export function mountSolarView(hooks: Hooks) {
     inspectButton.setAttribute('aria-pressed', String(mode === 'inspect'));
     get('top-view').textContent = t('俯视', 'Top view');
     get('reset-view').textContent = t('重置视角', 'Reset view');
+    get('stars-label').textContent = t('星空（示意）', 'Illustrative stars');
+    starsControl.hidden = !drawSky || viewError || !!archive;
+    if (starsControl.hidden) sky.hidden = true;
     copy.hidden = mode !== 'inspect' || !!archive || viewError;
     copy.textContent = localLink
       ? t('复制链接（仅限本机）', 'Copy link (this device only)') : t('复制视图链接', 'Copy view link');
@@ -913,6 +931,7 @@ export function mountSolarView(hooks: Hooks) {
     renderer?.dispose();
     renderer?.forceContextLoss();
     renderer = null;
+    sky.width = sky.height = 0;
     pointer = null;
     if (!handingOff) open.focus();
   });
