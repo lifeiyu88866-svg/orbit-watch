@@ -499,6 +499,9 @@
         <div id="solar-copy-status" role="status"></div>
         <input id="solar-link" type="text" readonly hidden aria-describedby="solar-copy-status" />
         <div id="solar-bodies" class="solar-bodies" role="group" aria-label="Solar system bodies"></div>
+        <div id="solar-belt" role="group" hidden>
+          <label><input id="solar-dust" type="checkbox" checked /><span id="solar-belt-label"></span></label>
+        </div>
         <div id="solar-spectrum" class="solar-spectrum" role="group" hidden></div>
         <div id="solar-replay-panel" class="solar-replay-panel" hidden>
           <button id="solar-replay-toggle" class="ghost" type="button">Flare replay</button>
@@ -541,6 +544,7 @@
               <div><dt id="solar-distance-title">Distance from Sun</dt><dd id="solar-distance"></dd></div>
               <div><dt id="solar-period-title">Orbital period</dt><dd id="solar-period"></dd></div>
             </dl>
+            <small id="solar-epoch" hidden></small>
             <label class="solar-phase" id="solar-phase-field" hidden>
               <span id="solar-phase-label">Lighting angle</span><output id="solar-phase-value" for="solar-phase"></output>
               <input id="solar-phase" type="range" min="15" max="160" step="1" aria-labelledby="solar-phase-label">

@@ -572,6 +572,12 @@ body.solid #city-go, body.solid .step {
 .solar-chip { flex: 0 0 auto; min-height: 38px; white-space: nowrap; font-size: 13px; }
 .solar-chip::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; vertical-align: 1px;
   border-radius: 50%; background-color: var(--body-tint); }
+#solar-belt:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 8px; }
+#solar-belt label, #solar-belt button { min-height: 44px; font-size: 13px; padding: 0 7px; }
+#solar-belt label:not([hidden]) { display: flex; gap: 5px; align-items: center; cursor: pointer; }
+#solar-inspect:disabled { opacity: .55; cursor: not-allowed; }
+#solar-dust { width: 18px; height: 18px; margin: 0; }
+#solar-epoch { color: #b4ddf5; line-height: 1.45; }
 .solar-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 227px); gap: 10px; }
 #solar-sky, .solar-viewport { grid-area: 1 / 1; min-width: 0; height: clamp(268px, 53dvh, 510px); }
 #solar-sky {

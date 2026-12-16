@@ -7,6 +7,7 @@ import {
   type SolarBody, type SolarId, type SolarScale, type SolarVec,
 } from '../orbit/solar-system';
 import { makeSolarBodyGeometry, makeSaturnRingGeometry } from '../scene/solar-geometry';
+import { MAIN_BELT, beltPosition, type BeltBody } from '../orbit/main-belt';
 import { makeSolarSky } from '../scene/solar-sky';
 import { buildSolarLimb } from '../scene/solar-atmosphere';
 import {
@@ -29,6 +30,9 @@ interface Hooks {
   now(): void;
   earthMoon(): void;
 }
+const bodies = [...SOLAR_BODIES, ...MAIN_BELT];
+type Overview = SolarBody | BeltBody;
+type Id = Overview['id'];
 type Mode = 'orbit' | 'inspect';
 
 const viewportFit = (aspect: number) => THREE.MathUtils.clamp(aspect, .53, 1);
@@ -80,6 +84,9 @@ export function mountSolarView(hooks: Hooks) {
   const earthMoon = get<HTMLButtonElement>('earth-moon');
   const scaleControl = get<HTMLSelectElement>('scale');
   const credits = get('credit');
+  const belt = get('belt');
+  const dust = get<HTMLInputElement>('dust');
+  let minor: BeltBody | undefined;
   const planetNav = get('bodies');
   const phase = get<HTMLInputElement>('phase');
   const terrainControl = get<HTMLSelectElement>('terrain');
@@ -98,7 +105,7 @@ export function mountSolarView(hooks: Hooks) {
   const camera = new THREE.PerspectiveCamera(42, 1, .012, 180);
   const orbitGroup = new THREE.Group();
   const detailGroup = new THREE.Group();
-  const bodyNodes = new Map<SolarId, { mesh: THREE.Mesh; line: THREE.Line | null; tag: HTMLElement; chip: HTMLButtonElement }>();
+  const bodyNodes = new Map<Id, { mesh: THREE.Mesh; line: THREE.Line | null; tag: HTMLElement; chip: HTMLButtonElement }>();
   const textures = new Map<string, Promise<THREE.Texture>>();
   const loader = new THREE.TextureLoader();
   let renderer: THREE.WebGLRenderer | null = null;
@@ -106,8 +113,8 @@ export function mountSolarView(hooks: Hooks) {
   let mode: Mode = 'orbit';
   let scale: SolarScale = 'compact';
   let selected: SolarBody = SOLAR_BODIES.find((body) => body.id === 'earth')!;
-  let paths = new Map<SolarId, SolarVec[]>();
-  let positions = new Map<SolarId, SolarVec>();
+  let paths = new Map<Id, SolarVec[]>();
+  let positions = new Map<Id, SolarVec>();
   let orbitAt = Number.NaN;
   let lastTime = Number.NaN;
   let loadToken = 0;
@@ -116,7 +123,7 @@ export function mountSolarView(hooks: Hooks) {
   let viewError = false;
   let handingOff = false;
   const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;
-  const label = (b: SolarBody) => t(b.zh, b.en);
+  const label = (b: Overview) => t(b.zh, b.en);
 
   function closeJump() {
     form.hidden = true;
@@ -247,10 +254,9 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   const markers = new THREE.SphereGeometry(1, 24, 16);
-  const radius: Record<SolarId, number> = { sun: .55, mercury: .14, venus: .2, earth: .22, mars: .17, jupiter: .42, saturn: .35, uranus: .26, neptune: .24 };
-  for (const b of SOLAR_BODIES) {
+  const radius: Record<Id, number> = { ceres: .26, vesta: .24, sun: .55, mercury: .14, venus: .2, earth: .22, mars: .17, jupiter: .42, saturn: .35, uranus: .26, neptune: .24 };
+  for (const b of bodies) {
     const mesh = new THREE.Mesh(markers, new THREE.MeshBasicMaterial({ color: b.color }));
-    mesh.scale.setScalar(radius[b.id]);
     orbitGroup.add(mesh);
     const line = b.days
       ? new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: b.color, transparent: true, opacity: .25 }))
@@ -266,9 +272,27 @@ export function mountSolarView(hooks: Hooks) {
     chip.dataset.body = b.id;
     chip.style.setProperty('--body-tint', `#${b.color.toString(16).padStart(6, '0')}`);
     chip.addEventListener('click', () => choose(b));
-    planetNav.append(chip);
+    ('a' in b ? belt : planetNav).append(chip);
     bodyNodes.set(b.id, { mesh, line, tag, chip });
   }
+
+  // Fixed illustrative cross-section. Prefixes stay evenly spread as the view zooms.
+  let seed = 41;
+  const rand = () => (seed = Math.imul(seed, 16807) >>> 0) / 2 ** 32;
+  const colors: number[] = [];
+  const samples = Array.from({ length: 1200 }, (_, j) => {
+    const angle = j * 2.39996323;
+    const r = 2.1 + (j % 3) * .43 + rand() * .36;
+    const height = (rand() - rand()) * (j % 4 ? .32 : .76);
+    new THREE.Color(j % 4 ? 0xd2b497 : 0x93bfdb).multiplyScalar(.3 + .7 * rand()).toArray(colors, j * 3);
+    return { x: r * Math.cos(angle), y: height, z: r * Math.sin(angle) };
+  });
+  const grains = new THREE.Points(new THREE.BufferGeometry(),
+    new THREE.PointsMaterial({ size: 1.3, sizeAttenuation: false, vertexColors: true, transparent: true,
+      opacity: .63, depthWrite: false }));
+  grains.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  orbitGroup.add(grains);
+  dust.addEventListener('change', () => choose(selected));
 
   const halo = new THREE.Mesh(
     new THREE.RingGeometry(.33, .43, 40),
@@ -282,9 +306,10 @@ export function mountSolarView(hooks: Hooks) {
     if (mode !== 'orbit' || !renderer) return;
     const w = viewport.clientWidth, h = viewport.clientHeight;
     const placed: { x: number; y: number }[] = [];
-    const priority = [selected, SOLAR_BODIES[0], ...SOLAR_BODIES].filter((b, i, all) => all.indexOf(b) === i);
+    const priority = [minor ?? selected, SOLAR_BODIES[0], ...bodies].filter((b, i, all) => all.indexOf(b) === i);
     for (const b of priority) {
       const node = bodyNodes.get(b.id)!;
+      if (!node.mesh.visible) { node.tag.hidden = true; continue; }
       const clip = node.mesh.position.clone().project(camera);
       const x = (clip.x * .5 + .5) * w;
       const y = (1 - clip.y) * .5 * h;
@@ -309,10 +334,19 @@ export function mountSolarView(hooks: Hooks) {
   function render() {
     if (!dialog.open || !renderer || observation.isArchive()) return;
     if (mode === 'orbit') {
-      const mesh = bodyNodes.get(selected.id)!.mesh;
+      const id = (minor ?? selected).id;
+      const mesh = bodyNodes.get(id)!.mesh;
+      // CSS pixels per scene unit at the Sun. Limit crowding in the inner-system view.
+      const pixels = renderer.domElement.height * camera.projectionMatrix.elements[5]
+        / (2 * renderer.getPixelRatio() * camera.position.length());
+      const count = pixels ** 2 * (scale === 'compact' ? 7 : .8);
+      grains.geometry.setDrawRange(0, Math.min(samples.length, Math.ceil(count)));
+      for (const [key, node] of bodyNodes) {
+        node.mesh.scale.setScalar(minor ? Math.min(radius[key], 4 / pixels) : radius[key]);
+      }
       halo.position.copy(mesh.position);
       halo.quaternion.copy(camera.quaternion);
-      halo.scale.setScalar(radius[selected.id] * 3.35);
+      halo.scale.setScalar(minor ? 18 / pixels : radius[id] * 3.35);
     }
     updateSky();
     renderer.render(scene, camera);
@@ -364,7 +398,7 @@ export function mountSolarView(hooks: Hooks) {
       controls.minDistance = isSaturn ? 2.7 : 1.35;
       controls.maxDistance = 32;
     } else {
-      const spread = scale === 'distance' ? 31 : 25;
+      const spread = scale === 'distance' ? (minor ? 5.6 : 31) : (minor ? 15.5 : 25);
       const fit = (spread * 1.14) / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) / portrait;
       if (overhead) camera.position.set(0, fit, .003);
       else camera.position.set(spread * .27, fit * .80, fit * .55);
@@ -444,10 +478,12 @@ export function mountSolarView(hooks: Hooks) {
       pointer = null;
       if (moved > 5) return;
       const rect = renderer.domElement.getBoundingClientRect();
-      let closest: SolarBody | null = null;
+      let closest: Overview | null = null;
       let threshold = 23;
-      for (const body of SOLAR_BODIES) {
-        const point = bodyNodes.get(body.id)!.mesh.position.clone().project(camera);
+      for (const body of bodies) {
+        const { mesh } = bodyNodes.get(body.id)!;
+        if (!mesh.visible) continue;
+        const point = mesh.position.clone().project(camera);
         const x = rect.left + (point.x + 1) / 2 * rect.width;
         const y = rect.top + (1 - point.y) / 2 * rect.height;
         const d = Math.hypot(event.clientX - x, event.clientY - y);
@@ -648,7 +684,9 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function mapOrbits() {
-    for (const b of SOLAR_BODIES) {
+    grains.geometry.setFromPoints(samples.map(p => vector(mapSolarPosition(p, scale))));
+    grains.geometry.computeBoundingSphere();
+    for (const b of bodies) {
       const node = bodyNodes.get(b.id)!;
       const p = positions.get(b.id);
       if (p) node.mesh.position.copy(vector(mapSolarPosition(p, scale)));
@@ -688,7 +726,15 @@ export function mountSolarView(hooks: Hooks) {
     }
     open.textContent = t('太阳系', 'Solar system');
     get('title').textContent = t('太阳系', 'Solar system');
-    get('subtitle').textContent = t('太阳与八大行星 · 同一模拟时钟', 'The Sun and eight planets · one simulation clock');
+    get('subtitle').textContent = t('太阳、八大行星与小行星带 · 同一模拟时钟', 'Sun, eight planets and asteroid belt · one clock');
+    const current = minor ?? selected;
+    belt.hidden = mode !== 'orbit';
+    grains.visible = dust.checked && paths.size > 0;
+    labelLayer.hidden = viewError || mode !== 'orbit';
+    belt.setAttribute('aria-label', t('小行星带', 'Asteroid belt'));
+    get('belt-label').textContent = t('小行星带', 'Main belt');
+    dust.parentElement!.hidden = viewError;
+    inspectButton.disabled = !!minor;
     close.setAttribute('aria-label', t('关闭太阳系', 'Close solar system'));
     orbitButton.textContent = t('轨道总览', 'Orbit overview');
     inspectButton.textContent = t('行星近景', 'Close-up');
@@ -769,14 +815,26 @@ export function mountSolarView(hooks: Hooks) {
     scaleControl.options[0].text = t('易读距离', 'Easy-to-read spacing');
     scaleControl.options[1].text = t('线性距离（AU）', 'Linear distance (AU)');
     scaleControl.setAttribute('aria-label', t('轨道比例', 'Orbit scale'));
-    earthMoon.hidden = selected.id !== 'earth';
+    earthMoon.hidden = current.id !== 'earth';
     earthMoon.textContent = t('打开地月系统', 'Open Earth–Moon');
-    get('selected').textContent = label(selected);
+    get('selected').textContent = label(current);
+    const epoch = get('epoch');
+    epoch.hidden = !minor;
+    if (minor) {
+      const year = new Date(lastTime).getUTCFullYear();
+      const outside = year < 2025 || year > 2027;
+      epoch.textContent = (outside ? t('超期外推 · ', 'Extrapolated · ') : '')
+        + t('日心 J2000 黄道 · 两体近似，适用于 2025–2027 年。', 'Heliocentric J2000 ecliptic · two-body estimate for 2025–27. ')
+        + 'JPL SBDB · JD 2461200.5 TDB';
+    }
     get('description').textContent = archive ? t(archive.zhNote, archive.enNote)
       : mode === 'inspect' && selected.id === 'sun'
         ? t('看到的是太阳发光的光球层。三维纹理用于示意，不代表任何一刻的黑子或耀斑。',
           'This shows the bright photosphere. The 3D texture is illustrative, not a record of sunspots or flares at a particular time.')
-        : t(selected.noteZh, selected.noteEn);
+      : minor ? (minor.id === 'ceres' ? t('矮行星', 'Dwarf planet') : t('小行星', 'Asteroid'))
+        + t(' · 仅轨道总览', ' · Orbit overview only')
+        + t(' · 倾角 ', ' · Inclination ') + number(minor.i, 2) + '°'
+      : t(selected.noteZh, selected.noteEn);
     get('observation-details').hidden = !archive;
     if (archive) {
       get('observation-instrument').textContent = archive.instrument;
@@ -787,15 +845,15 @@ export function mountSolarView(hooks: Hooks) {
       credit.href = archive.source;
       credit.textContent = t('NASA/SDO · 原始观测与出处', 'NASA/SDO · observation and credit');
     }
-    get('diameter-title').textContent = t('赤道直径', 'Equatorial diameter');
+    get('diameter-title').textContent = minor ? t('有效直径', 'Effective diameter') : t('赤道直径', 'Equatorial diameter');
     get('distance-title').textContent = t('距太阳', 'Distance from Sun');
     get('period-title').textContent = t('公转周期', 'Orbital period');
-    get('diameter').textContent = `${number(selected.radius * 2, 0)} km`;
-    const entry = positions.get(selected.id);
-    get('distance').textContent = selected.id === 'sun' || !entry ? '—' : `${number(distanceAU(entry), 3)} AU`;
-    get('period').textContent = !selected.days ? '—'
-      : selected.days > 366 ? t(`${number(selected.days / 365.256, 2)} 年`, `${number(selected.days / 365.256, 2)} yr`)
-        : t(`${number(selected.days, 2)} 天`, `${number(selected.days, 2)} d`);
+    get('diameter').textContent = `${minor ? minor.diameter : number(selected.radius * 2, 0)} km`;
+    const entry = positions.get(current.id);
+    get('distance').textContent = current.id === 'sun' || !entry ? '—' : `${number(distanceAU(entry), 3)} AU`;
+    get('period').textContent = !current.days ? '—'
+      : current.days > 366 ? t(`${number(current.days / 365.256, 2)} 年`, `${number(current.days / 365.256, 2)} yr`)
+        : t(`${number(current.days, 2)} 天`, `${number(current.days, 2)} d`);
     get('mode-note').textContent = sunReplay
       ? t('NASA/SDO 耀斑回放 · 加速', 'NASA/SDO flare replay · time-lapse')
       : archive
@@ -822,7 +880,8 @@ export function mountSolarView(hooks: Hooks) {
       : viewError
       ? t('此设备无法开启 WebGL。仍可切换天体、查看尺寸和轨道数据。', 'WebGL is unavailable. You can still switch bodies and read their measurements.')
       : mode === 'orbit'
-        ? monthSpan()
+        ? monthSpan() + (dust.checked ? t(' 小行星带散点为示意，谷神星与灶神星按轨道根数推算。',
+          ' Belt dots are illustrative. Ceres and Vesta use orbital elements.') : '')
         : viewport.dataset.texture === 'preview-only'
           ? t('高清日间贴图未加载，当前显示较低分辨率的地球预览。', 'The full day map is unavailable. Showing a lower-resolution Earth preview.')
         : viewport.dataset.texture === 'fallback'
@@ -831,9 +890,14 @@ export function mountSolarView(hooks: Hooks) {
             ? t('部分细节图层未加载。可旋转、缩放查看其余内容。', 'Some detail layers could not load. Rotate or zoom to inspect the available view.')
             : t('拖动旋转，双指或 + / − 缩放。近景各自取景，纹理与光照不是实时状态。',
               'Drag to orbit, pinch or use + / − to zoom. Views are framed independently; textures and lighting are illustrative.');
-    for (const b of SOLAR_BODIES) {
+    for (const b of bodies) {
       const node = bodyNodes.get(b.id)!;
-      const active = b.id === selected.id;
+      const active = b.id === current.id;
+      if ('a' in b) {
+        node.mesh.visible = dust.checked;
+        node.chip.hidden = !dust.checked && !viewError;
+        node.line!.visible = active;
+      }
       node.tag.textContent = label(b);
       node.tag.classList.toggle('is-active', active);
       node.chip.textContent = label(b);
@@ -857,26 +921,33 @@ export function mountSolarView(hooks: Hooks) {
     if (force) { clearLink(); closeJump(); }
     lastTime = time;
     const date = new Date(time);
-    for (const b of SOLAR_BODIES) {
-      const p = heliocentricSceneAU(b, date);
+    for (const b of bodies) {
+      const p = 'a' in b ? beltPosition(b, date) : heliocentricSceneAU(b, date);
       positions.set(b.id, p);
       bodyNodes.get(b.id)!.mesh.position.copy(vector(mapSolarPosition(p, scale)));
     }
     if (mode === 'orbit' && (!Number.isFinite(orbitAt) || Math.abs(time - orbitAt) > 180 * SOLAR_DAY_MS)) {
       paths = new Map(SOLAR_BODIES.map((b) => [b.id, sampleSolarOrbit(b, date)]));
       orbitAt = time;
+      for (const b of MAIN_BELT) {
+        paths.set(b.id, Array.from({ length: 97 }, (_, j) =>
+          beltPosition(b, new Date(time + b.days * SOLAR_DAY_MS * j / 96))));
+      }
       mapOrbits();
     }
     paintText();
     render();
   }
 
-  function choose(body: SolarBody) {
+  function choose(body: Overview) {
     clearLink();
-    selected = body;
+    const wasMinor = !!minor;
+    if ('a' in body) minor = body;
+    else { minor = undefined; selected = body; }
     if (mode === 'inspect' && !viewError) { showDetail(); home(); }
     paintText();
-    render();
+    if (wasMinor !== !!minor) home();
+    else render();
   }
 
   function setMode(value: Mode) {
@@ -884,7 +955,6 @@ export function mountSolarView(hooks: Hooks) {
     mode = value;
     viewport.dataset.view = mode;
     orbitGroup.visible = mode === 'orbit';
-    labelLayer.hidden = mode !== 'orbit';
     detailGroup.visible = mode === 'inspect';
     if (mode === 'inspect' && !viewError) showDetail();
     else {
@@ -907,6 +977,7 @@ export function mountSolarView(hooks: Hooks) {
     }
     observer.observe(viewport);
     if (body) {
+      minor = undefined;
       selected = body;
       observation.sync(false, hooks.language());
       if (mode !== 'inspect') return setMode('inspect');

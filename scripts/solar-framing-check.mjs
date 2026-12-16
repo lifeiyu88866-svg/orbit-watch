@@ -11,8 +11,8 @@ const browser = await chromium.launch({
 const phone = { width: 360, height: 844 }, wide = { width: 844, height: 360 };
 const errors = [];
 
-async function open(viewport, mobile, noContext = false) {
-  const p = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, locale: 'en-US', serviceWorkers: 'block' });
+async function open(viewport, mobile, noContext = false, locale = 'en-US') {
+  const p = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, locale, serviceWorkers: 'block' });
   p.on('pageerror', e => errors.push(String(e)));
   await p.route('**/*', r => new URL(r.request().url()).origin === base.origin ? r.continue() : r.abort());
   await p.clock.setFixedTime(new Date('2028-02-29T23:59:57.123Z'));
@@ -29,6 +29,11 @@ async function open(viewport, mobile, noContext = false) {
     // Read the actual draw of a mesh centered on the target (Sun in overview).
     // Its view-space depth gives distance, the normalized third row gives direction.
     const gl = WebGL2RenderingContext.prototype, draw = gl.drawElements;
+    const arrays = gl.drawArrays;
+    gl.drawArrays = function (mode, start, count) {
+      if (mode === this.POINTS && this.canvas.parentElement?.id === 'solar-viewport') window.grains = count;
+      arrays.call(this, mode, start, count);
+    };
     window.draws = 0;
     gl.drawElements = function (...args) {
       if (this.canvas.parentElement?.id === 'solar-viewport') {
@@ -443,7 +448,55 @@ async function desktop() {
   await p.close();
 }
 
+async function belt(locale, fallback = false) {
+  const { p, press, frame } = await open({ width: 320, height: 700 }, true, fallback, locale);
+  const zh = locale === 'zh-CN';
+  const chip = id => 'button[data-body=' + id + ']';
+  const text = id => p.locator('#solar-' + id).innerText();
+  if (!fallback) {
+    await frame();
+    assert(await p.evaluate(() => window.grains > 0));
+    await press('#solar-belt-label');
+    assert(await p.locator(chip('ceres')).isHidden());
+    assert(await p.locator('#solar-sky').isVisible());
+    await press('#solar-belt-label');
+  }
+  await press(chip('ceres'));
+  assert.match(await text('epoch'), zh ? /超期外推/ : /Extrapolated/);
+  await press('#solar-jump');
+  await p.locator('#solar-date').fill('2026-12-14');
+  await p.locator('#solar-clock').fill('09:02');
+  await press('#solar-apply');
+  for (const id of ['ceres', 'vesta']) {
+    const first = id === 'ceres';
+    await press(chip(id));
+    assert.match(await text('description'), first ? /矮行星|Dwarf planet/ : /小行星|Asteroid/);
+    assert.equal(await text('distance'), first ? '2.62 AU' : '2.514 AU');
+    assert(await p.locator('#solar-inspect').isDisabled());
+    assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
+    const pos = () => p.locator('#solar-labels [data-body=' + id + ']').evaluate(e => [e.offsetLeft, e.offsetTop]);
+    const start = await pos();
+    await press('#solar-month-forward');
+    assert.notEqual(await text('distance'), first ? '2.62 AU' : '2.514 AU');
+    if (!fallback) {
+      assert.notDeepEqual(await pos(), start);
+      assert(await p.evaluate(() => window.grains > 30 && window.grains <= 1200));
+    }
+    await press('#solar-month-back');
+    await p.locator('#solar-scale').selectOption(first ? 'distance' : 'compact');
+  }
+  await press(chip('saturn'));
+  assert(await p.locator('#solar-inspect').isEnabled());
+  await press('#solar-inspect');
+  assert(await p.locator('#solar-belt').isHidden());
+  await p.close();
+  console.log('PASS belt', locale, { fallback });
+}
+
 try {
+  await belt('zh-CN');
+  await belt('en-US');
+  await belt('zh-CN', true);
   await retryDetails();
   await keyboard();
   await mobile();
