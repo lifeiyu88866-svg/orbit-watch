@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import { distanceAU, heliocentricSceneAU, mapSolarPosition, sampleSolarOrbit, SOLAR_BODIES, type SolarId } from '../src/orbit/solar-system';
+import { distanceAU, heliocentricSceneAU, mapSolarPosition, sampleSolarOrbit, PLUTO, SOLAR_BODIES, type SolarId } from '../src/orbit/solar-system';
 
 const date = new Date('2026-12-14T09:00:00Z');
 const get = (id: SolarId) => SOLAR_BODIES.find((b) => b.id === id)!;
@@ -9,6 +9,18 @@ describe('solar system scene data', () => {
     expect(SOLAR_BODIES.map((body) => body.id))
       .toEqual(['sun', 'mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune']);
     expect(heliocentricSceneAU(get('sun'), date)).toEqual({x:0,y:0,z:0});
+  });
+
+  it('matches the JPL Pluto centre and samples its distant orbit throughout the UTC range', () => {
+    // JPL DE440s (9 - 10) + PLU060 (999 relative to 9), J2000 ecliptic AU.
+    const p = heliocentricSceneAU(PLUTO, new Date('2026-12-14T09:02Z'));
+    expect(Math.hypot(p.x - 20.16321296, -p.z + 29.29064142, p.y + 2.69744975)).toBeLessThan(.002);
+    for (const year of [1957, 2100]) {
+      const path = sampleSolarOrbit(PLUTO, new Date(Date.UTC(year, 0))).map(distanceAU);
+      expect(Math.min(...path)).toBeGreaterThan(29);
+      expect(Math.max(...path)).toBeGreaterThan(49);
+      expect(Math.max(...path)).toBeLessThan(50);
+    }
   });
 
   it('computes finite heliocentric distances in AU in a solar-centred frame', () => {

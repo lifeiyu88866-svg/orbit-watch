@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Lang } from '../i18n';
 import {
   distanceAU, heliocentricSceneAU, mapSolarPosition, sampleSolarOrbit, SATURN_RING_INNER_KM, SATURN_RING_OUTER_KM,
-  SOLAR_BODIES, SOLAR_DAY_MS,
+  PLUTO, SOLAR_BODIES, SOLAR_DAY_MS,
   type SolarBody, type SolarId, type SolarScale, type SolarVec,
 } from '../orbit/solar-system';
 import { makeSolarBodyGeometry, makeSaturnRingGeometry } from '../scene/solar-geometry';
@@ -30,8 +30,8 @@ interface Hooks {
   now(): void;
   earthMoon(): void;
 }
-const bodies = [...SOLAR_BODIES, ...MAIN_BELT];
-type Overview = SolarBody | BeltBody;
+const bodies = [...SOLAR_BODIES, ...MAIN_BELT, PLUTO];
+type Overview = SolarBody | BeltBody | typeof PLUTO;
 type Id = Overview['id'];
 type Mode = 'orbit' | 'inspect';
 
@@ -86,7 +86,7 @@ export function mountSolarView(hooks: Hooks) {
   const credits = get('credit');
   const belt = get('belt');
   const dust = get<HTMLInputElement>('dust');
-  let minor: BeltBody | undefined;
+  let minor: BeltBody | typeof PLUTO | undefined;
   const planetNav = get('bodies');
   const phase = get<HTMLInputElement>('phase');
   const terrainControl = get<HTMLSelectElement>('terrain');
@@ -254,7 +254,7 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   const markers = new THREE.SphereGeometry(1, 24, 16);
-  const radius: Record<Id, number> = { ceres: .26, vesta: .24, sun: .55, mercury: .14, venus: .2, earth: .22, mars: .17, jupiter: .42, saturn: .35, uranus: .26, neptune: .24 };
+  const radius: Record<Id, number> = { pluto: .28, ceres: .26, vesta: .24, sun: .55, mercury: .14, venus: .2, earth: .22, mars: .17, jupiter: .42, saturn: .35, uranus: .26, neptune: .24 };
   for (const b of bodies) {
     const mesh = new THREE.Mesh(markers, new THREE.MeshBasicMaterial({ color: b.color }));
     orbitGroup.add(mesh);
@@ -272,7 +272,10 @@ export function mountSolarView(hooks: Hooks) {
     chip.dataset.body = b.id;
     chip.style.setProperty('--body-tint', `#${b.color.toString(16).padStart(6, '0')}`);
     chip.addEventListener('click', () => choose(b));
-    ('a' in b ? belt : planetNav).append(chip);
+    if (b.id === 'pluto') {
+      chip.style.minHeight = '44px';
+      starsControl.after(chip);
+    } else ('a' in b ? belt : planetNav).append(chip);
     bodyNodes.set(b.id, { mesh, line, tag, chip });
   }
 
@@ -292,7 +295,7 @@ export function mountSolarView(hooks: Hooks) {
       opacity: .63, depthWrite: false }));
   grains.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   orbitGroup.add(grains);
-  dust.addEventListener('change', () => choose(selected));
+  dust.addEventListener('change', () => choose(minor?.id === 'pluto' ? minor : selected));
 
   const halo = new THREE.Mesh(
     new THREE.RingGeometry(.33, .43, 40),
@@ -342,7 +345,8 @@ export function mountSolarView(hooks: Hooks) {
       const count = pixels ** 2 * (scale === 'compact' ? 7 : .8);
       grains.geometry.setDrawRange(0, Math.min(samples.length, Math.ceil(count)));
       for (const [key, node] of bodyNodes) {
-        node.mesh.scale.setScalar(minor ? Math.min(radius[key], 4 / pixels) : radius[key]);
+        node.mesh.scale.setScalar(key === 'pluto' && key === id ? 3 / pixels
+          : minor ? Math.min(radius[key], 4 / pixels) : radius[key]);
       }
       halo.position.copy(mesh.position);
       halo.quaternion.copy(camera.quaternion);
@@ -390,6 +394,9 @@ export function mountSolarView(hooks: Hooks) {
     const portrait = viewportFit(camera.aspect);
     controls.target.set(0, 0, 0);
     camera.up.set(0, 1, 0);
+    const outer = minor?.id === 'pluto';
+    camera.far = outer ? 420 : 180;
+    camera.updateProjectionMatrix();
     if (mode === 'inspect') {
       focusYaw = 0;
       const isSaturn = selected.id === 'saturn';
@@ -398,12 +405,13 @@ export function mountSolarView(hooks: Hooks) {
       controls.minDistance = isSaturn ? 2.7 : 1.35;
       controls.maxDistance = 32;
     } else {
-      const spread = scale === 'distance' ? (minor ? 5.6 : 31) : (minor ? 15.5 : 25);
+      // Allow for Pluto's ~49 AU aphelion plus the label, even in portrait.
+      const spread = scale === 'distance' ? (outer ? 55 : minor ? 5.6 : 31) : (outer ? 32 : minor ? 15.5 : 25);
       const fit = (spread * 1.14) / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) / portrait;
       if (overhead) camera.position.set(0, fit, .003);
       else camera.position.set(spread * .27, fit * .80, fit * .55);
       controls.minDistance = 1.8;
-      controls.maxDistance = 230;
+      controls.maxDistance = outer ? 350 : 230;
     }
     controls.update();
     if (mode === 'inspect') syncSun();
@@ -726,7 +734,7 @@ export function mountSolarView(hooks: Hooks) {
     }
     open.textContent = t('太阳系', 'Solar system');
     get('title').textContent = t('太阳系', 'Solar system');
-    get('subtitle').textContent = t('太阳、八大行星与小行星带 · 同一模拟时钟', 'Sun, eight planets and asteroid belt · one clock');
+    get('subtitle').textContent = t('太阳、八大行星与小天体 · 同一模拟时钟', 'Sun, eight planets and smaller worlds · one clock');
     const current = minor ?? selected;
     belt.hidden = mode !== 'orbit';
     grains.visible = dust.checked && paths.size > 0;
@@ -820,7 +828,10 @@ export function mountSolarView(hooks: Hooks) {
     get('selected').textContent = label(current);
     const epoch = get('epoch');
     epoch.hidden = !minor;
-    if (minor) {
+    if (minor?.id === 'pluto') {
+      epoch.textContent = t('日心 J2000 黄道 · 约 248 年的采样轨道', 'Heliocentric J2000 ecliptic · sampled ~248-year path')
+        + ' · Astronomy Engine';
+    } else if (minor) {
       const year = new Date(lastTime).getUTCFullYear();
       const outside = year < 2025 || year > 2027;
       epoch.textContent = (outside ? t('超期外推 · ', 'Extrapolated · ') : '')
@@ -831,9 +842,9 @@ export function mountSolarView(hooks: Hooks) {
       : mode === 'inspect' && selected.id === 'sun'
         ? t('看到的是太阳发光的光球层。三维纹理用于示意，不代表任何一刻的黑子或耀斑。',
           'This shows the bright photosphere. The 3D texture is illustrative, not a record of sunspots or flares at a particular time.')
-      : minor ? (minor.id === 'ceres' ? t('矮行星', 'Dwarf planet') : t('小行星', 'Asteroid'))
+      : minor ? (minor.id !== 'vesta' ? t('矮行星', 'Dwarf planet') : t('小行星', 'Asteroid'))
         + t(' · 仅轨道总览', ' · Orbit overview only')
-        + t(' · 倾角 ', ' · Inclination ') + number(minor.i, 2) + '°'
+        + ('i' in minor ? t(' · 倾角 ', ' · Inclination ') + number(minor.i, 2) + '°' : '')
       : t(selected.noteZh, selected.noteEn);
     get('observation-details').hidden = !archive;
     if (archive) {
@@ -845,7 +856,8 @@ export function mountSolarView(hooks: Hooks) {
       credit.href = archive.source;
       credit.textContent = t('NASA/SDO · 原始观测与出处', 'NASA/SDO · observation and credit');
     }
-    get('diameter-title').textContent = minor ? t('有效直径', 'Effective diameter') : t('赤道直径', 'Equatorial diameter');
+    get('diameter-title').textContent = minor?.id === 'pluto' ? t('平均直径（约）', 'Approx. mean diameter')
+      : minor ? t('有效直径', 'Effective diameter') : t('赤道直径', 'Equatorial diameter');
     get('distance-title').textContent = t('距太阳', 'Distance from Sun');
     get('period-title').textContent = t('公转周期', 'Orbital period');
     get('diameter').textContent = `${minor ? minor.diameter : number(selected.radius * 2, 0)} km`;
@@ -900,7 +912,11 @@ export function mountSolarView(hooks: Hooks) {
       }
       node.tag.textContent = label(b);
       node.tag.classList.toggle('is-active', active);
-      node.chip.textContent = label(b);
+      if (b.id === 'pluto') {
+        node.chip.hidden = mode !== 'orbit';
+        node.line!.visible = active;
+      }
+      node.chip.textContent = b.id === 'pluto' ? t('冥王星 · 矮行星', 'Pluto · Dwarf planet') : label(b);
       node.chip.setAttribute('aria-pressed', String(active));
       if (node.line) (node.line.material as THREE.LineBasicMaterial).opacity = active ? .9 : .28;
     }
@@ -927,7 +943,7 @@ export function mountSolarView(hooks: Hooks) {
       bodyNodes.get(b.id)!.mesh.position.copy(vector(mapSolarPosition(p, scale)));
     }
     if (mode === 'orbit' && (!Number.isFinite(orbitAt) || Math.abs(time - orbitAt) > 180 * SOLAR_DAY_MS)) {
-      paths = new Map(SOLAR_BODIES.map((b) => [b.id, sampleSolarOrbit(b, date)]));
+      paths = new Map([...SOLAR_BODIES, PLUTO].map((b) => [b.id, sampleSolarOrbit(b, date)]));
       orbitAt = time;
       for (const b of MAIN_BELT) {
         paths.set(b.id, Array.from({ length: 97 }, (_, j) =>
@@ -941,12 +957,12 @@ export function mountSolarView(hooks: Hooks) {
 
   function choose(body: Overview) {
     clearLink();
-    const wasMinor = !!minor;
-    if ('a' in body) minor = body;
+    const previous = minor;
+    if ('diameter' in body) minor = body;
     else { minor = undefined; selected = body; }
     if (mode === 'inspect' && !viewError) { showDetail(); home(); }
     paintText();
-    if (wasMinor !== !!minor) home();
+    if (!!previous !== !!minor || (previous?.id === 'pluto') !== (minor?.id === 'pluto')) home();
     else render();
   }
 

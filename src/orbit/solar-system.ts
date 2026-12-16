@@ -1,4 +1,4 @@
-import { Body, HelioVector, RotateVector, Rotation_EQJ_ECL } from 'astronomy-engine';
+import { Body, HelioVector, PlanetOrbitalPeriod, RotateVector, Rotation_EQJ_ECL } from 'astronomy-engine';
 
 export interface SolarVec { x: number; y: number; z: number }
 export type SolarScale = 'compact' | 'distance';
@@ -16,13 +16,17 @@ export const SOLAR_BODIES = [
   { id: 'neptune', engine: Body.Neptune, zh: '海王星', en: 'Neptune', radius: 24764, polar: 24341, days: 60182, tilt: 28.32, color: 0x78a2ef, noteZh: '八大行星中最外侧。近景是代表性的云层纹理，不显示实时天气。', noteEn: 'The outermost major planet. The texture represents cloud patterns, not live weather.' },
 ] as const;
 
+// Overview only. JPL mean radius 1188.3 km (ssd.jpl.nasa.gov/planets/phys_par.html).
+export const PLUTO = { id: 'pluto', engine: Body.Pluto, zh: '冥王星', en: 'Pluto', color: 0xe8ad9f,
+  diameter: 2377, days: PlanetOrbitalPeriod(Body.Pluto) } as const;
+
 export type SolarBody = typeof SOLAR_BODIES[number];
 export type SolarId = SolarBody['id'];
 const ECL = Rotation_EQJ_ECL();
 const ZERO = { x: 0, y: 0, z: 0 };
 
 /** Fixed J2000 ecliptic, Sun at origin. +Y is ecliptic north in the Three.js scene. */
-export function heliocentricSceneAU(body: SolarBody, date: Date): SolarVec {
+export function heliocentricSceneAU(body: SolarBody | typeof PLUTO, date: Date): SolarVec {
   if (!Number.isFinite(date.getTime())) throw new RangeError('Invalid solar system date');
   if (body.id === 'sun') return { ...ZERO };
   const v = RotateVector(ECL, HelioVector(body.engine, date));
@@ -43,7 +47,7 @@ export function mapSolarPosition(point: SolarVec, scale: SolarScale): SolarVec {
 }
 
 /** One representative sidereal period; this is a sampled path, not a permanently fixed ellipse. */
-export function sampleSolarOrbit(body: SolarBody, centre: Date, segments = 144): SolarVec[] {
+export function sampleSolarOrbit(body: SolarBody | typeof PLUTO, centre: Date, segments = 144): SolarVec[] {
   if (!Number.isFinite(centre.getTime()) || !Number.isInteger(segments) || segments < 8 || segments > 1024) {
     throw new RangeError('Invalid orbit sample parameters');
   }
