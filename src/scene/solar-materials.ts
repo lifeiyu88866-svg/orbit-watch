@@ -104,10 +104,11 @@ interface SaturnShadows {
 }
 
 export function addSaturnRingShadow(
-  material: THREE.MeshStandardMaterial, strip: THREE.Texture, params: SaturnShadows,
+  material: THREE.MeshStandardMaterial, rings: THREE.MeshBasicMaterial, params: SaturnShadows,
 ) {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.ringStrip = { value: strip };
+    // The program can outlive the fallback map. Sample the same strip as the rings.
+    shader.uniforms.ringStrip = { get value() { return rings.map; } };
     shader.uniforms.sunLocal = { value: params.sun };
     shader.uniforms.ringBounds = { value: new THREE.Vector2(params.inner, params.outer) };
     planetPatch(shader, 'uniform sampler2D ringStrip; uniform vec3 sunLocal; uniform vec2 ringBounds;', /* glsl */ `

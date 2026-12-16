@@ -38,7 +38,8 @@ async function open(viewport, mobile, noContext = false) {
         const m = loc && this.getUniform(program, loc);
         if (m && Math.abs(m[12]) + Math.abs(m[13]) < .0001 && m[14] < -1) {
           const axis = [m[2], m[6], m[10]];
-          window.frame = { d: -m[14], axis: axis.map(x => x / Math.hypot(...axis)),
+          const projection = this.getUniform(program, this.getUniformLocation(program, 'projectionMatrix'));
+          window.frame = { f: projection[5], d: -m[14], axis: axis.map(x => x / Math.hypot(...axis)),
             w: this.drawingBufferWidth, h: this.drawingBufferHeight };
         }
       }
@@ -136,6 +137,70 @@ async function checkPng(p, press, expected) {
   assert.ok(result.colors > 100 && result.equal && result.w === expected.w && result.h === expected.h);
 }
 
+async function retryDetails() {
+  const { p, press, frame, wait } = await open({ width: 320, height: 640 }, true);
+  const hits = [];
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await p.route('**/textures/solar/*', async r => {
+    const file = r.request().url().split('/').pop();
+    hits.push(file);
+    if (file === 'saturn-pps.png') {
+      if (hits.filter(x => x === file).length <= 2) return r.abort('internetdisconnected');
+      await gate;
+    }
+    await r.continue();
+  });
+  const saturn = 'button[data-body="saturn"]';
+  const retry = p.locator('#solar-retry');
+  const canvas = p.locator('#solar-viewport canvas');
+  const ready = () => wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
+  const capture = async () => {
+    const [file] = await Promise.all([p.waitForEvent('download'), press('#solar-png')]);
+    assert.equal(file.suggestedFilename(), 'orbit-watch-saturn-2028-02-29T23-59-57.123Z.png');
+    return readFile(await file.path());
+  };
+  const pose = async () => {
+    await canvas.focus();
+    await p.keyboard.press('ArrowRight');
+    await press('#solar-zoom-in');
+  };
+  await press(saturn);
+  await press('#solar-inspect');
+  await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'partial');
+  assert.match(await p.locator('#solar-issue').innerText(), /legacy rings/);
+  assert((await retry.boundingBox()).height >= 44);
+  assert(await p.locator('#solar-dialog').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await p.locator('#solar-phase').press('ArrowRight');
+  await pose();
+  const chosen = await frame();
+  const legacy = await capture();
+  await press('#solar-retry');
+  await wait(() => document.querySelector('#solar-retry').getAttribute('aria-disabled') === 'false');
+  assert(await retry.isVisible());
+  assert(legacy.equals(await capture()));
+  await retry.press('Enter');
+  await p.keyboard.press('Enter');
+  assert(await retry.isDisabled());
+  assert(legacy.equals(await capture()), 'Keep legacy pixels throughout the delayed retry');
+  await retry.focus();
+  release();
+  await ready();
+  assert(await canvas.evaluate(el => el === document.activeElement));
+  assert(await retry.isHidden());
+  assert.deepEqual(await frame(), chosen);
+  assert.equal(await p.locator('#solar-phase').inputValue(), '52');
+  assert.deepEqual(hits.sort(), ['saturn-pps.png', 'saturn-pps.png', 'saturn-pps.png', 'saturn-rings.webp', 'saturn.webp']);
+  const upgraded = await capture();
+  assert(!legacy.equals(upgraded));
+  await press(saturn);
+  await ready();
+  await pose();
+  assert(upgraded.equals(await capture()), 'Rings and shadow must match a clean measured render');
+  console.log('PASS in-place Saturn retry', chosen);
+  await p.close();
+}
+
 async function mobile() {
   const { p, wait, press, frame } = await open(phone, true);
   await press('button[data-body="saturn"]');
@@ -158,19 +223,41 @@ async function mobile() {
 
   const before = await frame(wide);
   const canvas = p.locator('#solar-viewport canvas');
-  await canvas.evaluate(e => e.scrollIntoView({ block: 'center' }));
-  const b = await canvas.boundingBox();
-  const cdp = await p.context().newCDPSession(p);
-  for (const [type, dx] of [['touchStart', 0], ['touchMove', 50], ['touchEnd', 0]]) {
-    const touchPoints = type === 'touchEnd' ? [] : [{ x: b.x + b.width / 2 + dx, y: b.y + b.height / 2 }];
-    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  // Repeat with a warm renderer. Chromium can deliver touchend after a
+  // fast drag without activating the next tap, even on the right target.
+  let chosen;
+  for (let i = 0; i < 3; i++) {
+    if (i) {
+      await press('#solar-reset-view');
+      await press('#solar-zoom-in');
+      await frame(phone);
+      same(await frame(wide), before);
+    }
+    await canvas.evaluate(e => e.scrollIntoView({ block: 'center' }));
+    const b = await canvas.boundingBox();
+    const cdp = await p.context().newCDPSession(p);
+    for (const [type, dx] of [['touchStart', 0], ['touchMove', 50], ['touchEnd', 0]]) {
+      const touchPoints = type === 'touchEnd' ? [] : [{ x: b.x + b.width / 2 + dx, y: b.y + b.height / 2 }];
+      await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    }
+    await cdp.detach();
+    await p.evaluate(() => {
+      window.reference = null;
+      document.querySelector('#solar-zoom-in').addEventListener('click', e => {
+        if (e.isTrusted && e.pointerType === 'touch') {
+          window.dragged = window.frame;
+          window.record = true;
+        }
+      }, { capture: true, once: true });
+    });
+    await press('#solar-zoom-in');
+    await p.waitForFunction(() => window.record && !!window.reference, null, { polling: 40, timeout: 5000 });
+    chosen = await frame();
+    const dragged = await p.evaluate(() => { window.record = false; return window.dragged; });
+    near(chosen.d, before.d * .8);
+    assert.ok(chosen.axis.some((x, i) => Math.abs(x - before.axis[i]) > .01));
+    same(chosen, dragged, dragged.d * .8);
   }
-  await cdp.detach();
-  await p.evaluate(() => { window.record = true; });
-  await press('#solar-zoom-in');
-  const chosen = await frame();
-  near(chosen.d, before.d * .8);
-  assert.ok(chosen.axis.some((x, i) => Math.abs(x - before.axis[i]) > .01));
   await checkPng(p, press, chosen);
   await p.evaluate(() => { window.record = true; window.reference = null; });
   const rotated = await frame(phone);
@@ -320,6 +407,7 @@ async function desktop() {
 }
 
 try {
+  await retryDetails();
   await keyboard();
   await mobile();
   await desktop();

@@ -57,6 +57,16 @@ export function mountSolarView(hooks: Hooks) {
   const timeInput = get<HTMLInputElement>('clock');
   const error = get('jump-error');
   const viewport = get('viewport');
+  const retry = get<HTMLButtonElement>('retry');
+  let retryFailed: (() => void) | null = null;
+  let retrying = false;
+  let legacyRings = false;
+  retry.addEventListener('click', () => {
+    if (!dialog.open || retry.hidden || retrying || !retryFailed) return;
+    retrying = true;
+    paintText();
+    retryFailed();
+  });
   const observation = mountSolarObservation(viewport, get('spectrum'), () => { paintText(); render(); });
   const labelLayer = get('labels');
   const orbitButton = get<HTMLButtonElement>('orbit');
@@ -398,6 +408,11 @@ export function mountSolarView(hooks: Hooks) {
     renderer.domElement.setAttribute('role', 'application');
     renderer.domElement.setAttribute('aria-describedby', 'solar-camera-keys');
     renderer.domElement.addEventListener('keydown', cameraKey);
+    // OrbitControls owns the drag. Chromium can otherwise suppress the
+    // next button click after a quick swipe, even with touch-action: none.
+    renderer.domElement.addEventListener('touchmove', event => {
+      if (cameraActive() && event.cancelable) event.preventDefault();
+    }, { passive: false });
     viewport.prepend(renderer.domElement);
     controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = false;
@@ -446,6 +461,8 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function clearDetail() {
+    retryFailed = null;
+    retrying = legacyRings = false;
     get('ring-credit').hidden = true;
     preview?.dispose();
     preview = null;
@@ -503,8 +520,9 @@ export function mountSolarView(hooks: Hooks) {
       material.needsUpdate = true;
       render();
     };
-    const primary = [
-      readTexture(planetTexture(body.id)).then((map) => {
+    type Layer = () => Promise<void>;
+    const layers: Layer[] = [
+      () => readTexture(planetTexture(body.id)).then((map) => {
         if (!isCurrent()) return;
         if (body.id === 'mercury') {
           // The older imagery starts at 0°E. Match the DEM's -180° seam.
@@ -535,27 +553,31 @@ export function mountSolarView(hooks: Hooks) {
       });
     }
     if (rings && material instanceof THREE.MeshStandardMaterial) {
-      let measured = true;
-      const strip = readTexture('/textures/solar/saturn-pps.png').catch((error) => {
-        if (!isCurrent()) throw error;
-        measured = false;
-        return readTexture('/textures/solar/saturn-rings.webp');
-      });
-      primary.push(strip.then((map) => {
+      const applyRings = (map: THREE.Texture, measured: boolean) => {
         if (!isCurrent()) return;
+        legacyRings = !measured;
         get('ring-credit').hidden = !measured;
+        if (!rings.material.map) addSaturnRingShadow(material, rings.material, ring);
         rings.material.map = map;
         rings.material.opacity = 1;
         rings.material.color.setHex(0xffffff);
         rings.material.needsUpdate = true;
-        addSaturnRingShadow(material, map, ring);
         render();
-      }));
+      };
+      layers.push(async () => {
+        const map = await readTexture('/textures/solar/saturn-pps.png').catch(async error => {
+          if (isCurrent() && !rings.material.map) {
+            applyRings(await readTexture('/textures/solar/saturn-rings.webp'), false);
+          }
+          // Even a working legacy strip leaves the measured profile retryable.
+          throw error;
+        });
+        applyRings(map, true);
+      });
     }
-    const extras: Promise<void>[] = [];
     if (terrain && material instanceof THREE.MeshStandardMaterial) {
       viewport.dataset.terrain = 'loading';
-      extras.push(Promise.all([
+      layers.push(() => Promise.all([
         readTexture(`/textures/solar/${body.id}-elevation.webp`, true),
         readTexture(`/textures/solar/${body.id}-slopes.webp`, true),
       ]).then(([height, slope]) => {
@@ -572,11 +594,11 @@ export function mountSolarView(hooks: Hooks) {
       }));
     }
     if (body.id === 'earth' && material instanceof THREE.MeshStandardMaterial) {
-      const earthTex = (url: string, linear: boolean, set: (map: THREE.Texture) => void) =>
+      const earthTex = (url: string, linear: boolean, set: (map: THREE.Texture) => void): Layer => () =>
         readTexture(url, linear).then((map) => {
           if (isCurrent()) { set(map); render(); }
         });
-      extras.push(earthTex('/textures/earth-normal.jpg', true, (map) => {
+      layers.push(earthTex('/textures/earth-normal.jpg', true, (map) => {
         material.normalMap = map;
         material.normalScale.set(.34, .34);
         material.needsUpdate = true;
@@ -593,14 +615,21 @@ export function mountSolarView(hooks: Hooks) {
         base.add(clouds);
       }));
     }
-    const layers = Promise.allSettled(extras);
-    void Promise.allSettled(primary).then(async (outcomes) => {
-      const mainReady = outcomes.every((outcome) => outcome.status === 'fulfilled');
-      const partial = mainReady && (await layers).some((r) => r.status === 'rejected');
+    // Retry only failed layers on this same model. readTexture also retains
+    // the successful half of a terrain pair and shares in-flight requests.
+    async function load(batch: Layer[]) {
+      const results = await Promise.allSettled(batch.map(layer => layer()));
       if (!isCurrent()) return;
-      viewport.dataset.texture = mainReady ? (partial ? 'partial' : 'ready') : (preview ? 'preview-only' : 'fallback');
+      const failed = batch.filter((_, i) => results[i].status === 'rejected');
+      retryFailed = failed.length ? () => void load(failed) : null;
+      retrying = false;
+      viewport.dataset.texture = preview ? 'preview-only' : !material.map ? 'fallback'
+        : failed.length ? 'partial' : 'ready';
+      const restoreFocus = !failed.length && document.activeElement === retry;
       paintText();
-    });
+      if (restoreFocus) renderer?.domElement.focus();
+    }
+    void load(layers);
   }
 
   function mapOrbits() {
@@ -658,6 +687,13 @@ export function mountSolarView(hooks: Hooks) {
     link.setAttribute('aria-label', localLink
       ? t('仅限本机的视图链接', 'View link for this device only') : t('视图链接', 'View link'));
     get('export').hidden = copy.hidden;
+    retry.hidden = get('recovery').hidden = copy.hidden || !retryFailed;
+    retry.setAttribute('aria-disabled', String(retrying));
+    retry.textContent = retrying ? t('正在重试…', 'Retrying…') : t('重试加载细节', 'Retry details');
+    get('issue').textContent = retry.hidden ? '' : legacyRings
+      ? t('实测环剖面未加载，正显示旧版环图。', 'Measured profile unavailable. Showing legacy rings.')
+      : preview ? t('仅显示地球预览。', 'Earth preview only.')
+      : t('部分贴图未加载。', 'Some textures are unavailable.');
     get('transparent-label').textContent = t('透明背景', 'Transparent background');
     png.disabled = viewport.dataset.texture === 'loading';
     png.textContent = t('保存 PNG', 'Save PNG');
