@@ -49,6 +49,46 @@ Planet textures (Sun, Mercury, Venus clouds, Mars, Jupiter, Saturn, its fallback
 
 The Sun, Mercury, Mars and Jupiter use 3072 × 1536 derivatives of the source's 8K textures. Saturn retains its 3072 × 1536 cloud map. The [credited Saturn JPEG](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_saturn.jpg) measures 4096 × 2048 despite the 8K filename. The Earth day map is reduced to 4096 × 2048, and its separate [INOVE cloud layer](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_earth_clouds.jpg) is converted to a 3072 × 1536 grayscale density map. These assets are loaded on demand and do not add to the orbital view's initial fetches.
 
+## Europa surface
+
+Choose Jupiter → Europa’s orbit → Explore Europa’s surface. The moon has no heliocentric chip or share hash. UTC moves the inset marker while the map stays fixed. Back returns to the originating Jupiter mode.
+
+Source: USGS Astrogeology Science Center, Europa, [IAU WGPSN Gazetteer of Planetary Nomenclature](https://planetarynames.wr.usgs.gov/Page/Images), [public domain](https://planetarynames.wr.usgs.gov/Page/FAQ). Only the three grayscale image streams from the 2007 PDF are used. [NASA](https://science.nasa.gov/missions/europa-clipper/europa-clipper-resources/europa-hemispherical-globes/) describes the Galileo/Voyager mapping and variable detail. The Gazetteer sheet lacks frame-level provenance. No equivalence to the 500 m GeoTIFF is assumed.
+
+The graticule runs 360°W to 0°W left to right. Output runs 0–360°E, north up, centered at 180°. Use spherical Mercator (±57°) through ±56° and polar stereographic beyond (rim at 55°, 0°W down north and up south). Sample pixel centers bilinearly, retaining the flat gray polar gaps. No sharpening, terrain or relighting. Across 55.15–56.85° the strips correlate at 0.96 north and 0.95 south. [Pwyll](https://planetarynames.wr.usgs.gov/Feature/Pwyll), 271.4°W, 25.2°S, maps near (630,819), below left on reset.
+
+Rebuild from the repository root with Linux x86-64, Python 3.12.14, NumPy 2.3.5, Pillow 13.0.0, libjpeg-turbo 3.2.0 and libwebp 1.6.0. The pinned PDF is 1,656,849 bytes. Output is 1,012,604 bytes, SHA-256 `3232b78eaab666dc3d247e7412672881aabb63fe635eb94f719c96327c08c091`.
+
+```python
+import io, hashlib, subprocess, pathlib
+import numpy as np
+from PIL import Image
+pdf = subprocess.check_output(['curl','-fsSL','https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/europa_comp.pdf'])
+assert hashlib.sha256(pdf).hexdigest() == '30660bceb4c1c958f28b552354f0f0f10df44a9aa97039edb2d7054e0a1b60fe'
+def read(start, size):
+    return np.asarray(Image.open(io.BytesIO(pdf[start:start+size])), dtype=float)
+n, s, m = read(2484,71743), read(74454,85123), read(159806,307873)
+def sample(a, x, y):
+    i, j = np.floor(x).astype(int), np.floor(y).astype(int)
+    t, u = x-i, y-j
+    def row(k):
+        return a[k,i]*(1-t) + a[k,(i+1)%a.shape[1]]*t
+    return row(j)*(1-u) + row(j+1)*u
+w = 2560
+lon = (np.arange(w)+.5)*2*np.pi/w
+def project(lat, polar):
+    if not polar:
+        return sample(m, lon*2576/(2*np.pi)-.5, 498.5-np.arcsinh(np.tan(lat))*2576/(2*np.pi))
+    a = n if lat > 0 else s
+    r = np.tan(np.pi/4-abs(lat)/2)/np.tan(np.deg2rad(17.5))
+    return sample(a, 422.5+423*r*np.sin(lon), (len(a)*(1+np.sign(lat)*r*np.cos(lon))-1)/2)
+latitudes = np.pi/2-(np.arange(w//2)+.5)*2*np.pi/w
+pixels = [project(b, abs(b)>np.deg2rad(56)) for b in latitudes]
+out = pathlib.Path('public/textures/solar/europa.webp')
+Image.fromarray(np.rint(pixels).astype('uint8')).save(out, quality=94, method=6)
+print(out.stat().st_size, hashlib.sha256(out.read_bytes()).hexdigest())
+```
+
 ## Pluto
 
 **Pluto → Close-up** uses the grayscale **Pluto Basemap**, full-size Figure 1 of [NASA PIA21861](https://science.nasa.gov/photojournal/plutos-surface-in-detail/). Credit NASA / Johns Hopkins University Applied Physics Laboratory / Southwest Research Institute / Lunar and Planetary Institute. See [NASA imagery guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/) for informational use and attribution. The [mission release](https://pluto.jhuapl.edu/Galleries/Featured-Images/image.php?gallery_id=2&image_id=507) documents the July 2017 LORRI/MVIC mosaic from the 2015 flyby. The JPEG is separate from the color elevation overlay. No relief or simulated lighting. The 300 m equatorial sampling on a 1,188.3 km sphere is not uniform image resolution. Detail decreases away from the encounter hemisphere.

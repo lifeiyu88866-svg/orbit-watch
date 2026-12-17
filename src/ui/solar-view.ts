@@ -39,7 +39,9 @@ type Id = Overview['id'];
 type Mode = 'orbit' | 'inspect';
 
 const viewportFit = (aspect: number) => THREE.MathUtils.clamp(aspect, .53, 1);
-const planetTexture = (body: SolarId | BeltBody['id'] | typeof PLUTO.id) => `/textures/solar/${body}.webp`;
+// Inspect-only sphere. The overview and the orbital inset keep Jupiter as their reference.
+const EUROPA = { id: 'europa', zh: '木卫二', en: 'Europa', diameter: 3100, radius: 1550, polar: 1550, tilt: 0 } as const;
+const planetTexture = (body: SolarId | BeltBody['id'] | typeof PLUTO.id | typeof EUROPA.id) => `/textures/solar/${body}.webp`;
 const LANDMARKS = {
   mars: [[18.65, -133.8, '奥林帕斯山', 'Olympus Mons'], [-14, -64, '水手谷', 'Valles Marineris']],
   mercury: [[30.5, 162.7, '卡洛里斯盆地', 'Caloris Basin']],
@@ -117,6 +119,7 @@ export function mountSolarView(hooks: Hooks) {
   let renderer: THREE.WebGLRenderer | null = null;
   let controls: OrbitControls | null = null;
   let mode: Mode = 'orbit';
+  let europaFrom: Mode | undefined;
   let scale: SolarScale = 'compact';
   let selected: SolarBody = SOLAR_BODIES.find((body) => body.id === 'earth')!;
   let paths = new Map<Id, SolarVec[]>();
@@ -129,7 +132,7 @@ export function mountSolarView(hooks: Hooks) {
   let viewError = false;
   let handingOff = false;
   const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;
-  const label = (b: Overview) => t(b.zh, b.en);
+  const label = (b: Overview | typeof EUROPA) => t(b.zh, b.en);
 
   function closeJump() {
     form.hidden = true;
@@ -218,7 +221,7 @@ export function mountSolarView(hooks: Hooks) {
     if (!canvas.width || !canvas.height || renderer.getContext().isContextLost()) return failed();
     try {
       const utc = new Date(hooks.time()).toISOString().replace(/:/g, '-');
-      const filename = `orbit-watch-${(minor ?? selected).id}-${utc}.png`;
+      const filename = `orbit-watch-${(europaFrom ? EUROPA : minor ?? selected).id}-${utc}.png`;
       // Capture in the same turn as the draw. WebGL discards the buffer after compositing.
       render();
       let output = canvas;
@@ -443,6 +446,8 @@ export function mountSolarView(hooks: Hooks) {
       // Pluto's map runs 0–360°E. SphereGeometry puts 90°E on +Z and 180°E on +X.
       if (outer) camera.position.setFromSphericalCoords(distance,
         THREE.MathUtils.degToRad(90 - 19.51), THREE.MathUtils.degToRad(178.69 - 90)); // Sputnik Planitia
+      else if (europaFrom) camera.position.setFromSphericalCoords(distance,
+        THREE.MathUtils.degToRad(95), THREE.MathUtils.degToRad(20)); // 110°E, 5°S with Pwyll below left
       else camera.position.set(distance * .25, distance * (isSaturn ? .43 : .22), distance);
       controls.minDistance = isSaturn ? 2.7 : 1.35;
       controls.maxDistance = 32;
@@ -587,7 +592,8 @@ export function mountSolarView(hooks: Hooks) {
     const token = ++loadToken;
     clearDetail();
     // Ceres uses its map sphere. Average Vesta's two equatorial radii (JPL SBDB).
-    const body = minor?.id === 'ceres' ? { ...minor, radius: 470, polar: 470, tilt: 0 }
+    const body = europaFrom ? EUROPA
+      : minor?.id === 'ceres' ? { ...minor, radius: 470, polar: 470, tilt: 0 }
       : minor?.id === 'vesta' ? { ...minor, radius: 280.93, polar: 226.33, tilt: 0 }
       : minor?.id === 'pluto' ? minor : selected;
     const mosaic = 'diameter' in body;
@@ -769,6 +775,19 @@ export function mountSolarView(hooks: Hooks) {
   });
 
   const europa = get<HTMLDetailsElement>('europa');
+  const surface = get<HTMLButtonElement>('europa-surface');
+  const jupiterBack = get<HTMLButtonElement>('jupiter-back');
+  surface.addEventListener('click', () => {
+    setMode('inspect', mode);
+    viewport.scrollIntoView({ block: 'center' });
+    renderer?.domElement.focus({ preventScroll: true });
+  });
+  jupiterBack.addEventListener('click', () => {
+    if (!europaFrom) return;
+    setMode(europaFrom);
+    europa.open = true;
+    surface.focus();
+  });
   let pathDay = NaN;
   function updateEuropa(utc: number) {
     if (!europa.open || europa.hidden || !dialog.open) return;
@@ -828,7 +847,8 @@ export function mountSolarView(hooks: Hooks) {
 
   function paintText() {
     const current = minor ?? selected;
-    const mosaic = current.id === 'ceres' || current.id === 'vesta' || current.id === 'pluto';
+    const subject = europaFrom ? EUROPA : current;
+    const mosaic = !!europaFrom || current.id === 'ceres' || current.id === 'vesta' || current.id === 'pluto';
     observation.sync(mode === 'inspect' && current.id === 'sun', hooks.language());
     const archive = observation.frame();
     const sunReplay = observation.isReplay();
@@ -836,7 +856,7 @@ export function mountSolarView(hooks: Hooks) {
     if (canvas && cameraActive()) {
       canvas.removeAttribute('aria-hidden');
       canvas.tabIndex = 0;
-      canvas.setAttribute('aria-label', t(`${current.zh}三维近景`, `${current.en} 3D close-up`));
+      canvas.setAttribute('aria-label', t(`${subject.zh}三维近景`, `${subject.en} 3D close-up`));
       get('camera-keys').textContent = t('方向键旋转 · + / − 缩放 · Home 重置视角',
         'Arrow keys rotate · + / − zoom · Home resets the view');
     } else if (canvas) {
@@ -859,7 +879,7 @@ export function mountSolarView(hooks: Hooks) {
     inspectButton.disabled = !!minor && (!mosaic || viewError);
     close.setAttribute('aria-label', t('关闭太阳系', 'Close solar system'));
     orbitButton.textContent = t('轨道总览', 'Orbit overview');
-    inspectButton.textContent = t(mosaic ? current.zh + '近景' : '行星近景', 'Close-up');
+    inspectButton.textContent = t(mosaic ? subject.zh + '近景' : '行星近景', 'Close-up');
     orbitButton.setAttribute('aria-pressed', String(mode === 'orbit'));
     inspectButton.setAttribute('aria-pressed', String(mode === 'inspect'));
     get('top-view').textContent = t('俯视', 'Top view');
@@ -870,6 +890,7 @@ export function mountSolarView(hooks: Hooks) {
     const model = mode === 'inspect' && !archive && !viewError;
     copy.hidden = !model || mosaic; // View links only support SOLAR_BODIES.
     get('ceres-credit').hidden = !model || current.id !== 'ceres';
+    get('europa-credit').hidden = !europaFrom;
     get('pluto-credit').hidden = !model || current.id !== 'pluto';
     get('vesta-credit').hidden = !model || current.id !== 'vesta';
     copy.textContent = localLink
@@ -953,6 +974,10 @@ export function mountSolarView(hooks: Hooks) {
         'Face-on schematic. Distances to scale, dots enlarged. Charon starts at right (0°) on Jan 1 at 00:00 UTC and circles counterclockwise in about 6.387 days.');
       updateCharon(hooks.time());
     }
+    surface.hidden = viewError || !!europaFrom;
+    surface.textContent = t('查看木卫二表面', 'Explore Europa’s surface');
+    jupiterBack.hidden = !europaFrom;
+    jupiterBack.textContent = t('返回木星', 'Back to Jupiter');
     europa.hidden = current.id !== 'jupiter';
     if (europa.hidden) europa.open = false;
     else {
@@ -967,7 +992,8 @@ export function mountSolarView(hooks: Hooks) {
     }
     earthMoon.hidden = current.id !== 'earth';
     earthMoon.textContent = t('打开地月系统', 'Open Earth–Moon');
-    get('selected').textContent = label(current);
+    get('selected').textContent = label(subject);
+    get('metrics').hidden = !!europaFrom;
     get('selected').classList.toggle('solar-comet', current === COMET);
     const entry = positions.get(current.id);
     const epoch = get('epoch');
@@ -987,7 +1013,9 @@ export function mountSolarView(hooks: Hooks) {
         + t('日心 J2000 黄道 · 两体近似，适用于 2025–2027 年。', 'Heliocentric J2000 ecliptic · two-body estimate for 2025–27. ')
         + 'JPL SBDB · JD 2461200.5 TDB';
     }
-    get('description').textContent = archive ? t(archive.zhNote, archive.enNote)
+    get('description').textContent = europaFrom
+      ? t('木星的卫星 · 直径约 3,100 km · 公转周期约 3.5 天', 'Moon of Jupiter · Diameter ≈ 3,100 km · Orbit ≈ 3.5 days')
+      : archive ? t(archive.zhNote, archive.enNote)
       : mode === 'inspect' && current.id === 'sun'
         ? t('看到的是太阳发光的光球层。三维纹理用于示意，不代表任何一刻的黑子或耀斑。',
           'This shows the bright photosphere. The 3D texture is illustrative, not a record of sunspots or flares at a particular time.')
@@ -1026,7 +1054,8 @@ export function mountSolarView(hooks: Hooks) {
         ? t('光球三维示意 · 非实时', '3D photosphere · illustrative')
       : model && mosaic
         ? viewport.dataset.texture === 'ready'
-          ? current.id === 'pluto' ? t('新视野号 · 2015', 'New Horizons · 2015') : 'Dawn FC2 · HAMO'
+          ? europaFrom ? t('木卫二 · USGS', 'Europa · USGS')
+          : current.id === 'pluto' ? t('新视野号 · 2015', 'New Horizons · 2015') : 'Dawn FC2 · HAMO'
           : retrying || viewport.dataset.texture === 'loading' ? t('加载影像…', 'Loading map…') : t('影像不可用', 'Map unavailable')
       : mode === 'inspect' && viewport.dataset.texture === 'preview'
         ? t('预览 · 加载中…', 'Preview · Loading…')
@@ -1052,6 +1081,9 @@ export function mountSolarView(hooks: Hooks) {
       : mode === 'orbit'
         ? monthSpan() + (dust.checked ? t(' 小行星带散点为示意，谷神星与灶神星按轨道根数推算。',
           ' Belt dots are illustrative. Ceres and Vesta use orbital elements.') : '')
+        : europaFrom && viewport.dataset.texture === 'ready'
+          ? t('USGS 灰度影像拼图，清晰度因区域而异。极区平灰色为影像空缺。固定光影，无地形起伏。',
+            'USGS grayscale mosaic. Detail varies by region. Flat gray near the poles marks gaps. Fixed lighting, no relief.')
         : current.id === 'pluto' && viewport.dataset.texture === 'ready'
           ? t('新视野号黑白拼图，清晰度因区域而异。蓝灰色表示缺少影像。光影固定，球面无地形起伏。',
             'New Horizons grayscale mosaic. Detail varies by region. Blue-gray marks missing coverage. Fixed lighting on a sphere without relief.')
@@ -1071,7 +1103,7 @@ export function mountSolarView(hooks: Hooks) {
               'Drag to orbit, pinch or use + / − to zoom. Views are framed independently; textures and lighting are illustrative.');
     for (const b of bodies) {
       const node = bodyNodes.get(b.id)!;
-      const active = b.id === current.id;
+      const active = b.id === subject.id;
       if ('a' in b) {
         node.mesh.visible = dust.checked;
         node.line!.visible = active;
@@ -1135,6 +1167,7 @@ export function mountSolarView(hooks: Hooks) {
 
   function choose(body: Overview) {
     clearLink();
+    europaFrom = undefined;
     const previous = minor;
     if ('diameter' in body) minor = body;
     else { minor = undefined; selected = body; }
@@ -1144,8 +1177,9 @@ export function mountSolarView(hooks: Hooks) {
     else render();
   }
 
-  function setMode(value: Mode) {
-    if (value === mode) return;
+  function setMode(value: Mode, from?: Mode) {
+    if (value === mode && from === europaFrom) return;
+    europaFrom = from;
     query.value = '';
     mode = value;
     viewport.dataset.view = mode;
@@ -1163,6 +1197,7 @@ export function mountSolarView(hooks: Hooks) {
   const observer = new ResizeObserver(resize);
   function show(body?: SolarBody) {
     handingOff = false;
+    europaFrom = undefined;
     if (!dialog.open) {
       query.value = '';
       charon.open = false;
@@ -1207,7 +1242,7 @@ export function mountSolarView(hooks: Hooks) {
     if (!handingOff) open.focus();
   });
   orbitButton.addEventListener('click', () => setMode('orbit'));
-  inspectButton.addEventListener('click', () => setMode('inspect'));
+  inspectButton.addEventListener('click', () => setMode('inspect', europaFrom));
   scaleControl.addEventListener('change', () => {
     scale = scaleControl.value === 'distance' ? 'distance' : 'compact';
     mapOrbits();

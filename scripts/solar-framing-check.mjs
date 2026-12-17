@@ -15,7 +15,7 @@ async function open(viewport, mobile, noContext = false, locale = 'en-US') {
   const p = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, locale, serviceWorkers: 'block' });
   const maps = [];
   p.on('request', r => {
-    const match = /\/(ceres|vesta|pluto)\.webp$/.exec(r.url());
+    const match = /\/(ceres|vesta|pluto|europa)\.webp$/.exec(r.url());
     if (match) maps.push(match[1]);
   });
   p.on('pageerror', e => errors.push(String(e)));
@@ -518,6 +518,39 @@ async function belt(locale, fallback = false) {
     assert(Math.hypot(u * 8000 - x, -v * 8000 - y) < 225);
     assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
   }
+  const surface = p.locator('#solar-europa-surface');
+  assert.equal(await surface.isVisible(), !fallback);
+  assert(!maps.includes('europa'));
+  if (!fallback) {
+    await p.route('**/textures/solar/europa.webp', r => r.abort(), { times: 1 });
+    await press('#solar-europa-surface');
+    await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'fallback');
+    assert(await p.locator('#solar-png').isDisabled());
+    await press('#solar-retry');
+    await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
+    assert.equal(await text('selected'), zh ? '木卫二' : 'Europa');
+    assert.match(await text('caption'), zh ? /极区/ : /poles/);
+    for (const id of ['copy', 'metrics', 'phase-field']) assert(await p.locator('#solar-' + id).isHidden());
+    const start = await frame();
+    same(start, { d: 3.58 / fit(start), axis: [.340719, -.087156, .936117] });
+    const [png] = await Promise.all([p.waitForEvent('download'), press('#solar-png')]);
+    assert.equal(png.suggestedFilename(), 'orbit-watch-europa-2026-01-02T00-00-00.000Z.png');
+    // Pwyll's bright rays below left of the darker central terrain.
+    const [ray, center] = await p.evaluate(async ([data, { w, h, f, d }]) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      const ctx = new OffscreenCanvas(w, h).getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      const r = h * f / (2 * Math.sqrt(d * d - 1));
+      return [.43, 0].map(k => [...ctx.getImageData(w / 2 - k*r, h / 2 + k*r, 1, 1).data]);
+    }, [(await readFile(await png.path())).toString('base64'), start]);
+    assert(ray[0] > center[0] + 50 && ray[0] === ray[2]);
+    await press('#solar-jupiter-back');
+    assert.equal(await text('selected'), zh ? '木星' : 'Jupiter');
+    assert(await surface.evaluate(el => el === document.activeElement));
+    assert.equal(await text('europa-km'), '≈ 665,200 km');
+  }
   const comet = p.locator('#solar-labels [data-body=comet67p]');
   await press(chip('comet67p'));
   assert(await p.locator('#solar-europa').isHidden());
@@ -595,7 +628,7 @@ async function belt(locale, fallback = false) {
           assert(await p.locator(`#solar-${body}-credit`).isVisible());
         }
         same(await frame(), before);
-        assert.deepEqual(maps, ['ceres', 'ceres', 'vesta', 'vesta']);
+        assert.deepEqual(maps, ['europa', 'europa', 'ceres', 'ceres', 'vesta', 'vesta']);
       }
       await press('#solar-orbit');
       assert.equal(await p.locator(chip(id)).getAttribute('aria-pressed'), 'true');

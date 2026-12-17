@@ -544,7 +544,8 @@
               <span id="solar-observation-date"></span>
               <a id="solar-observation-credit" target="_blank" rel="noopener">NASA/SDO</a>
             </div>
-            <dl class="solar-metrics">
+            <button id="solar-jupiter-back" class="ghost" type="button" hidden></button>
+            <dl id="solar-metrics" class="solar-metrics">
               <div><dt id="solar-diameter-title">Equatorial diameter</dt><dd id="solar-diameter"></dd></div>
               <div><dt id="solar-distance-title">Distance from Sun</dt><dd id="solar-distance"></dd></div>
               <div><dt id="solar-period-title">Orbital period</dt><dd id="solar-period"></dd></div>
@@ -600,6 +601,7 @@
         </details>
         <details class="solar-inset" id="solar-europa" hidden>
           <summary id="solar-europa-title"></summary>
+          <button id="solar-europa-surface" class="ghost" type="button" hidden></button>
           <div class="solar-inset-body" id="solar-europa-panel">
             <svg viewBox="-134 -108 268 216" role="img" aria-labelledby="solar-europa-title" aria-describedby="solar-europa-plane solar-europa-xyz">
               <path stroke="#334e64" stroke-dasharray="3 4" d="M-105 0H105 M0 -92V92"/>
@@ -662,6 +664,7 @@
           <a href="https://ssd.jpl.nasa.gov/planets/phys_par.html" target="_blank" rel="noopener">NASA/JPL</a> ·
           <a href="https://github.com/cosinekitty/astronomy" target="_blank" rel="noopener">Astronomy Engine</a>
           <span id="solar-ceres-credit" hidden> · <a href="https://sbn.psi.edu/pds/resource/dawn/dwncfcmosaics.html" target="_blank" rel="noopener">Ceres · NASA PDS / Dawn FC2 · DLR · Roatsch et al.</a></span>
+          <span id="solar-europa-credit" hidden> · <a href="https://planetarynames.wr.usgs.gov/Page/Images" target="_blank" rel="noopener">Europa · USGS Astrogeology / IAU Gazetteer</a></span>
           <span id="solar-pluto-credit" hidden> · <a href="https://science.nasa.gov/photojournal/plutos-surface-in-detail/" target="_blank" rel="noopener">Pluto · New Horizons · NASA / JHUAPL / SwRI / LPI · PIA21861</a></span>
           <span id="solar-vesta-credit" hidden> · <a href="https://sbn.psi.edu/pds/resource/dawn/dwnvfcmosaics.html" target="_blank" rel="noopener">Vesta · NASA PDS / Dawn FC2 · DLR · Roatsch et al.</a></span>
           <span id="solar-ring-credit" hidden> · <a href="https://pds-rings.seti.org/voyager/pps/profiles.html" target="_blank" rel="noopener">NASA PDS / Voyager 2 PPS</a></span>
