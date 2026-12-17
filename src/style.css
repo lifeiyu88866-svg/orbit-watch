@@ -617,6 +617,23 @@ body.solid #city-go, body.solid .step {
 .solar-metrics dd { margin: 2px 0 0; font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
 #solar-earth-moon { min-height: 40px; }
 .solar-caption { padding: 6px 8px; border-left: 2px solid #b79063; margin: 8px 0; font-size: 13px; color: #c1d0dd; }
+#solar-europa {
+  border: 1px solid #35606e; border-radius: 12px; padding: 0 10px; margin: 8px 0;
+  background: #0b1e2d; font-size: 13px; line-height: 1.45; color: #c1d5e6;
+}
+#solar-dialog #solar-europa summary:focus-visible { outline-offset: -2px; }
+#solar-europa summary { color: #9bfaf0; padding: 12px 0; min-height: 44px; cursor: pointer; font-weight: 650; }
+#solar-europa-panel:not([hidden]) { display: grid; align-items: center; gap: 12px; grid-template-columns: minmax(232px, 36%) 1fr; }
+#solar-europa svg { width: 100%; background: radial-gradient(#122d40, #061120); border-radius: 9px; fill: #cfe4f0; font-size: 13px; }
+#solar-europa-km { display: block; color: #fff; font-size: 22px; }
+#solar-europa-xyz { display: flex; flex-wrap: wrap; gap: 3px; justify-content: space-between; max-width: 320px; color: #9bfaf0; }
+#solar-europa-xyz, #solar-europa-km { font-variant-numeric: tabular-nums; }
+#solar-europa-plane { margin: 6px 0; }
+#solar-europa-range { display: block; padding: 9px 0; font-size: 12px; color: #acc6d9; }
+@media (max-width: 600px) {
+  #solar-europa-panel:not([hidden]) { grid-template-columns: 1fr; }
+  #solar-europa svg { max-width: 300px; justify-self: center; }
+}
 .solar-time { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 5px 10px; }
 .solar-time > div { display: flex; flex-wrap: wrap; gap: 4px; }
 .solar-time button { min-height: 44px; min-width: 44px; }

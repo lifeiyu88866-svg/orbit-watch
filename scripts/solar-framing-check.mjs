@@ -467,8 +467,29 @@ async function belt(locale, fallback = false) {
     assert(await p.locator('#solar-sky').isVisible());
     await press('#solar-belt-label');
   }
+  await press(chip('jupiter'));
+  await press('#solar-europa-title');
+  await wait(() => document.querySelector('#solar-europa-path').points.length === 97);
+  assert.match(await text('europa-title'), zh ? /木卫二/ : /Europa/);
+  await press('#solar-jump');
+  await p.locator('#solar-date').fill('2026-01-01');
+  await p.locator('#solar-clock').fill('00:00');
+  await press('#solar-apply');
+  const marker = p.locator('#solar-europa-marker');
+  for (const [offset, distance, x, y] of [[0, '674,900', 83487, -606582], [1, '665,200', 629308, 189259]]) {
+    if (offset) await press('#solar-day-forward');
+    assert.equal(await text('europa-km'), '≈ ' + distance + ' km');
+    assert(await marker.isVisible());
+    const [u, v] = await marker.evaluate(g => {
+      const m = g.transform.baseVal[0].matrix;
+      return [m.e, m.f];
+    });
+    assert(Math.hypot(u * 8000 - x, -v * 8000 - y) < 225);
+    assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
+  }
   const comet = p.locator('#solar-labels [data-body=comet67p]');
   await press(chip('comet67p'));
+  assert(await p.locator('#solar-europa').isHidden());
   assert.match(await text('selected'), zh ? /丘留莫夫/ : /Churyumov/);
   assert(await p.locator('#solar-inspect').isDisabled());
   for (const scale of ['distance', 'compact']) {

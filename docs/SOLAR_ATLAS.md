@@ -10,6 +10,14 @@ The **Solar system** button in the globe toolbar opens a 3D view of the Sun and 
 - Venus uses the cloud-top view; gaseous planets use cloud textures. The Sun view is the photosphere, not the solar interior. The built-in Earth–Moon view remains the one for their relative diameters, separations, and lunar orientation.
 - The normalized GL geometries and limb shaders were made with GPT‑6.3 Astra coding assistance. Sources, physical dimensions and ephemerides are not AI-generated.
 
+## Europa orbit inset
+
+Select Jupiter and expand Europa above the shared UTC controls. [NASA Science](https://science.nasa.gov/jupiter/jupiter-moons/europa/europa-facts/) gives roughly 671,000 km orbital distance, 3,100 km diameter and 3.5 days per orbit. The inset uses Astronomy Engine 2.1.19 `JupiterMoons` (L1 model), relative to Jupiter's center. EQJ is Earth-equatorial J2000. Convert AU with `KM_PER_AU`. Supply TT as UTC + 69.184 s for 2020–2035, holding TAI−UTC at 37 s into the future like Horizons UT~. Later leap seconds could change this.
+
+Looking from +Z, +X points right and +Y up. Both axes use 8,000 km per SVG unit, independent of solar spacing. The path samples 3.55 days within the tested interval. Only marker sizes are exaggerated. The numeric distance includes Z. No light-time, sky visibility or event prediction.
+
+[Horizons](https://ssd-api.jpl.nasa.gov/doc/horizons.html) check using jup365_merged, COMMAND=502, CENTER=500@599, EPHEM_TYPE=VECTORS, VEC_TABLE=1, VEC_CORR=NONE, REF_PLANE=FRAME, REF_SYSTEM=ICRF, OUT_UNITS=KM-S, TIME_TYPE=UT, CSV_FORMAT=YES, START_TIME=2020-01-01, STOP_TIME=2036-01-01, STEP_SIZE='6 h'. ICRF closely aligns with EQJ. Horizons handles UTC to TDB. Across 23,376 in-range samples, largest 3D vector difference 223.18 km and largest radial difference 89.76 km (rounded up). These are checkpoint differences, not uncertainty bounds. Expected XYZ in `tests/europa.test.ts` includes a separate query starting at 2035-12-31 23:59:59.999 UTC.
+
 ## Comet 67P/Churyumov-Gerasimenko
 
 [NASA Science](https://science.nasa.gov/solar-system/comets/67p-churyumov-gerasimenko/) describes ESA's Rosetta and Philae visit. [JPL SBDB](https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=67P&phys-par=true&full-prec=true) gives a 3.4 km effective diameter and a 2353.076 day osculating period at JD 2457305.5 TDB. The pink line samples 2024–2030 UTC every two days plus the final millisecond. It stays open even where successive passes nearly overlap. No extrapolation, fixed repeat or live tracking.

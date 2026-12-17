@@ -7,6 +7,7 @@ import {
   type SolarBody, type SolarId, type SolarScale, type SolarVec,
 } from '../orbit/solar-system';
 import { makeSolarBodyGeometry, makeSaturnRingGeometry } from '../scene/solar-geometry';
+import { europaPath, europaPosition, projectEuropa } from '../orbit/europa';
 import { COMET, cometAvailable, cometPath, cometPosition } from '../orbit/comet67p';
 import { MAIN_BELT, beltPosition, type BeltBody } from '../orbit/main-belt';
 import { makeSolarSky } from '../scene/solar-sky';
@@ -705,6 +706,36 @@ export function mountSolarView(hooks: Hooks) {
     void load(layers);
   }
 
+  const europa = get<HTMLDetailsElement>('europa');
+  let pathDay = NaN;
+  function updateEuropa(utc: number) {
+    if (!europa.open || europa.hidden || !dialog.open) return;
+    const p = europaPosition(utc);
+    get('europa-panel').hidden = !p;
+    get('europa-range').textContent = (p ? '' : t('超出范围，位置不可用。', 'Position unavailable outside '))
+      + '2020–2035 UTC · Astronomy Engine';
+    if (!p) return;
+    const today = Math.floor(utc / SOLAR_DAY_MS);
+    if (pathDay !== today) {
+      get('europa-path').setAttribute('points', europaPath(utc));
+      pathDay = today;
+    }
+    const [x, y] = projectEuropa(p);
+    get('europa-marker').setAttribute('transform', `translate(${x} ${y})`);
+    get('europa-ray').setAttribute('x2', String(x));
+    get('europa-ray').setAttribute('y2', String(y));
+    const km = (n: number) => number(Math.round(n / 100) * 100 || 0, 0);
+    get('europa-km').textContent = `≈ ${km(Math.hypot(p.x, p.y, p.z))} km`;
+    get('europa-x').textContent = `X ${km(p.x)}`;
+    get('europa-y').textContent = `Y ${km(p.y)}`;
+    get('europa-z').textContent = `Z ${km(p.z)}`;
+  }
+  europa.addEventListener('toggle', () => {
+    if (!europa.open || !dialog.open) return;
+    updateEuropa(hooks.time());
+    europa.scrollIntoView({ block: 'start' });
+  });
+
   let cometScale: SolarScale | undefined;
   function mapPath(line: THREE.Line, arc: SolarVec[]) {
     line.geometry.dispose();
@@ -844,6 +875,18 @@ export function mountSolarView(hooks: Hooks) {
     scaleControl.options[0].text = t('易读距离', 'Easy-to-read spacing');
     scaleControl.options[1].text = t('线性距离（AU）', 'Linear distance (AU)');
     scaleControl.setAttribute('aria-label', t('轨道比例', 'Orbit scale'));
+    europa.hidden = current.id !== 'jupiter';
+    if (europa.hidden) europa.open = false;
+    else {
+      get('europa-title').textContent = t('木卫二 · 绕木星轨道', 'Europa’s orbit around Jupiter');
+      get('europa-planet').textContent = label(current);
+      get('europa-moon').textContent = t('木卫二', 'Europa');
+      get('europa-distance').textContent = t('距木星中心（三维）', '3D distance from Jupiter’s center');
+      get('europa-plane').textContent = t('以木星为原点（km）。XY 线性投影到 J2000 地球赤道面。轨迹为采样值，标记已放大。',
+        'Jupiter-centered XYZ (km). Linear XY projection onto Earth’s J2000 equatorial plane. Sampled path, enlarged markers.');
+      get('europa-facts').textContent = t('直径约 3,100 km · 周期约 3.5 天', 'Diameter ≈ 3,100 km · Period ≈ 3.5 days');
+      updateEuropa(hooks.time());
+    }
     earthMoon.hidden = current.id !== 'earth';
     earthMoon.textContent = t('打开地月系统', 'Open Earth–Moon');
     get('selected').textContent = label(current);
@@ -979,6 +1022,7 @@ export function mountSolarView(hooks: Hooks) {
     const second = Math.floor(time / 1000);
     if (force || second !== shownSecond) {
       shownSecond = second;
+      updateEuropa(time);
       const date = new Date(time);
       stamp.dateTime = Number.isFinite(date.getTime()) ? date.toISOString() : '';
       stamp.textContent = stamp.dateTime ? `${stamp.dateTime.slice(0, 19).replace('T', ' ')} UTC` : '—';
@@ -1036,7 +1080,10 @@ export function mountSolarView(hooks: Hooks) {
   const observer = new ResizeObserver(resize);
   function show(body?: SolarBody) {
     handingOff = false;
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      europa.open = false;
+      dialog.showModal();
+    }
     try {
       ensureRenderer();
       viewError = false;
