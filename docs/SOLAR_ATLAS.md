@@ -10,6 +10,16 @@ The **Solar system** button in the globe toolbar opens a 3D view of the Sun and 
 - Venus uses the cloud-top view; gaseous planets use cloud textures. The Sun view is the photosphere, not the solar interior. The built-in Earth–Moon view remains the one for their relative diameters, separations, and lunar orientation.
 - The normalized GL geometries and limb shaders were made with GPT‑6.3 Astra coding assistance. Sources, physical dimensions and ephemerides are not AI-generated.
 
+## Pluto–Charon barycenter
+
+Select Pluto and expand the diagram in either mode. [NASA](https://science.nasa.gov/resource/charon-discovery-image/) describes the common center and ~6.387-day period. The schematic looks along the fitted orbit normal toward Pluto system barycenter (9). Right points toward Charon at 2026-01-01 00:00 UTC, up a quarter turn later. Both tracks share 200 km per SVG unit. Only markers are enlarged. The 3D center separation is the norm of Charon minus Pluto, nearly 19,596 km and constant in this circular approximation. No change to the Sun-centered overview.
+
+[JPL Horizons](https://ssd-api.jpl.nasa.gov/doc/horizons.html) plu060_merged, COMMAND=999 and 901 separately, CENTER=500@9, EPHEM_TYPE=VECTORS, VEC_TABLE=1, VEC_CORR=NONE, REF_PLANE=FRAME, REF_SYSTEM=ICRF, OUT_UNITS=KM-S, TIME_TYPE=UT, CSV_FORMAT=YES. UT labels here are UTC. Horizons handles conversion from TDB. Use START_TIME=2026-01-01, STOP_TIME=2027-01-01, STEP_SIZE='1 d', excluding both endpoints.
+
+Fit Charon minus Pluto XYZ by least squares on cos and sin of 2π times elapsed UTC days divided by 6.387222 (Horizons 901 period). Normalize the cosine vector, remove its component from the sine vector and normalize the remainder. Average each body's signed projection on this rotating unit vector. Round axes to eight decimals and radii to 0.01 km for storage.
+
+Verify separately with STEP_SIZE='6 h' at 06, 12 and 18 UTC each day, plus Jan 1 midnight and a separate start at Dec 31 23:59:59.999. Across 1,097 withheld epochs, maximum absolute differences rounded up in km were 0.897 for Pluto XYZ, 5.801 for Charon XYZ (vector norms), and 3.163 for separation. These are sampled residuals. See `tests/charon.test.ts` for fixed vectors. The diagram is unavailable outside 2026 UTC.
+
 ## Europa orbit inset
 
 Select Jupiter and expand Europa above the shared UTC controls. [NASA Science](https://science.nasa.gov/jupiter/jupiter-moons/europa/europa-facts/) gives roughly 671,000 km orbital distance, 3,100 km diameter and 3.5 days per orbit. The inset uses Astronomy Engine 2.1.19 `JupiterMoons` (L1 model), relative to Jupiter's center. EQJ is Earth-equatorial J2000. Convert AU with `KM_PER_AU`. Supply TT as UTC + 69.184 s for 2020–2035, holding TAI−UTC at 37 s into the future like Horizons UT~. Later leap seconds could change this.

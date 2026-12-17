@@ -563,9 +563,39 @@
           </aside>
         </div>
         <p id="solar-caption" class="solar-caption"></p>
-        <details id="solar-europa" hidden>
+        <details class="solar-inset" id="solar-charon" hidden>
+          <summary id="solar-charon-title"></summary>
+          <div class="solar-inset-body" id="solar-charon-panel" hidden>
+            <svg viewBox="-128 -122 256 238" role="img" aria-labelledby="solar-charon-title" aria-describedby="solar-charon-angle solar-charon-plane">
+              <circle cx="-115" cy="-107" r="5" fill="#ffb998"/>
+              <text id="solar-charon-primary" x="-105" y="-102"></text>
+              <path fill="#fff" d="M-55 -112l5 5-5 5-5-5Z"/>
+              <text id="solar-charon-center" x="-45" y="-102"></text>
+              <circle cx="56" cy="-107" r="4" fill="#7ce8ef"/>
+              <text id="solar-charon-moon" x="65" y="-102"></text>
+              <circle id="solar-pluto-track" fill="none" stroke="#bd856e"/>
+              <circle id="solar-charon-track" fill="none" stroke="#5098af" stroke-width="1.5"/>
+              <g id="solar-charon-pair">
+                <line id="solar-charon-line" stroke="#abcadd" stroke-dasharray="4 3"/>
+                <circle id="solar-pluto-dot" r="7" fill="#ffb998"/>
+                <circle id="solar-charon-dot" r="5" fill="#7ce8ef"/>
+              </g>
+              <path fill="#fff" d="M0 -2.5L2.5 0 0 2.5-2.5 0Z"/>
+              <path fill="none" stroke="#aac5db" d="M-116 92v6m0 -3h25m0 -3v6"/>
+              <text x="-116" y="111">5,000 km</text>
+            </svg>
+            <div>
+              <span id="solar-charon-distance"></span>
+              <strong id="solar-charon-km"></strong>
+              <span id="solar-charon-angle"></span>
+              <p id="solar-charon-plane"></p>
+            </div>
+          </div>
+          <small id="solar-charon-range"></small>
+        </details>
+        <details class="solar-inset" id="solar-europa" hidden>
           <summary id="solar-europa-title"></summary>
-          <div id="solar-europa-panel">
+          <div class="solar-inset-body" id="solar-europa-panel">
             <svg viewBox="-134 -108 268 216" role="img" aria-labelledby="solar-europa-title" aria-describedby="solar-europa-plane solar-europa-xyz">
               <path stroke="#334e64" stroke-dasharray="3 4" d="M-105 0H105 M0 -92V92"/>
               <text x="109" y="4">+X</text><text x="6" y="-92">+Y</text>

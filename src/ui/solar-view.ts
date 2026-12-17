@@ -7,6 +7,7 @@ import {
   type SolarBody, type SolarId, type SolarScale, type SolarVec,
 } from '../orbit/solar-system';
 import { makeSolarBodyGeometry, makeSaturnRingGeometry } from '../scene/solar-geometry';
+import { charonOrbitKm, plutoCharon, plutoOrbitKm } from '../orbit/charon';
 import { europaPath, europaPosition, projectEuropa } from '../orbit/europa';
 import { COMET, cometAvailable, cometPath, cometPosition } from '../orbit/comet67p';
 import { MAIN_BELT, beltPosition, type BeltBody } from '../orbit/main-belt';
@@ -710,6 +711,31 @@ export function mountSolarView(hooks: Hooks) {
     void load(layers);
   }
 
+  const charon = get<HTMLDetailsElement>('charon');
+  // Face-on orbital plane, 200 km per SVG unit. Only the dots are enlarged.
+  for (const [id, km] of [['pluto', -plutoOrbitKm], ['charon', charonOrbitKm]] as const) {
+    const x = km / 200;
+    get(id + '-track').setAttribute('r', String(Math.abs(x)));
+    get(id + '-dot').setAttribute('cx', String(x));
+    get('charon-line').setAttribute(id === 'pluto' ? 'x1' : 'x2', String(x));
+  }
+  function updateCharon(utc: number) {
+    if (!charon.open || charon.hidden || !dialog.open) return;
+    const pair = plutoCharon(utc);
+    get('charon-panel').hidden = !pair;
+    get('charon-range').textContent = pair ? '2026 UTC · JPL Horizons · ' + t('圆轨道拟合', 'Circular fit')
+      : t('仅适用于 2026 年 UTC。请调整日期。', 'Available only in 2026 UTC. Choose a date in that year.');
+    if (!pair) return;
+    get('charon-pair').setAttribute('transform', `rotate(${-pair.angle})`);
+    get('charon-km').textContent = `≈ ${number(pair.separation, 0)} km`;
+    get('charon-angle').textContent = t('冥卫一方位 ', 'Charon angle ') + Math.round(pair.angle) % 360 + '°';
+  }
+  charon.addEventListener('toggle', () => {
+    if (!charon.open || !dialog.open) return;
+    updateCharon(hooks.time());
+    charon.scrollIntoView({ block: 'start' });
+  });
+
   const europa = get<HTMLDetailsElement>('europa');
   let pathDay = NaN;
   function updateEuropa(utc: number) {
@@ -880,6 +906,18 @@ export function mountSolarView(hooks: Hooks) {
     scaleControl.options[0].text = t('易读距离', 'Easy-to-read spacing');
     scaleControl.options[1].text = t('线性距离（AU）', 'Linear distance (AU)');
     scaleControl.setAttribute('aria-label', t('轨道比例', 'Orbit scale'));
+    charon.hidden = current.id !== 'pluto';
+    if (charon.hidden) charon.open = false;
+    else {
+      get('charon-title').textContent = t('冥王星与冥卫一 · 共同质心', 'Pluto–Charon barycenter');
+      get('charon-primary').textContent = label(current);
+      get('charon-center').textContent = t('质心', 'Barycenter');
+      get('charon-moon').textContent = t('冥卫一', 'Charon');
+      get('charon-distance').textContent = t('三维球心间距（圆轨道近似值固定）', '3D center separation · constant in this model');
+      get('charon-plane').textContent = t('轨道面俯视示意，距离等比例，圆点放大。1 月 1 日 00:00 UTC 冥卫一在右侧，逆时针约 6.387 天一周。',
+        'Face-on schematic. Distances to scale, dots enlarged. Charon starts at right (0°) on Jan 1 at 00:00 UTC and circles counterclockwise in about 6.387 days.');
+      updateCharon(hooks.time());
+    }
     europa.hidden = current.id !== 'jupiter';
     if (europa.hidden) europa.open = false;
     else {
@@ -1032,6 +1070,7 @@ export function mountSolarView(hooks: Hooks) {
     const second = Math.floor(time / 1000);
     if (force || second !== shownSecond) {
       shownSecond = second;
+      updateCharon(time);
       updateEuropa(time);
       const date = new Date(time);
       stamp.dateTime = Number.isFinite(date.getTime()) ? date.toISOString() : '';
@@ -1091,6 +1130,7 @@ export function mountSolarView(hooks: Hooks) {
   function show(body?: SolarBody) {
     handingOff = false;
     if (!dialog.open) {
+      charon.open = false;
       europa.open = false;
       dialog.showModal();
     }

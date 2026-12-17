@@ -583,6 +583,29 @@ async function belt(locale, fallback = false) {
   }
   await press(chip('pluto'));
   assert.equal(await p.locator('#solar-inspect').isEnabled(), !fallback);
+  assert.match(await text('charon-title'), zh ? /质心/ : /barycenter/);
+  await press('#solar-charon-title');
+  await wait(() => !document.querySelector('#solar-charon-panel').hidden);
+  assert.equal(await text('charon-km'), '≈ 19,596 km');
+  for (const [angle, x, y] of [[139, -65.915, -57.273], [195, -84.196, 23.152]]) {
+    if (angle === 195) await press('#solar-day-forward');
+    assert((await text('charon-angle')).endsWith(angle + '°'));
+    const [a, b] = await p.locator('#solar-charon-pair').evaluate(g =>
+      [...g.querySelectorAll('circle')].map(dot => {
+        const m = g.transform.baseVal[0].matrix;
+        return [m.a * dot.cx.baseVal.value, m.b * dot.cx.baseVal.value];
+      }));
+    assert(Math.hypot(b[0] - x, b[1] - y) < .01);
+    assert(Math.hypot(a[0] + x * .12205, a[1] + y * .12205) < .01);
+  }
+  await press('#solar-day-back');
+  await press('#solar-month-forward');
+  assert(await p.locator('#solar-charon-panel').isHidden());
+  await press('#solar-month-back');
+  assert(await p.locator('#solar-charon-panel').isVisible());
+  assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
+  await p.locator('#solar-charon-title').press('Enter');
+  assert(await p.locator('#solar-charon-panel').isHidden());
   assert(!maps.includes('pluto'));
   if (!fallback) {
     await p.route('**/textures/solar/pluto.webp', r => r.abort(), { times: 1 });
