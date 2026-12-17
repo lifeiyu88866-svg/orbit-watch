@@ -91,6 +91,9 @@ export function mountSolarView(hooks: Hooks) {
   const dust = get<HTMLInputElement>('dust');
   let minor: BeltBody | typeof PLUTO | typeof COMET | undefined;
   const planetNav = get('bodies');
+  const query = get<HTMLInputElement>('query');
+  const clear = get<HTMLButtonElement>('clear');
+  const empty = get('empty');
   const phase = get<HTMLInputElement>('phase');
   const terrainControl = get<HTMLSelectElement>('terrain');
   const landmarks = get('landmarks');
@@ -277,10 +280,39 @@ export function mountSolarView(hooks: Hooks) {
     chip.addEventListener('click', () => choose(b));
     if (b === COMET || b.id === 'pluto') {
       chip.style.minHeight = '44px';
-      starsControl.after(chip);
+      get('filter').after(chip);
     } else ('a' in b ? belt : planetNav).append(chip);
     bodyNodes.set(b.id, { mesh, line, tag, chip });
   }
+
+  function filterBodies() {
+    const term = query.value.trim().toLowerCase();
+    let matches = 0;
+    for (const body of bodies) {
+      const { chip } = bodyNodes.get(body.id)!;
+      const available = 'a' in body ? mode === 'orbit' && (dust.checked || viewError)
+        : body === COMET || body === PLUTO ? mode === 'orbit' : true;
+      chip.hidden = !available || !!term && ![chip.textContent, label(body), body.en]
+        .some(name => name?.toLowerCase().includes(term));
+      if (!chip.hidden) matches++;
+    }
+    clear.hidden = !query.value;
+    const message = term && !matches ? t('当前视图中没有匹配的天体。', 'No matching bodies in this view.') : '';
+    if (empty.textContent !== message) empty.textContent = message;
+  }
+  function clearFilter() {
+    query.value = '';
+    filterBodies();
+    query.focus();
+  }
+  query.addEventListener('input', filterBodies);
+  clear.addEventListener('click', clearFilter);
+  query.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.isComposing && query.value) {
+      event.preventDefault();
+      clearFilter();
+    }
+  });
 
   // Fixed illustrative cross-section. Prefixes stay evenly spread as the view zooms.
   let seed = 41;
@@ -815,6 +847,9 @@ export function mountSolarView(hooks: Hooks) {
     open.textContent = t('太阳系', 'Solar system');
     get('title').textContent = t('太阳系', 'Solar system');
     get('subtitle').textContent = t('太阳、八大行星与小天体 · 同一模拟时钟', 'Sun, eight planets and smaller worlds · one clock');
+    query.placeholder = t('按名称筛选天体', 'Filter by name');
+    query.setAttribute('aria-label', query.placeholder);
+    clear.textContent = t('清除', 'Clear');
     belt.hidden = mode !== 'orbit';
     grains.visible = dust.checked && paths.size > 0;
     labelLayer.hidden = viewError || mode !== 'orbit';
@@ -1039,11 +1074,9 @@ export function mountSolarView(hooks: Hooks) {
       const active = b.id === current.id;
       if ('a' in b) {
         node.mesh.visible = dust.checked;
-        node.chip.hidden = !dust.checked && !viewError;
         node.line!.visible = active;
       }
       if (b === COMET) {
-        node.chip.hidden = mode !== 'orbit';
         node.mesh.visible = node.line!.visible = active && !!entry;
         if (node.mesh.visible && !viewError && cometScale !== scale) {
           mapPath(node.line!, cometPath());
@@ -1053,7 +1086,6 @@ export function mountSolarView(hooks: Hooks) {
       node.tag.textContent = b === COMET ? '67P' : label(b);
       node.tag.classList.toggle('is-active', active);
       if (b.id === 'pluto') {
-        node.chip.hidden = mode !== 'orbit';
         node.line!.visible = active;
       }
       node.chip.textContent = b === COMET ? t('67P 彗星', 'Comet 67P')
@@ -1061,6 +1093,7 @@ export function mountSolarView(hooks: Hooks) {
       node.chip.setAttribute('aria-pressed', String(active));
       if (node.line) (node.line.material as THREE.LineBasicMaterial).opacity = active ? .9 : .28;
     }
+    filterBodies();
     credits.hidden = false;
   }
 
@@ -1113,6 +1146,7 @@ export function mountSolarView(hooks: Hooks) {
 
   function setMode(value: Mode) {
     if (value === mode) return;
+    query.value = '';
     mode = value;
     viewport.dataset.view = mode;
     orbitGroup.visible = mode === 'orbit';
@@ -1130,6 +1164,7 @@ export function mountSolarView(hooks: Hooks) {
   function show(body?: SolarBody) {
     handingOff = false;
     if (!dialog.open) {
+      query.value = '';
       charon.open = false;
       europa.open = false;
       dialog.showModal();

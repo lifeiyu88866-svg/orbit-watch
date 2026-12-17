@@ -371,6 +371,14 @@ async function keyboard() {
   await tabTo('#solar-inspect', 'Shift+Tab');
   await key('Enter');
   assert(await focused('#solar-inspect'));
+  await tabTo('#solar-query');
+  await p.keyboard.type('Sat');
+  assert.equal(await p.locator('#solar-dialog button[data-body]:visible').count(), 1);
+  await key('Tab');
+  assert(await focused('#solar-clear'));
+  await key('Enter');
+  assert(await focused('#solar-query'));
+  assert.equal(await p.locator('#solar-bodies button:visible').count(), 9);
   await tabTo('button[data-body="saturn"]');
   await key('Enter');
   await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
@@ -459,15 +467,38 @@ async function belt(locale, fallback = false) {
   const zh = locale === 'zh-CN';
   const chip = id => 'button[data-body=' + id + ']';
   const text = id => p.locator('#solar-' + id).innerText();
+  const query = p.locator('#solar-query');
+  const visible = () => p.locator('#solar-dialog button[data-body]:visible').evaluateAll(bs => bs.map(b => b.dataset.body));
+  const initial = await visible();
+  const selected = await text('selected');
+  assert.equal(initial.length, 13);
+  await query.fill('  GeRaSiMeNkO ');
+  assert.deepEqual(await visible(), ['comet67p']);
+  await query.fill(zh ? '冥王' : 'dwarf');
+  assert.deepEqual(await visible(), ['pluto']);
+  await query.fill('xyz-no-match');
+  assert.deepEqual(await visible(), []);
+  assert.match(await text('empty'), zh ? /没有匹配/ : /No matching/);
+  assert.equal(await text('selected'), selected);
+  await press('#solar-clear');
+  assert.deepEqual(await visible(), initial);
+  assert(await query.evaluate(el => document.activeElement === el));
   if (!fallback) {
     await frame();
     assert(await p.evaluate(() => window.grains > 0));
     await press('#solar-belt-label');
     assert(await p.locator(chip('ceres')).isHidden());
+    await query.fill('Ceres');
+    assert.deepEqual(await visible(), []);
     assert(await p.locator('#solar-sky').isVisible());
     await press('#solar-belt-label');
+    assert.deepEqual(await visible(), ['ceres']);
   }
+  await query.fill(zh ? '木星' : 'Jup');
+  assert.deepEqual(await visible(), ['jupiter']);
   await press(chip('jupiter'));
+  await query.press('Escape');
+  assert.deepEqual(await visible(), initial);
   await press('#solar-europa-title');
   await wait(() => document.querySelector('#solar-europa-path').points.length === 97);
   assert.match(await text('europa-title'), zh ? /木卫二/ : /Europa/);
@@ -581,6 +612,8 @@ async function belt(locale, fallback = false) {
     await press('#solar-month-back');
     await p.locator('#solar-scale').selectOption(first ? 'distance' : 'compact');
   }
+  await query.fill('PlUtO');
+  assert.deepEqual(await visible(), ['pluto']);
   await press(chip('pluto'));
   assert.equal(await p.locator('#solar-inspect').isEnabled(), !fallback);
   assert.match(await text('charon-title'), zh ? /质心/ : /barycenter/);
@@ -606,10 +639,13 @@ async function belt(locale, fallback = false) {
   assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
   await p.locator('#solar-charon-title').press('Enter');
   assert(await p.locator('#solar-charon-panel').isHidden());
+  assert.deepEqual(await visible(), ['pluto']);
+  if (fallback) await press('#solar-clear');
   assert(!maps.includes('pluto'));
   if (!fallback) {
     await p.route('**/textures/solar/pluto.webp', r => r.abort(), { times: 1 });
     await press('#solar-inspect');
+    assert.equal(await query.inputValue(), '');
     await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'fallback');
     assert(await p.locator('#solar-png').isDisabled());
     await press('#solar-retry');
