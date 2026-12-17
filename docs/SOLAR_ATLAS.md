@@ -39,6 +39,36 @@ Planet textures (Sun, Mercury, Venus clouds, Mars, Jupiter, Saturn, its fallback
 
 The Sun, Mercury, Mars and Jupiter use 3072 × 1536 derivatives of the source's 8K textures. Saturn retains its 3072 × 1536 cloud map. The [credited Saturn JPEG](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_saturn.jpg) measures 4096 × 2048 despite the 8K filename. The Earth day map is reduced to 4096 × 2048, and its separate [INOVE cloud layer](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_earth_clouds.jpg) is converted to a 3072 × 1536 grayscale density map. These assets are loaded on demand and do not add to the orbital view's initial fetches.
 
+## Pluto
+
+**Pluto → Close-up** uses the grayscale **Pluto Basemap**, full-size Figure 1 of [NASA PIA21861](https://science.nasa.gov/photojournal/plutos-surface-in-detail/). Credit NASA / Johns Hopkins University Applied Physics Laboratory / Southwest Research Institute / Lunar and Planetary Institute. See [NASA imagery guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/) for informational use and attribution. The [mission release](https://pluto.jhuapl.edu/Galleries/Featured-Images/image.php?gallery_id=2&image_id=507) documents the July 2017 LORRI/MVIC mosaic from the 2015 flyby. The JPEG is separate from the color elevation overlay. No relief or simulated lighting. The 300 m equatorial sampling on a 1,188.3 km sphere is not uniform image resolution. Detail decreases away from the encounter hemisphere.
+
+The JPEG has no embedded geotransform. The release grid shows equirectangular, north up, 0–360° east centered at 180°E. For width W, pixel centers in degrees are ((x+0.5)×360/W, 90−(y+0.5)×360/W). Resize the entire 2:1 extent without a roll. Wrap horizontally. [Sputnik Planitia](https://planetarynames.wr.usgs.gov/Feature/Sputnik%20Planitia) at 178.69°E, 19.51°N lands near (2033,802) in the 4096 map. Check [Elliot](https://planetarynames.wr.usgs.gov/Feature/Elliot) west at (1579,887) and [Kiladze](https://planetarynames.wr.usgs.gov/Feature/Kiladze) east at (2422,700).
+
+The mission shows the unilluminated south in black. Mask only the bottom margin below the last sample above 8/255 per column (JPEG fringe tolerance, same edge at 3 and 20). It ends between 28.5°S and 38.4°S. Interior shadows stay grayscale. Blue-gray denotes missing imagery.
+
+Rebuild from the repo root on Linux x86-64 with Python 3.12.14, Pillow 13.0.0, libjpeg-turbo 3.2.0 and libwebp 1.6.0. Input 62,731,862 bytes. Output 1,146,228 bytes, SHA-256 `4cf9c80b1f1840a9b2ffece31a940c115102da9b3f79fb7aa1de97997180517c`.
+
+```python
+import hashlib, io, pathlib, subprocess
+from PIL import Image, ImageDraw
+url = 'https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia21/pia21861/figures/PIA21861_fig1_full.jpg'
+src = subprocess.check_output(['curl', '-fsSL', url])
+assert hashlib.sha256(src).hexdigest() == '0337c24794c6932b930a05f7e539412067abcd62539443e52395b963d421d7db'
+Image.MAX_IMAGE_PIXELS = None
+im = Image.open(io.BytesIO(src))
+assert im.mode == 'L' and im.size == (24888, 12444)
+edge = im.crop((0, 8100, im.width, 9000)).point(lambda v: 255 if v > 8 else 0)
+rgb = im.convert('RGB')
+pen = ImageDraw.Draw(rgb)
+for x in range(im.width):
+    y = 8100 + edge.crop((x, 0, x + 1, 900)).getbbox()[3]
+    pen.line((x, y, x, im.height - 1), fill=(40, 56, 72))
+out = pathlib.Path('public/textures/solar/pluto.webp')
+rgb.resize((4096, 2048), Image.Resampling.LANCZOS).save(out, quality=93, method=6)
+print(out.stat().st_size, hashlib.sha256(out.read_bytes()).hexdigest())
+```
+
 ## Ceres
 
 Select **Ceres → Close-up** in the main belt. Credit Roatsch et al. (2016), DLR, NASA PDS [DAWN-A-FC2-5-CERESMOSAIC-V1.0](https://data.nasa.gov/dataset/dawn-fc2-derived-ceres-mosaics-v1-0) (US public domain). Use the [DWNCHCFC2_2 IMG](https://sbnarchive.psi.edu/pds3/dawn/fc/DWNCHCFC2_2/DATA/CE_HAMO_G_00N_180E_EQU_CLR.IMG) with attached PDS3 label.

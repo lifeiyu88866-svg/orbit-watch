@@ -38,7 +38,7 @@ type Id = Overview['id'];
 type Mode = 'orbit' | 'inspect';
 
 const viewportFit = (aspect: number) => THREE.MathUtils.clamp(aspect, .53, 1);
-const planetTexture = (body: SolarId | BeltBody['id']) => `/textures/solar/${body}.webp`;
+const planetTexture = (body: SolarId | BeltBody['id'] | typeof PLUTO.id) => `/textures/solar/${body}.webp`;
 const LANDMARKS = {
   mars: [[18.65, -133.8, '奥林帕斯山', 'Olympus Mons'], [-14, -64, '水手谷', 'Valles Marineris']],
   mercury: [[30.5, 162.7, '卡洛里斯盆地', 'Caloris Basin']],
@@ -407,7 +407,10 @@ export function mountSolarView(hooks: Hooks) {
       focusYaw = 0;
       const isSaturn = !minor && selected.id === 'saturn';
       const distance = (isSaturn ? 5.98 : 3.58) / portrait;
-      camera.position.set(distance * .25, distance * (isSaturn ? .43 : .22), distance);
+      // Pluto's map runs 0–360°E. SphereGeometry puts 90°E on +Z and 180°E on +X.
+      if (outer) camera.position.setFromSphericalCoords(distance,
+        THREE.MathUtils.degToRad(90 - 19.51), THREE.MathUtils.degToRad(178.69 - 90)); // Sputnik Planitia
+      else camera.position.set(distance * .25, distance * (isSaturn ? .43 : .22), distance);
       controls.minDistance = isSaturn ? 2.7 : 1.35;
       controls.maxDistance = 32;
     } else {
@@ -552,15 +555,16 @@ export function mountSolarView(hooks: Hooks) {
     clearDetail();
     // Ceres uses its map sphere. Average Vesta's two equatorial radii (JPL SBDB).
     const body = minor?.id === 'ceres' ? { ...minor, radius: 470, polar: 470, tilt: 0 }
-      : minor?.id === 'vesta' ? { ...minor, radius: 280.93, polar: 226.33, tilt: 0 } : selected;
-    const dawn = 'diameter' in body;
-    const terrain = dawn ? undefined : SOLAR_TERRAIN[body.id];
+      : minor?.id === 'vesta' ? { ...minor, radius: 280.93, polar: 226.33, tilt: 0 }
+      : minor?.id === 'pluto' ? minor : selected;
+    const mosaic = 'diameter' in body;
+    const terrain = mosaic ? undefined : SOLAR_TERRAIN[body.id];
     const base = new THREE.Group();
     // Obliquity is used for presentation; the texture is not phased to a
     // live subsolar longitude and the viewer is free to change camera angle.
     base.rotation.z = THREE.MathUtils.degToRad(body.tilt % 180);
-    // The clear-filter mosaic already contains lighting and shadows.
-    const material = dawn ? new THREE.MeshBasicMaterial({ color: 0x555555, toneMapped: false })
+    // The spacecraft mosaics already contain lighting and shadows.
+    const material = mosaic ? new THREE.MeshBasicMaterial({ color: 0x555555, toneMapped: false })
       : body.id === 'sun'
         ? makeSolarPhotosphere(null)
         : new THREE.MeshStandardMaterial({ color: body.color, roughness: .94, metalness: 0 });
@@ -597,7 +601,7 @@ export function mountSolarView(hooks: Hooks) {
     const layers: Layer[] = [
       () => readTexture(planetTexture(body.id)).then((map) => {
         if (!isCurrent()) return;
-        if (dawn) map.wrapS = THREE.RepeatWrapping;
+        if (mosaic) map.wrapS = THREE.RepeatWrapping;
         if (body.id === 'mercury') {
           // The older imagery starts at 0°E. Match the DEM's -180° seam.
           map.wrapS = THREE.RepeatWrapping;
@@ -649,7 +653,7 @@ export function mountSolarView(hooks: Hooks) {
         applyRings(map, true);
       });
     }
-    if (!dawn && terrain && material instanceof THREE.MeshStandardMaterial) {
+    if (!mosaic && terrain && material instanceof THREE.MeshStandardMaterial) {
       viewport.dataset.terrain = 'loading';
       layers.push(() => Promise.all([
         readTexture(`/textures/solar/${body.id}-elevation.webp`, true),
@@ -766,7 +770,7 @@ export function mountSolarView(hooks: Hooks) {
 
   function paintText() {
     const current = minor ?? selected;
-    const dawn = current.id === 'ceres' || current.id === 'vesta';
+    const mosaic = current.id === 'ceres' || current.id === 'vesta' || current.id === 'pluto';
     observation.sync(mode === 'inspect' && current.id === 'sun', hooks.language());
     const archive = observation.frame();
     const sunReplay = observation.isReplay();
@@ -791,10 +795,10 @@ export function mountSolarView(hooks: Hooks) {
     belt.setAttribute('aria-label', t('小行星带', 'Asteroid belt'));
     get('belt-label').textContent = t('小行星带', 'Main belt');
     dust.parentElement!.hidden = viewError;
-    inspectButton.disabled = !!minor && (!dawn || viewError);
+    inspectButton.disabled = !!minor && (!mosaic || viewError);
     close.setAttribute('aria-label', t('关闭太阳系', 'Close solar system'));
     orbitButton.textContent = t('轨道总览', 'Orbit overview');
-    inspectButton.textContent = t(dawn ? current.zh + '近景' : '行星近景', 'Close-up');
+    inspectButton.textContent = t(mosaic ? current.zh + '近景' : '行星近景', 'Close-up');
     orbitButton.setAttribute('aria-pressed', String(mode === 'orbit'));
     inspectButton.setAttribute('aria-pressed', String(mode === 'inspect'));
     get('top-view').textContent = t('俯视', 'Top view');
@@ -803,8 +807,9 @@ export function mountSolarView(hooks: Hooks) {
     starsControl.hidden = !drawSky || viewError || !!archive;
     if (starsControl.hidden) sky.hidden = true;
     const model = mode === 'inspect' && !archive && !viewError;
-    copy.hidden = !model || dawn; // View links only support SOLAR_BODIES.
+    copy.hidden = !model || mosaic; // View links only support SOLAR_BODIES.
     get('ceres-credit').hidden = !model || current.id !== 'ceres';
+    get('pluto-credit').hidden = !model || current.id !== 'pluto';
     get('vesta-credit').hidden = !model || current.id !== 'vesta';
     copy.textContent = localLink
       ? t('复制链接（仅限本机）', 'Copy link (this device only)') : t('复制视图链接', 'Copy view link');
@@ -819,11 +824,11 @@ export function mountSolarView(hooks: Hooks) {
       : preview ? t('仅显示地球预览。', 'Earth preview only.')
       : t('部分贴图未加载。', 'Some textures are unavailable.');
     get('transparent-label').textContent = t('透明背景', 'Transparent background');
-    png.disabled = viewport.dataset.texture === 'loading' || (dawn && viewport.dataset.texture !== 'ready');
+    png.disabled = viewport.dataset.texture === 'loading' || (mosaic && viewport.dataset.texture !== 'ready');
     png.textContent = t('保存 PNG', 'Save PNG');
     if (!model) clearLink();
     get('phase-label').textContent = t('光照角度', 'Lighting angle');
-    get('phase-field').hidden = !model || dawn || current.id === 'sun';
+    get('phase-field').hidden = !model || mosaic || current.id === 'sun';
     const terrain = minor ? undefined : SOLAR_TERRAIN[selected.id];
     const terrainVisible = mode === 'inspect' && !viewError && !!terrain;
     get('terrain-field').hidden = !terrainVisible;
@@ -917,7 +922,8 @@ export function mountSolarView(hooks: Hooks) {
         'Jupiter-family comet. Rosetta arrived and Philae landed in 2014.')
         + (entry && !viewError ? t(' 粉线为 2024–2030 年插值轨迹。', ' Pink line shows the sampled 2024–2030 path.') : '')
       : minor ? (minor.id !== 'vesta' ? t('矮行星', 'Dwarf planet') : t('小行星', 'Asteroid'))
-        + (dawn ? '' : t(' · 仅轨道总览', ' · Orbit overview only'))
+        + (model && current.id === 'pluto' && viewport.dataset.texture === 'ready'
+          ? t(' · 重置视角可对准斯普特尼克平原', ' · Reset view centers Sputnik Planitia') : '')
         + ('i' in minor ? t(' · 倾角 ', ' · Inclination ') + number(minor.i, 2) + '°' : '')
       : t(selected.noteZh, selected.noteEn);
     get('observation-details').hidden = !archive;
@@ -945,8 +951,9 @@ export function mountSolarView(hooks: Hooks) {
       ? t('NASA/SDO 档案 · 2024-05-10', 'NASA/SDO archive · 2024-05-10')
       : mode === 'inspect' && current.id === 'sun'
         ? t('光球三维示意 · 非实时', '3D photosphere · illustrative')
-      : model && dawn
-        ? viewport.dataset.texture === 'ready' ? 'Dawn FC2 · HAMO'
+      : model && mosaic
+        ? viewport.dataset.texture === 'ready'
+          ? current.id === 'pluto' ? t('新视野号 · 2015', 'New Horizons · 2015') : 'Dawn FC2 · HAMO'
           : retrying || viewport.dataset.texture === 'loading' ? t('加载影像…', 'Loading map…') : t('影像不可用', 'Map unavailable')
       : mode === 'inspect' && viewport.dataset.texture === 'preview'
         ? t('预览 · 加载中…', 'Preview · Loading…')
@@ -972,6 +979,9 @@ export function mountSolarView(hooks: Hooks) {
       : mode === 'orbit'
         ? monthSpan() + (dust.checked ? t(' 小行星带散点为示意，谷神星与灶神星按轨道根数推算。',
           ' Belt dots are illustrative. Ceres and Vesta use orbital elements.') : '')
+        : current.id === 'pluto' && viewport.dataset.texture === 'ready'
+          ? t('新视野号黑白拼图，清晰度因区域而异。蓝灰色表示缺少影像。光影固定，球面无地形起伏。',
+            'New Horizons grayscale mosaic. Detail varies by region. Blue-gray marks missing coverage. Fixed lighting on a sphere without relief.')
         : current.id === 'vesta' && viewport.dataset.texture === 'ready'
           ? t('曙光号 2011–2012 年黑白拼图，投影在近似扁球上。光影固定，无地形起伏。近黑区域可能缺光或缺少观测。',
             'Dawn 2011–12 clear-filter mosaic on an oblate approximation. Fixed lighting, no relief. Near-black areas may be unlit or lack coverage.')

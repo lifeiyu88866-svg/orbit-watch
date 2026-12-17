@@ -15,7 +15,7 @@ async function open(viewport, mobile, noContext = false, locale = 'en-US') {
   const p = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, locale, serviceWorkers: 'block' });
   const maps = [];
   p.on('request', r => {
-    const match = /\/(ceres|vesta)\.webp$/.exec(r.url());
+    const match = /\/(ceres|vesta|pluto)\.webp$/.exec(r.url());
     if (match) maps.push(match[1]);
   });
   p.on('pageerror', e => errors.push(String(e)));
@@ -580,6 +580,47 @@ async function belt(locale, fallback = false) {
     }
     await press('#solar-month-back');
     await p.locator('#solar-scale').selectOption(first ? 'distance' : 'compact');
+  }
+  await press(chip('pluto'));
+  assert.equal(await p.locator('#solar-inspect').isEnabled(), !fallback);
+  assert(!maps.includes('pluto'));
+  if (!fallback) {
+    await p.route('**/textures/solar/pluto.webp', r => r.abort(), { times: 1 });
+    await press('#solar-inspect');
+    await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'fallback');
+    assert(await p.locator('#solar-png').isDisabled());
+    await press('#solar-retry');
+    await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
+    assert.match(await text('description'), zh ? /斯普特尼克平原/ : /Sputnik Planitia/);
+    assert.match(await text('caption'), zh ? /蓝灰色/ : /Blue-gray/);
+    assert.match(await text('pluto-credit'), /PIA21861/);
+    for (const id of ['phase-field', 'terrain-field', 'copy']) assert(await p.locator('#solar-' + id).isHidden());
+    const start = await frame();
+    // Model-space direction to 178.69°E, 19.51°N in the actual draw.
+    same(start, { d: 3.58 / fit(start), axis: [.942337, .333971, .021549] });
+    const canvas = p.locator('#solar-viewport canvas');
+    await canvas.press('ArrowRight');
+    assert.notDeepEqual((await frame()).axis, start.axis);
+    await canvas.press('Home');
+    same(await frame(), start);
+    const [png] = await Promise.all([p.waitForEvent('download'), press('#solar-png')]);
+    assert.equal(png.suggestedFilename(), 'orbit-watch-pluto-2026-12-14T09-02-00.000Z.png');
+    const [center, west, east, south] = await p.evaluate(async ([data, { w, h, d, f }]) => {
+      const im = new Image();
+      im.src = 'data:image/png;base64,' + data;
+      await im.decode();
+      const ctx = new OffscreenCanvas(w, h).getContext('2d');
+      ctx.drawImage(im, 0, 0);
+      const r = h * f / (2 * Math.sqrt(d * d - 1));
+      return [[0, 0], [-.58, .35], [.5, .35], [0, .97]].map(([x, y]) =>
+        Array.from(ctx.getImageData(w / 2 + x * r, h / 2 + y * r, 1, 1).data));
+    }, [(await readFile(await png.path())).toString('base64'), start]);
+    assert(center[0] > 135 && center[0] === center[2] && west[0] < 65 && east[0] > 90);
+    assert(south[2] - south[0] > 20 && south[3] === 255);
+    await press('#solar-orbit');
+    assert(await p.locator('#solar-pluto-credit').isHidden());
+    assert.equal(await p.locator(chip('pluto')).getAttribute('aria-pressed'), 'true');
+    assert.equal(maps.filter(id => id === 'pluto').length, 2);
   }
   await press(chip('saturn'));
   assert(await p.locator('#solar-inspect').isEnabled());

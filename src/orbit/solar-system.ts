@@ -16,9 +16,9 @@ export const SOLAR_BODIES = [
   { id: 'neptune', engine: Body.Neptune, zh: '海王星', en: 'Neptune', radius: 24764, polar: 24341, days: 60182, tilt: 28.32, color: 0x78a2ef, noteZh: '八大行星中最外侧。近景是代表性的云层纹理，不显示实时天气。', noteEn: 'The outermost major planet. The texture represents cloud patterns, not live weather.' },
 ] as const;
 
-// Overview only. JPL mean radius 1188.3 km (ssd.jpl.nasa.gov/planets/phys_par.html).
+// JPL mean radius 1188.3 km (ssd.jpl.nasa.gov/planets/phys_par.html).
 export const PLUTO = { id: 'pluto', engine: Body.Pluto, zh: '冥王星', en: 'Pluto', color: 0xe8ad9f,
-  diameter: 2377, days: PlanetOrbitalPeriod(Body.Pluto) } as const;
+  diameter: 2377, radius: 1188.3, polar: 1188.3, tilt: 0, days: PlanetOrbitalPeriod(Body.Pluto) } as const;
 
 export type SolarBody = typeof SOLAR_BODIES[number];
 export type SolarId = SolarBody['id'];
