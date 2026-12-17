@@ -36,6 +36,7 @@ async function open(viewport, mobile, noContext = false, locale = 'en-US') {
     const gl = WebGL2RenderingContext.prototype, draw = gl.drawElements;
     const arrays = gl.drawArrays;
     gl.drawArrays = function (mode, start, count) {
+      if (mode === this.LINE_STRIP && count === 1280 && this.canvas.parentElement?.id === 'solar-viewport') window.cometDrawn = true;
       if (mode === this.POINTS && this.canvas.parentElement?.id === 'solar-viewport') window.grains = count;
       arrays.call(this, mode, start, count);
     };
@@ -466,7 +467,28 @@ async function belt(locale, fallback = false) {
     assert(await p.locator('#solar-sky').isVisible());
     await press('#solar-belt-label');
   }
+  const comet = p.locator('#solar-labels [data-body=comet67p]');
+  await press(chip('comet67p'));
+  assert.match(await text('selected'), zh ? /丘留莫夫/ : /Churyumov/);
+  assert(await p.locator('#solar-inspect').isDisabled());
+  for (const scale of ['distance', 'compact']) {
+    await p.locator('#solar-scale').selectOption(scale);
+    for (const date of ['2031-01-01', '2028-04-09']) {
+      const available = date.startsWith('2028');
+      await press('#solar-jump');
+      await p.locator('#solar-date').fill(date);
+      await p.locator('#solar-clock').fill('15:00');
+      await p.evaluate(() => { window.cometDrawn = false; });
+      await press('#solar-apply');
+      assert.equal(await text('distance'), available ? '1.213 AU' : '—');
+      assert.match(await text('epoch'), available ? /0.634, 1.034, 0.031/ : /超出范围|Outside range/);
+      assert.equal(await comet.isVisible(), available && !fallback);
+      assert.equal(await p.evaluate(() => window.cometDrawn), available && !fallback);
+      assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
+    }
+  }
   await press(chip('ceres'));
+  assert(await comet.isHidden());
   assert.match(await text('epoch'), zh ? /超期外推/ : /Extrapolated/);
   await press('#solar-jump');
   await p.locator('#solar-date').fill('2026-12-14');

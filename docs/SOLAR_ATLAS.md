@@ -10,6 +10,14 @@ The **Solar system** button in the globe toolbar opens a 3D view of the Sun and 
 - Venus uses the cloud-top view; gaseous planets use cloud textures. The Sun view is the photosphere, not the solar interior. The built-in Earth–Moon view remains the one for their relative diameters, separations, and lunar orientation.
 - The normalized GL geometries and limb shaders were made with GPT‑6.3 Astra coding assistance. Sources, physical dimensions and ephemerides are not AI-generated.
 
+## Comet 67P/Churyumov-Gerasimenko
+
+[NASA Science](https://science.nasa.gov/solar-system/comets/67p-churyumov-gerasimenko/) describes ESA's Rosetta and Philae visit. [JPL SBDB](https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=67P&phys-par=true&full-prec=true) gives a 3.4 km effective diameter and a 2353.076 day osculating period at JD 2457305.5 TDB. The pink line samples 2024–2030 UTC every two days plus the final millisecond. It stays open even where successive passes nearly overlap. No extrapolation, fixed repeat or live tracking.
+
+Reproduce the 53 rows in `src/orbit/comet67p.ts` with the [Horizons API](https://ssd-api.jpl.nasa.gov/doc/horizons.html). Check record 90000703, solution K284/1 (2026-09-04), Sun center DE441. Use format=text, COMMAND=90000703, CENTER=500@10, EPHEM_TYPE=VECTORS, REF_PLANE=ECLIPTIC, REF_SYSTEM=ICRF, VEC_CORR=NONE, OUT_UNITS=AU-D, CSV_FORMAT=YES, VEC_TABLE=2, TIME_TYPE=TDB, START_TIME=2023-01-01, STOP_TIME=2032-01-01, STEP_SIZE='1 d'. SHA-256 of the CSV rows between the SOE/EOE lines including final LF is `e57fff21dad63197246da49c04cdac3ac63adcc47aa1d4b97f145d32a20e6dc1`. For each first-column day offset, take that zero-based CSV row and round its geometric XYZ to six decimals. Extra dates pad the interpolator. UTC + 69.184 seconds approximates TDB, assuming unchanged leap seconds per Horizons UT~.
+
+A separate TIME_TYPE=UT query every 6 h from 2024-01-01 to 2031-01-01 (exclusive), plus 15-minute checks for 2028-03-20 to 05-01 and 2030-05-13 to 05-24, gave a largest sampled 3D difference of 0.000009774 AU rounded up. This compares interpolation to the same solution. Future outgassing and orbit revisions can change predictions.
+
 ## Close-up lighting
 
 - Drag to orbit, pinch or scroll to zoom, or use the large **+ / −** buttons. **Lighting angle** changes the illustrative Sun direction independently of the camera and the simulation clock.
