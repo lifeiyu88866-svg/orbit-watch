@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { SATURN_RING_INNER_KM, SATURN_RING_OUTER_KM, type SolarBody } from '../orbit/solar-system';
+import { SATURN_RING_INNER_KM, SATURN_RING_OUTER_KM } from '../orbit/solar-system';
 
 /** Reference ellipsoid, not terrain. +Y is north and +X is the equatorial prime meridian. */
-export function makeSolarBodyGeometry(body: SolarBody, segments = 128): THREE.BufferGeometry {
+export function makeSolarBodyGeometry(body: { polar: number; radius: number }, segments = 128): THREE.BufferGeometry {
   // BufferGeometry.scale also transforms normals by the inverse-transpose.
   return new THREE.SphereGeometry(1, segments, segments / 2).scale(1, body.polar / body.radius, 1);
 }

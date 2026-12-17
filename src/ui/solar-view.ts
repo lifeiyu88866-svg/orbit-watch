@@ -36,7 +36,7 @@ type Id = Overview['id'];
 type Mode = 'orbit' | 'inspect';
 
 const viewportFit = (aspect: number) => THREE.MathUtils.clamp(aspect, .53, 1);
-const planetTexture = (body: SolarId) => `/textures/solar/${body}.webp`;
+const planetTexture = (body: SolarId | 'ceres') => `/textures/solar/${body}.webp`;
 const LANDMARKS = {
   mars: [[18.65, -133.8, '奥林帕斯山', 'Olympus Mons'], [-14, -64, '水手谷', 'Valles Marineris']],
   mercury: [[30.5, 162.7, '卡洛里斯盆地', 'Caloris Basin']],
@@ -212,7 +212,7 @@ export function mountSolarView(hooks: Hooks) {
     if (!canvas.width || !canvas.height || renderer.getContext().isContextLost()) return failed();
     try {
       const utc = new Date(hooks.time()).toISOString().replace(/:/g, '-');
-      const filename = `orbit-watch-${selected.id}-${utc}.png`;
+      const filename = `orbit-watch-${(minor ?? selected).id}-${utc}.png`;
       // Capture in the same turn as the draw. WebGL discards the buffer after compositing.
       render();
       let output = canvas;
@@ -399,7 +399,7 @@ export function mountSolarView(hooks: Hooks) {
     camera.updateProjectionMatrix();
     if (mode === 'inspect') {
       focusYaw = 0;
-      const isSaturn = selected.id === 'saturn';
+      const isSaturn = !minor && selected.id === 'saturn';
       const distance = (isSaturn ? 5.98 : 3.58) / portrait;
       camera.position.set(distance * .25, distance * (isSaturn ? .43 : .22), distance);
       controls.minDistance = isSaturn ? 2.7 : 1.35;
@@ -543,16 +543,21 @@ export function mountSolarView(hooks: Hooks) {
   function showDetail() {
     const token = ++loadToken;
     clearDetail();
-    const body = selected;
-    const terrain = SOLAR_TERRAIN[body.id];
+    // The PDS label specifies a 470 km reference sphere, north up.
+    const body = minor?.id === 'ceres' ? { ...minor, radius: 470, polar: 470, tilt: 0 } : selected;
+    const ceres = body.id === 'ceres';
+    const terrain = ceres ? undefined : SOLAR_TERRAIN[body.id];
     const base = new THREE.Group();
     // Obliquity is used for presentation; the texture is not phased to a
     // live subsolar longitude and the viewer is free to change camera angle.
     base.rotation.z = THREE.MathUtils.degToRad(body.tilt % 180);
-    const material = body.id === 'sun'
-      ? makeSolarPhotosphere(null)
-      : new THREE.MeshStandardMaterial({ color: body.color, roughness: .94, metalness: 0 });
+    // The clear-filter mosaic already contains lighting and shadows.
+    const material = ceres ? new THREE.MeshBasicMaterial({ color: 0x555555, toneMapped: false })
+      : body.id === 'sun'
+        ? makeSolarPhotosphere(null)
+        : new THREE.MeshStandardMaterial({ color: body.color, roughness: .94, metalness: 0 });
     const object = new THREE.Mesh(makeSolarBodyGeometry(body, terrain ? 256 : 128), material);
+    if (ceres) object.rotation.y = Math.PI / 4; // Face Occator on reset.
     // Put Jupiter's Great Red Spot on the lit side of the initial view.
     if (body.id === 'jupiter') object.rotation.y = -.66;
     if (body.id === 'mars') object.rotation.y = .34;
@@ -583,6 +588,7 @@ export function mountSolarView(hooks: Hooks) {
     const layers: Layer[] = [
       () => readTexture(planetTexture(body.id)).then((map) => {
         if (!isCurrent()) return;
+        if (ceres) map.wrapS = THREE.RepeatWrapping;
         if (body.id === 'mercury') {
           // The older imagery starts at 0°E. Match the DEM's -180° seam.
           map.wrapS = THREE.RepeatWrapping;
@@ -634,7 +640,7 @@ export function mountSolarView(hooks: Hooks) {
         applyRings(map, true);
       });
     }
-    if (terrain && material instanceof THREE.MeshStandardMaterial) {
+    if (!ceres && terrain && material instanceof THREE.MeshStandardMaterial) {
       viewport.dataset.terrain = 'loading';
       layers.push(() => Promise.all([
         readTexture(`/textures/solar/${body.id}-elevation.webp`, true),
@@ -717,14 +723,16 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function paintText() {
-    observation.sync(mode === 'inspect' && selected.id === 'sun', hooks.language());
+    const current = minor ?? selected;
+    const ceres = current.id === 'ceres';
+    observation.sync(mode === 'inspect' && current.id === 'sun', hooks.language());
     const archive = observation.frame();
     const sunReplay = observation.isReplay();
     const canvas = renderer?.domElement;
     if (canvas && cameraActive()) {
       canvas.removeAttribute('aria-hidden');
       canvas.tabIndex = 0;
-      canvas.setAttribute('aria-label', t(`${selected.zh}三维近景`, `${selected.en} 3D close-up`));
+      canvas.setAttribute('aria-label', t(`${current.zh}三维近景`, `${current.en} 3D close-up`));
       get('camera-keys').textContent = t('方向键旋转 · + / − 缩放 · Home 重置视角',
         'Arrow keys rotate · + / − zoom · Home resets the view');
     } else if (canvas) {
@@ -735,17 +743,16 @@ export function mountSolarView(hooks: Hooks) {
     open.textContent = t('太阳系', 'Solar system');
     get('title').textContent = t('太阳系', 'Solar system');
     get('subtitle').textContent = t('太阳、八大行星与小天体 · 同一模拟时钟', 'Sun, eight planets and smaller worlds · one clock');
-    const current = minor ?? selected;
     belt.hidden = mode !== 'orbit';
     grains.visible = dust.checked && paths.size > 0;
     labelLayer.hidden = viewError || mode !== 'orbit';
     belt.setAttribute('aria-label', t('小行星带', 'Asteroid belt'));
     get('belt-label').textContent = t('小行星带', 'Main belt');
     dust.parentElement!.hidden = viewError;
-    inspectButton.disabled = !!minor;
+    inspectButton.disabled = !!minor && (!ceres || viewError);
     close.setAttribute('aria-label', t('关闭太阳系', 'Close solar system'));
     orbitButton.textContent = t('轨道总览', 'Orbit overview');
-    inspectButton.textContent = t('行星近景', 'Close-up');
+    inspectButton.textContent = t(ceres ? '谷神星近景' : '行星近景', 'Close-up');
     orbitButton.setAttribute('aria-pressed', String(mode === 'orbit'));
     inspectButton.setAttribute('aria-pressed', String(mode === 'inspect'));
     get('top-view').textContent = t('俯视', 'Top view');
@@ -753,13 +760,15 @@ export function mountSolarView(hooks: Hooks) {
     get('stars-label').textContent = t('星空（示意）', 'Illustrative stars');
     starsControl.hidden = !drawSky || viewError || !!archive;
     if (starsControl.hidden) sky.hidden = true;
-    copy.hidden = mode !== 'inspect' || !!archive || viewError;
+    const model = mode === 'inspect' && !archive && !viewError;
+    copy.hidden = !model || ceres; // View links only support SOLAR_BODIES.
+    get('ceres-credit').hidden = !model || !ceres;
     copy.textContent = localLink
       ? t('复制链接（仅限本机）', 'Copy link (this device only)') : t('复制视图链接', 'Copy view link');
     link.setAttribute('aria-label', localLink
       ? t('仅限本机的视图链接', 'View link for this device only') : t('视图链接', 'View link'));
-    get('export').hidden = copy.hidden;
-    retry.hidden = get('recovery').hidden = copy.hidden || !retryFailed;
+    get('export').hidden = !model;
+    retry.hidden = get('recovery').hidden = !model || !retryFailed;
     retry.setAttribute('aria-disabled', String(retrying));
     retry.textContent = retrying ? t('正在重试…', 'Retrying…') : t('重试加载细节', 'Retry details');
     get('issue').textContent = retry.hidden ? '' : legacyRings
@@ -767,12 +776,12 @@ export function mountSolarView(hooks: Hooks) {
       : preview ? t('仅显示地球预览。', 'Earth preview only.')
       : t('部分贴图未加载。', 'Some textures are unavailable.');
     get('transparent-label').textContent = t('透明背景', 'Transparent background');
-    png.disabled = viewport.dataset.texture === 'loading';
+    png.disabled = viewport.dataset.texture === 'loading' || (ceres && viewport.dataset.texture !== 'ready');
     png.textContent = t('保存 PNG', 'Save PNG');
-    if (copy.hidden) clearLink();
+    if (!model) clearLink();
     get('phase-label').textContent = t('光照角度', 'Lighting angle');
-    get('phase-field').hidden = mode !== 'inspect' || selected.id === 'sun' || viewError;
-    const terrain = SOLAR_TERRAIN[selected.id];
+    get('phase-field').hidden = !model || ceres || current.id === 'sun';
+    const terrain = minor ? undefined : SOLAR_TERRAIN[selected.id];
     const terrainVisible = mode === 'inspect' && !viewError && !!terrain;
     get('terrain-field').hidden = !terrainVisible;
     terrainControl.disabled = viewport.dataset.terrain !== 'ready';
@@ -839,11 +848,11 @@ export function mountSolarView(hooks: Hooks) {
         + 'JPL SBDB · JD 2461200.5 TDB';
     }
     get('description').textContent = archive ? t(archive.zhNote, archive.enNote)
-      : mode === 'inspect' && selected.id === 'sun'
+      : mode === 'inspect' && current.id === 'sun'
         ? t('看到的是太阳发光的光球层。三维纹理用于示意，不代表任何一刻的黑子或耀斑。',
           'This shows the bright photosphere. The 3D texture is illustrative, not a record of sunspots or flares at a particular time.')
       : minor ? (minor.id !== 'vesta' ? t('矮行星', 'Dwarf planet') : t('小行星', 'Asteroid'))
-        + t(' · 仅轨道总览', ' · Orbit overview only')
+        + (ceres ? '' : t(' · 仅轨道总览', ' · Orbit overview only'))
         + ('i' in minor ? t(' · 倾角 ', ' · Inclination ') + number(minor.i, 2) + '°' : '')
       : t(selected.noteZh, selected.noteEn);
     get('observation-details').hidden = !archive;
@@ -870,13 +879,16 @@ export function mountSolarView(hooks: Hooks) {
       ? t('NASA/SDO 耀斑回放 · 加速', 'NASA/SDO flare replay · time-lapse')
       : archive
       ? t('NASA/SDO 档案 · 2024-05-10', 'NASA/SDO archive · 2024-05-10')
-      : mode === 'inspect' && selected.id === 'sun'
+      : mode === 'inspect' && current.id === 'sun'
         ? t('光球三维示意 · 非实时', '3D photosphere · illustrative')
+      : model && ceres
+        ? viewport.dataset.texture === 'ready' ? 'Dawn FC2 · HAMO'
+          : retrying || viewport.dataset.texture === 'loading' ? t('加载影像…', 'Loading map…') : t('影像不可用', 'Map unavailable')
       : mode === 'inspect' && viewport.dataset.texture === 'preview'
         ? t('预览 · 加载中…', 'Preview · Loading…')
       : mode === 'inspect' && viewport.dataset.texture === 'preview-only'
         ? t('仅预览 · 高清图不可用', 'Preview only')
-      : mode === 'inspect' && selected.id === 'earth' && viewport.dataset.texture === 'fallback'
+      : mode === 'inspect' && current.id === 'earth' && viewport.dataset.texture === 'fallback'
         ? t('日间贴图不可用', 'Day map unavailable')
       : mode === 'inspect'
       ? t('近景 · 单独缩放', 'Close-up · independently framed')
@@ -894,6 +906,9 @@ export function mountSolarView(hooks: Hooks) {
       : mode === 'orbit'
         ? monthSpan() + (dust.checked ? t(' 小行星带散点为示意，谷神星与灶神星按轨道根数推算。',
           ' Belt dots are illustrative. Ceres and Vesta use orbital elements.') : '')
+        : ceres && viewport.dataset.texture === 'ready'
+          ? t('曙光号 2015 年黑白拼图，投影在球面上。深灰平涂区缺少观测或光照。光影固定，无地形起伏。',
+            'Dawn 2015 clear-filter mosaic on a sphere. Flat dark gray marks missing or unlit areas. Lighting is fixed. No elevation model.')
         : viewport.dataset.texture === 'preview-only'
           ? t('高清日间贴图未加载，当前显示较低分辨率的地球预览。', 'The full day map is unavailable. Showing a lower-resolution Earth preview.')
         : viewport.dataset.texture === 'fallback'

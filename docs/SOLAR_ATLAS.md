@@ -23,6 +23,22 @@ Planet textures (Sun, Mercury, Venus clouds, Mars, Jupiter, Saturn, its fallback
 
 The Sun, Mercury, Mars and Jupiter use 3072 × 1536 derivatives of the source's 8K textures. Saturn retains its 3072 × 1536 cloud map. The [credited Saturn JPEG](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_saturn.jpg) measures 4096 × 2048 despite the 8K filename. The Earth day map is reduced to 4096 × 2048, and its separate [INOVE cloud layer](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_earth_clouds.jpg) is converted to a 3072 × 1536 grayscale density map. These assets are loaded on demand and do not add to the orbital view's initial fetches.
 
+## Ceres
+
+Select **Ceres → Close-up** in the main belt. Credit Roatsch et al. (2016), DLR, NASA PDS [DAWN-A-FC2-5-CERESMOSAIC-V1.0](https://data.nasa.gov/dataset/dawn-fc2-derived-ceres-mosaics-v1-0) (US public domain). Use the [DWNCHCFC2_2 IMG](https://sbnarchive.psi.edu/pds3/dawn/fc/DWNCHCFC2_2/DATA/CE_HAMO_G_00N_180E_EQU_CLR.IMG) with attached PDS3 label.
+
+Dawn FC2 HAMO clear filter, 2015. The label specifies a 470 km sphere, simple cylindrical, north up, planetocentric Kait 0–360° east. Roll half a turn for the mesh's ±180° seam. Check Occator near 239°E, 20°N and Haulani near 11°E, 6°N. Zero denotes missing data (including the south polar gap). Map it to charcoal before area averaging. Shadows and mosaic joins remain. UTC changes the orbit only.
+
+Rebuild from the repo root with ImageMagick 7.1.1-43 Q16 and libwebp 1.5.0 on Linux x86-64. Record 4 starts after three 21093-byte records.
+
+```sh
+src=CE_HAMO_G_00N_180E_EQU_CLR.IMG
+echo "e8f5fee4350d85fded008410f4b3140ed375ba1d451556d9dd38e3b884b71f1f  $src" | sha256sum -c - || exit 1
+tail -c +63280 "$src" | magick -limit memory 3GiB -size 21093x10546 -depth 8 gray:- \
+  -fill '#282828' -opaque black -scale '4096x2048!' -roll +2048+0 \
+  -strip -quality 84 -define webp:method=6 public/textures/solar/ceres.webp
+```
+
 ## Saturn ring opacity
 
 The close-up uses the [NASA PDS Rings Node Voyager 2 PPS profile](https://pds-rings.seti.org/voyager/pps/profiles.html) of the August 1981 Delta Scorpii stellar occultation (VG_2801, KM005, [data label](https://pds-rings.seti.org/holdings/volumes/VG_28xx/VG_2801/EASYDATA/KM005/PS1P01.LBL)). The rings and their shadow sample the same radial strip. Compare the [PDS ring tables](https://pds-rings.seti.org/saturn/saturn_tables.html) for the Cassini Division between B and A (roughly 117,500–122,050 km from Saturn's center) and the narrow Encke Gap within A. The division contains material and the B edge varies.

@@ -449,7 +449,7 @@ async function desktop() {
 }
 
 async function belt(locale, fallback = false) {
-  const { p, press, frame } = await open({ width: 320, height: 700 }, true, fallback, locale);
+  const { p, press, frame, wait } = await open({ width: 320, height: 700 }, true, fallback, locale);
   const zh = locale === 'zh-CN';
   const chip = id => 'button[data-body=' + id + ']';
   const text = id => p.locator('#solar-' + id).innerText();
@@ -472,7 +472,28 @@ async function belt(locale, fallback = false) {
     await press(chip(id));
     assert.match(await text('description'), first ? /矮行星|Dwarf planet/ : /小行星|Asteroid/);
     assert.equal(await text('distance'), first ? '2.62 AU' : '2.514 AU');
-    assert(await p.locator('#solar-inspect').isDisabled());
+    assert.equal(await p.locator('#solar-inspect').isEnabled(), first && !fallback);
+    if (first && !fallback) {
+      const url = '**/textures/solar/ceres.webp';
+      await p.route(url, r => r.abort(), { times: 1 });
+      await press('#solar-inspect');
+      await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'fallback');
+      assert(await p.locator('#solar-png').isDisabled());
+      await press('#solar-retry');
+      await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
+      assert.match(await text('caption'), zh ? /深灰/ : /dark gray/);
+      assert(await p.locator('#solar-copy').isHidden());
+      assert(await p.locator('#solar-phase-field').isHidden());
+      assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
+      const before = await frame();
+      await press('#solar-zoom-in');
+      await p.waitForFunction(d => window.frame.d < d, before.d, { polling: 40, timeout: 5000 });
+      same(await frame(), before, before.d * .8);
+      const [png] = await Promise.all([p.waitForEvent('download'), press('#solar-png')]);
+      assert.equal(png.suggestedFilename(), 'orbit-watch-ceres-2026-12-14T09-02-00.000Z.png');
+      await press('#solar-orbit');
+      assert.equal(await p.locator(chip(id)).getAttribute('aria-pressed'), 'true');
+    }
     assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
     const pos = () => p.locator('#solar-labels [data-body=' + id + ']').evaluate(e => [e.offsetLeft, e.offsetTop]);
     const start = await pos();
