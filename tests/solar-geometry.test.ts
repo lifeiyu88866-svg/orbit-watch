@@ -23,6 +23,17 @@ describe('solar geometry', () => {
     expect(uv.getY(i)).toBeCloseTo(.75);
   });
 
+  it('maps Vesta by planetocentric latitude and wraps the 150°E cut', () => {
+    const mesh = makeSolarBodyGeometry({ id: 'vesta', radius: 280.93, polar: 226.33 }, 144);
+    const uv = mesh.getAttribute('uv');
+    // At 45° parametric latitude, the ray from the center has a smaller latitude.
+    expect(uv.getY(18 * 145)).toBeCloseTo(.5 + Math.atan(226.33 / 280.93) / Math.PI, 6);
+    const equator = 36 * 145;
+    expect(uv.getX(equator + 60)).toBeCloseTo(.5, 6); // 330°E
+    expect(uv.getX(equator + 132)).toBeCloseTo(1, 6);
+    expect(uv.getX(equator + 144) - uv.getX(equator)).toBeCloseTo(1, 6);
+  });
+
   it('leaves an open center and maps ring texture along physical radius', () => {
     const radius = SOLAR_BODIES.find((b) => b.id === 'saturn')!.radius;
     const mesh = makeSaturnRingGeometry(radius);

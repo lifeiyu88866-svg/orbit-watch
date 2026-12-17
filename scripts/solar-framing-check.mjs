@@ -13,6 +13,11 @@ const errors = [];
 
 async function open(viewport, mobile, noContext = false, locale = 'en-US') {
   const p = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, locale, serviceWorkers: 'block' });
+  const maps = [];
+  p.on('request', r => {
+    const match = /\/(ceres|vesta)\.webp$/.exec(r.url());
+    if (match) maps.push(match[1]);
+  });
   p.on('pageerror', e => errors.push(String(e)));
   await p.route('**/*', r => new URL(r.request().url()).origin === base.origin ? r.continue() : r.abort());
   await p.clock.setFixedTime(new Date('2028-02-29T23:59:57.123Z'));
@@ -74,7 +79,7 @@ async function open(viewport, mobile, noContext = false, locale = 'en-US') {
   }
   if (mobile) await press('#solar-open');
   else await p.locator('#solar-open').press('Enter');
-  return { p, wait, press, frame };
+  return { p, wait, press, frame, maps };
 }
 
 function near(actual, expected) {
@@ -449,7 +454,7 @@ async function desktop() {
 }
 
 async function belt(locale, fallback = false) {
-  const { p, press, frame, wait } = await open({ width: 320, height: 700 }, true, fallback, locale);
+  const { p, press, frame, wait, maps } = await open({ width: 320, height: 700 }, true, fallback, locale);
   const zh = locale === 'zh-CN';
   const chip = id => 'button[data-body=' + id + ']';
   const text = id => p.locator('#solar-' + id).innerText();
@@ -472,16 +477,18 @@ async function belt(locale, fallback = false) {
     await press(chip(id));
     assert.match(await text('description'), first ? /矮行星|Dwarf planet/ : /小行星|Asteroid/);
     assert.equal(await text('distance'), first ? '2.62 AU' : '2.514 AU');
-    assert.equal(await p.locator('#solar-inspect').isEnabled(), first && !fallback);
-    if (first && !fallback) {
-      const url = '**/textures/solar/ceres.webp';
+    assert.equal(await p.locator('#solar-inspect').isEnabled(), !fallback);
+    assert(!maps.includes(id));
+    if (!fallback) {
+      const url = `**/textures/solar/${id}.webp`;
       await p.route(url, r => r.abort(), { times: 1 });
       await press('#solar-inspect');
       await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'fallback');
       assert(await p.locator('#solar-png').isDisabled());
       await press('#solar-retry');
       await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
-      assert.match(await text('caption'), zh ? /深灰/ : /dark gray/);
+      assert.match(await text('caption'), first ? (zh ? /深灰/ : /dark gray/) : (zh ? /扁球/ : /oblate/));
+      assert(await p.locator(`#solar-${id}-credit`).isVisible());
       assert(await p.locator('#solar-copy').isHidden());
       assert(await p.locator('#solar-phase-field').isHidden());
       assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
@@ -490,7 +497,32 @@ async function belt(locale, fallback = false) {
       await p.waitForFunction(d => window.frame.d < d, before.d, { polling: 40, timeout: 5000 });
       same(await frame(), before, before.d * .8);
       const [png] = await Promise.all([p.waitForEvent('download'), press('#solar-png')]);
-      assert.equal(png.suggestedFilename(), 'orbit-watch-ceres-2026-12-14T09-02-00.000Z.png');
+      assert.equal(png.suggestedFilename(), `orbit-watch-${id}-2026-12-14T09-02-00.000Z.png`);
+      if (!first) {
+        // Check real grayscale detail in the central disk, away from sky and controls.
+        const bytes = await readFile(await png.path());
+        const shades = await p.evaluate(async data => {
+          const im = new Image();
+          im.src = 'data:image/png;base64,' + data;
+          await im.decode();
+          const ctx = new OffscreenCanvas(64, 64).getContext('2d');
+          ctx.drawImage(im, 32 - im.width / 2, 32 - im.height / 2);
+          const pixels = ctx.getImageData(0, 0, 64, 64).data;
+          const gray = pixels.filter((_, i) => i % 4 === 0);
+          return { count: new Set(gray).size, mean: gray.reduce((a, b) => a + b) / gray.length,
+            neutral: pixels.every((v, i) => i % 4 === 3 || Math.abs(v - gray[i >> 2]) <= 2) };
+        }, bytes.toString('base64'));
+        assert(shades.neutral && shades.count > 25 && shades.mean > 60 && shades.mean < 115, JSON.stringify(shades));
+        for (const body of ['ceres', 'vesta']) {
+          await press('#solar-orbit');
+          await press(chip(body));
+          await press('#solar-inspect');
+          await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
+          assert(await p.locator(`#solar-${body}-credit`).isVisible());
+        }
+        same(await frame(), before);
+        assert.deepEqual(maps, ['ceres', 'ceres', 'vesta', 'vesta']);
+      }
       await press('#solar-orbit');
       assert.equal(await p.locator(chip(id)).getAttribute('aria-pressed'), 'true');
     }
@@ -518,6 +550,7 @@ try {
   await belt('zh-CN');
   await belt('en-US');
   await belt('zh-CN', true);
+  await belt('en-US', true);
   await retryDetails();
   await keyboard();
   await mobile();

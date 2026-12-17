@@ -2,9 +2,18 @@ import * as THREE from 'three';
 import { SATURN_RING_INNER_KM, SATURN_RING_OUTER_KM } from '../orbit/solar-system';
 
 /** Reference ellipsoid, not terrain. +Y is north and +X is the equatorial prime meridian. */
-export function makeSolarBodyGeometry(body: { polar: number; radius: number }, segments = 128): THREE.BufferGeometry {
+export function makeSolarBodyGeometry(body: { id?: string; polar: number; radius: number }, segments = 128): THREE.BufferGeometry {
   // BufferGeometry.scale also transforms normals by the inverse-transpose.
-  return new THREE.SphereGeometry(1, segments, segments / 2).scale(1, body.polar / body.radius, 1);
+  const mesh = new THREE.SphereGeometry(1, segments, segments / 2).scale(1, body.polar / body.radius, 1);
+  if (body.id === 'vesta') {
+    // The Dawn map starts at -210°E. Use planetocentric latitude after flattening.
+    const { position, uv } = mesh.attributes;
+    for (let i = 0; i < uv.count; i++) {
+      const lat = Math.atan2(position.getY(i), Math.hypot(position.getX(i), position.getZ(i)));
+      uv.setXY(i, uv.getX(i) + 30 / 360, .5 + lat / Math.PI);
+    }
+  }
+  return mesh;
 }
 
 /** Open, zero-thickness equatorial annulus. A double-sided material shows both faces. */

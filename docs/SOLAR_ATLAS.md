@@ -39,6 +39,32 @@ tail -c +63280 "$src" | magick -limit memory 3GiB -size 21093x10546 -depth 8 gra
   -strip -quality 84 -define webp:method=6 public/textures/solar/ceres.webp
 ```
 
+## Vesta
+
+**Vesta → Close-up** uses Roatsch et al. (2015), DLR, NASA PDS [DAWN-A-FC2-5-MOSAIC-V1.0](https://data.nasa.gov/dataset/dawn-fc2-derived-vesta-global-mosaics-v1-0-53c09) (US public domain). [DWNVFC2_2 original](https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/DATA/HAMO_CLEAR/VE_HAMO_00N_330E_CYL_CLEAR.IMG), FC2 clear, 2011–12, 60 m/pixel before reduction. Lighting and mosaic joins are fixed.
+
+Both attached PDS3 and VICAR headers give a 255 km map sphere, simple cylindrical, north up, planetocentric, east positive, −210° to 150° (center 330°E). These override the collection summary's 30° center. [Claudia double-prime](https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/DOCUMENT/VESTA_COORDINATES/VESTA_COORDINATES_131018.HTM) places Claudia at 146°E. [USGS](https://planetarynames.wr.usgs.gov/SearchResults?Target=144_Vesta) checks in the 4096-wide map include Marcia (339.55°E, 8.98°N) near (2157,922) and Calpurnia (349.10°E, 16.72°N) near (2265,834).
+
+[JPL SBDB](https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=4&phys-par=true&full-prec=true) gives 569.24 × 554.48 × 452.66 km (Park et al. 2025). We average the equatorial axes for an oblate display, sampling by radial latitude. No relief or real-time orientation.
+
+Run at repo root with Python 3.12, GDAL 3.10.3, ImageMagick 7.1.1-43 Q16 and libwebp 1.5.0 on Linux x86-64. The label gives no missing constant. Only in the three outer columns on each side, exclude floor values (1) from area averages as possible edge padding using GDAL's PDS null (0). Interior shadows stay dark. No inpainting.
+
+```sh
+src=VE_HAMO_00N_330E_CYL_CLEAR.IMG
+echo "0f3311ed248de9915918544c9c76165edd696add90050331bc7fee0178190d60  $src" | sha256sum -c - || exit 1
+tmp=$(mktemp -d)
+python3 - "$src" "$tmp/wrap.img" <<'PY'
+import sys
+with open(sys.argv[1], 'rb') as src, open(sys.argv[2], 'wb') as dst:
+    dst.write(src.read(80109))
+    for _ in range(13351):
+        row = src.read(26703)
+        dst.write(row[:3].replace(b'\1', b'\0') + row[3:-3] + row[-3:].replace(b'\1', b'\0'))
+PY
+gdal_translate -q -of PNM -r average -outsize 4096 2048 "$tmp/wrap.img" "$tmp/map.pgm"
+magick "$tmp/map.pgm" -strip -quality 94 -define webp:method=6 public/textures/solar/vesta.webp
+```
+
 ## Saturn ring opacity
 
 The close-up uses the [NASA PDS Rings Node Voyager 2 PPS profile](https://pds-rings.seti.org/voyager/pps/profiles.html) of the August 1981 Delta Scorpii stellar occultation (VG_2801, KM005, [data label](https://pds-rings.seti.org/holdings/volumes/VG_28xx/VG_2801/EASYDATA/KM005/PS1P01.LBL)). The rings and their shadow sample the same radial strip. Compare the [PDS ring tables](https://pds-rings.seti.org/saturn/saturn_tables.html) for the Cassini Division between B and A (roughly 117,500–122,050 km from Saturn's center) and the narrow Encke Gap within A. The division contains material and the B edge varies.

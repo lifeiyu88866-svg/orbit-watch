@@ -36,7 +36,7 @@ type Id = Overview['id'];
 type Mode = 'orbit' | 'inspect';
 
 const viewportFit = (aspect: number) => THREE.MathUtils.clamp(aspect, .53, 1);
-const planetTexture = (body: SolarId | 'ceres') => `/textures/solar/${body}.webp`;
+const planetTexture = (body: SolarId | BeltBody['id']) => `/textures/solar/${body}.webp`;
 const LANDMARKS = {
   mars: [[18.65, -133.8, '奥林帕斯山', 'Olympus Mons'], [-14, -64, '水手谷', 'Valles Marineris']],
   mercury: [[30.5, 162.7, '卡洛里斯盆地', 'Caloris Basin']],
@@ -543,21 +543,23 @@ export function mountSolarView(hooks: Hooks) {
   function showDetail() {
     const token = ++loadToken;
     clearDetail();
-    // The PDS label specifies a 470 km reference sphere, north up.
-    const body = minor?.id === 'ceres' ? { ...minor, radius: 470, polar: 470, tilt: 0 } : selected;
-    const ceres = body.id === 'ceres';
-    const terrain = ceres ? undefined : SOLAR_TERRAIN[body.id];
+    // Ceres uses its map sphere. Average Vesta's two equatorial radii (JPL SBDB).
+    const body = minor?.id === 'ceres' ? { ...minor, radius: 470, polar: 470, tilt: 0 }
+      : minor?.id === 'vesta' ? { ...minor, radius: 280.93, polar: 226.33, tilt: 0 } : selected;
+    const dawn = 'diameter' in body;
+    const terrain = dawn ? undefined : SOLAR_TERRAIN[body.id];
     const base = new THREE.Group();
     // Obliquity is used for presentation; the texture is not phased to a
     // live subsolar longitude and the viewer is free to change camera angle.
     base.rotation.z = THREE.MathUtils.degToRad(body.tilt % 180);
     // The clear-filter mosaic already contains lighting and shadows.
-    const material = ceres ? new THREE.MeshBasicMaterial({ color: 0x555555, toneMapped: false })
+    const material = dawn ? new THREE.MeshBasicMaterial({ color: 0x555555, toneMapped: false })
       : body.id === 'sun'
         ? makeSolarPhotosphere(null)
         : new THREE.MeshStandardMaterial({ color: body.color, roughness: .94, metalness: 0 });
     const object = new THREE.Mesh(makeSolarBodyGeometry(body, terrain ? 256 : 128), material);
-    if (ceres) object.rotation.y = Math.PI / 4; // Face Occator on reset.
+    if (body.id === 'vesta') object.rotation.y = THREE.MathUtils.degToRad(-55.5); // Face Marcia.
+    if (body.id === 'ceres') object.rotation.y = Math.PI / 4; // Face Occator on reset.
     // Put Jupiter's Great Red Spot on the lit side of the initial view.
     if (body.id === 'jupiter') object.rotation.y = -.66;
     if (body.id === 'mars') object.rotation.y = .34;
@@ -588,7 +590,7 @@ export function mountSolarView(hooks: Hooks) {
     const layers: Layer[] = [
       () => readTexture(planetTexture(body.id)).then((map) => {
         if (!isCurrent()) return;
-        if (ceres) map.wrapS = THREE.RepeatWrapping;
+        if (dawn) map.wrapS = THREE.RepeatWrapping;
         if (body.id === 'mercury') {
           // The older imagery starts at 0°E. Match the DEM's -180° seam.
           map.wrapS = THREE.RepeatWrapping;
@@ -640,7 +642,7 @@ export function mountSolarView(hooks: Hooks) {
         applyRings(map, true);
       });
     }
-    if (!ceres && terrain && material instanceof THREE.MeshStandardMaterial) {
+    if (!dawn && terrain && material instanceof THREE.MeshStandardMaterial) {
       viewport.dataset.terrain = 'loading';
       layers.push(() => Promise.all([
         readTexture(`/textures/solar/${body.id}-elevation.webp`, true),
@@ -724,7 +726,7 @@ export function mountSolarView(hooks: Hooks) {
 
   function paintText() {
     const current = minor ?? selected;
-    const ceres = current.id === 'ceres';
+    const dawn = current.id === 'ceres' || current.id === 'vesta';
     observation.sync(mode === 'inspect' && current.id === 'sun', hooks.language());
     const archive = observation.frame();
     const sunReplay = observation.isReplay();
@@ -749,10 +751,10 @@ export function mountSolarView(hooks: Hooks) {
     belt.setAttribute('aria-label', t('小行星带', 'Asteroid belt'));
     get('belt-label').textContent = t('小行星带', 'Main belt');
     dust.parentElement!.hidden = viewError;
-    inspectButton.disabled = !!minor && (!ceres || viewError);
+    inspectButton.disabled = !!minor && (!dawn || viewError);
     close.setAttribute('aria-label', t('关闭太阳系', 'Close solar system'));
     orbitButton.textContent = t('轨道总览', 'Orbit overview');
-    inspectButton.textContent = t(ceres ? '谷神星近景' : '行星近景', 'Close-up');
+    inspectButton.textContent = t(dawn ? current.zh + '近景' : '行星近景', 'Close-up');
     orbitButton.setAttribute('aria-pressed', String(mode === 'orbit'));
     inspectButton.setAttribute('aria-pressed', String(mode === 'inspect'));
     get('top-view').textContent = t('俯视', 'Top view');
@@ -761,8 +763,9 @@ export function mountSolarView(hooks: Hooks) {
     starsControl.hidden = !drawSky || viewError || !!archive;
     if (starsControl.hidden) sky.hidden = true;
     const model = mode === 'inspect' && !archive && !viewError;
-    copy.hidden = !model || ceres; // View links only support SOLAR_BODIES.
-    get('ceres-credit').hidden = !model || !ceres;
+    copy.hidden = !model || dawn; // View links only support SOLAR_BODIES.
+    get('ceres-credit').hidden = !model || current.id !== 'ceres';
+    get('vesta-credit').hidden = !model || current.id !== 'vesta';
     copy.textContent = localLink
       ? t('复制链接（仅限本机）', 'Copy link (this device only)') : t('复制视图链接', 'Copy view link');
     link.setAttribute('aria-label', localLink
@@ -776,11 +779,11 @@ export function mountSolarView(hooks: Hooks) {
       : preview ? t('仅显示地球预览。', 'Earth preview only.')
       : t('部分贴图未加载。', 'Some textures are unavailable.');
     get('transparent-label').textContent = t('透明背景', 'Transparent background');
-    png.disabled = viewport.dataset.texture === 'loading' || (ceres && viewport.dataset.texture !== 'ready');
+    png.disabled = viewport.dataset.texture === 'loading' || (dawn && viewport.dataset.texture !== 'ready');
     png.textContent = t('保存 PNG', 'Save PNG');
     if (!model) clearLink();
     get('phase-label').textContent = t('光照角度', 'Lighting angle');
-    get('phase-field').hidden = !model || ceres || current.id === 'sun';
+    get('phase-field').hidden = !model || dawn || current.id === 'sun';
     const terrain = minor ? undefined : SOLAR_TERRAIN[selected.id];
     const terrainVisible = mode === 'inspect' && !viewError && !!terrain;
     get('terrain-field').hidden = !terrainVisible;
@@ -852,7 +855,7 @@ export function mountSolarView(hooks: Hooks) {
         ? t('看到的是太阳发光的光球层。三维纹理用于示意，不代表任何一刻的黑子或耀斑。',
           'This shows the bright photosphere. The 3D texture is illustrative, not a record of sunspots or flares at a particular time.')
       : minor ? (minor.id !== 'vesta' ? t('矮行星', 'Dwarf planet') : t('小行星', 'Asteroid'))
-        + (ceres ? '' : t(' · 仅轨道总览', ' · Orbit overview only'))
+        + (dawn ? '' : t(' · 仅轨道总览', ' · Orbit overview only'))
         + ('i' in minor ? t(' · 倾角 ', ' · Inclination ') + number(minor.i, 2) + '°' : '')
       : t(selected.noteZh, selected.noteEn);
     get('observation-details').hidden = !archive;
@@ -881,7 +884,7 @@ export function mountSolarView(hooks: Hooks) {
       ? t('NASA/SDO 档案 · 2024-05-10', 'NASA/SDO archive · 2024-05-10')
       : mode === 'inspect' && current.id === 'sun'
         ? t('光球三维示意 · 非实时', '3D photosphere · illustrative')
-      : model && ceres
+      : model && dawn
         ? viewport.dataset.texture === 'ready' ? 'Dawn FC2 · HAMO'
           : retrying || viewport.dataset.texture === 'loading' ? t('加载影像…', 'Loading map…') : t('影像不可用', 'Map unavailable')
       : mode === 'inspect' && viewport.dataset.texture === 'preview'
@@ -906,7 +909,10 @@ export function mountSolarView(hooks: Hooks) {
       : mode === 'orbit'
         ? monthSpan() + (dust.checked ? t(' 小行星带散点为示意，谷神星与灶神星按轨道根数推算。',
           ' Belt dots are illustrative. Ceres and Vesta use orbital elements.') : '')
-        : ceres && viewport.dataset.texture === 'ready'
+        : current.id === 'vesta' && viewport.dataset.texture === 'ready'
+          ? t('曙光号 2011–2012 年黑白拼图，投影在近似扁球上。光影固定，无地形起伏。近黑区域可能缺光或缺少观测。',
+            'Dawn 2011–12 clear-filter mosaic on an oblate approximation. Fixed lighting, no relief. Near-black areas may be unlit or lack coverage.')
+        : current.id === 'ceres' && viewport.dataset.texture === 'ready'
           ? t('曙光号 2015 年黑白拼图，投影在球面上。深灰平涂区缺少观测或光照。光影固定，无地形起伏。',
             'Dawn 2015 clear-filter mosaic on a sphere. Flat dark gray marks missing or unlit areas. Lighting is fixed. No elevation model.')
         : viewport.dataset.texture === 'preview-only'
