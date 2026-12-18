@@ -3,7 +3,7 @@ import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { SATURN_RING_INNER_KM, SATURN_RING_OUTER_KM, SOLAR_BODIES } from '../src/orbit/solar-system';
-import { makeSaturnRingGeometry, makeSolarBodyGeometry } from '../src/scene/solar-geometry';
+import { makeSaturnRingGeometry, makeSolarBodyGeometry, setPlanetocentricUV } from '../src/scene/solar-geometry';
 
 describe('solar geometry', () => {
   it.each(SOLAR_BODIES)('preserves $en’s equatorial and polar radii', (body) => {
@@ -21,6 +21,26 @@ describe('solar geometry', () => {
     const uv = mesh.getAttribute('uv');
     expect(uv.getX(i)).toBeCloseTo(.5);
     expect(uv.getY(i)).toBeCloseTo(.75);
+  });
+
+  it('registers Mars MOLA eastward at planetocentric latitude', () => {
+    const mars = SOLAR_BODIES.find(b => b.id === 'mars')!;
+    const mesh = makeSolarBodyGeometry(mars, 256);
+    setPlanetocentricUV(mesh);
+    const { uv, position } = mesh.attributes;
+    const i = 32 * 257 + 192;
+    expect(position.getZ(i)).toBeLessThan(0); // 90°E
+    expect(uv.getX(i)).toBe(.75);
+    expect(uv.getY(i)).toBeCloseTo(.5 + Math.atan(mars.polar / mars.radius) / Math.PI, 6);
+
+    const png = readFileSync(new URL('../public/textures/solar/mars-mola.png', import.meta.url));
+    const at = png.indexOf('IDAT');
+    const rows = inflateSync(png.subarray(at + 4, at + 4 + png.readUInt32BE(at - 4)));
+    expect(rows.length).toBe(1441 * 720); // one filter byte before each row of palette indices
+    const cell = (lat: number, east: number) =>
+      rows[Math.floor((90 - lat) * 4) * 1441 + 1 + Math.floor(((east + 180) % 360) * 4)];
+    expect(cell(18.40, 226)).toBe(116); // Olympus Mons
+    expect([-10.74, -13.74, -16.74].map(lat => cell(lat, 300.8))).toEqual([67, 22, 70]); // Valles Marineris
   });
 
   it('maps Vesta by planetocentric latitude and wraps the 150°E cut', () => {

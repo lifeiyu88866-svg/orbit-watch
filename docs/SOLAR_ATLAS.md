@@ -176,6 +176,22 @@ The close-up uses the [NASA PDS Rings Node Voyager 2 PPS profile](https://pds-ri
 - Only opening Saturn's close-up loads the bundled 2,228-byte PNG. If unavailable, the original WebP supplies both rings and shadow.
 - To regenerate, download [PS1P01.TAB](https://pds-rings.seti.org/holdings/volumes/VG_28xx/VG_2801/EASYDATA/KM005/PS1P01.TAB) unchanged. Run `node scripts/build-saturn-rings.mjs PS1P01.TAB` with Node 22.2+ and the locked dependencies. The script checks the source SHA-256 before writing.
 
+## Mars elevation colors
+
+**MOLA elevation** loads one local map on request. It temporarily replaces surface lighting and displacement with unlit colors on the reference ellipsoid. The legend uses 24 color steps per interval, with finer spacing near zero. Return with **Surface image**.
+
+NASA MGS MOLA Team, D. E. Smith, GSFC. [MEGT90N000CB v2.0 label](https://pds-geosciences.wustl.edu/mgs/urn-nasa-pds-mgs_mola_topography_derived/meg004/megt90n000cb.lbl), [MEGDR specification](https://pds-geosciences.wustl.edu/mgs/urn-nasa-pds-mgs_mola_topography_derived/document/egdrsis.pdf#page=17). Median radius minus local areoid (GMM3 mgm1025, degree/order 50), signed big-endian metres. PDS interpolated empty cells. IAU2000 simple cylindrical, planetocentric, 1440 × 720, first center 89.875°N 0.125°E. Roll 720 columns to the ±180° seam, retaining north up and east right.
+
+USGS name centers in the source grid (zero-based column, row): [Olympus Mons](https://planetarynames.wr.usgs.gov/Feature/4453) (904,286) +20242 m. [Valles Marineris](https://planetarynames.wr.usgs.gov/Feature/6288) (1203,414) −4431 m, rising to +3140 and +3743 m three degrees north and south. Existing shortcuts frame the features at slightly different points.
+
+From the project root (Python 3.13.5, zlib 1.3.1, standard library only, input SHA-256 checked by the script):
+
+```sh
+curl -fLO https://pds-geosciences.wustl.edu/mgs/urn-nasa-pds-mgs_mola_topography_derived/meg004/megt90n000cb.img
+python3 scripts/build-mars-mola.py megt90n000cb.img
+# 274295 bytes, SHA-256 ed431a9a0f8d83503b998feff0a316b6e6705f2edcf3a76f90ce52fb4c60ad0c
+```
+
 ## Measured terrain: Mars and Mercury
 
 - In close-up, **Terrain relief** offers Off, Actual height (1×), and the clearly labeled default Enhanced relief (4×). Only the display is exaggerated. Rigid ellipsoid scale, orbit data and indicated diameters are unchanged. The global terrain is not street-level detail, and computed terrain normals do not simulate terrain cast shadows.

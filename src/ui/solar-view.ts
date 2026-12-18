@@ -6,7 +6,7 @@ import {
   PLUTO, SOLAR_BODIES, SOLAR_DAY_MS,
   type SolarBody, type SolarId, type SolarScale, type SolarVec,
 } from '../orbit/solar-system';
-import { makeSolarBodyGeometry, makeSaturnRingGeometry } from '../scene/solar-geometry';
+import { makeSolarBodyGeometry, makeSaturnRingGeometry, setPlanetocentricUV } from '../scene/solar-geometry';
 import { charonOrbitKm, plutoCharon, plutoOrbitKm } from '../orbit/charon';
 import { europaPath, europaPosition, projectEuropa } from '../orbit/europa';
 import { COMET, cometAvailable, cometPath, cometPosition } from '../orbit/comet67p';
@@ -104,8 +104,11 @@ export function mountSolarView(hooks: Hooks) {
   const phase = get<HTMLInputElement>('phase');
   const terrainControl = get<HTMLSelectElement>('terrain');
   const landmarks = get('landmarks');
+  const mola = get<HTMLButtonElement>('mola');
+  let mapLoad: 'idle' | 'loading' | 'failed' = 'idle';
+  let restoreMars: (() => void) | undefined;
   let terrainFactor = DEFAULT_TERRAIN_FACTOR;
-  let terrainObject: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
+  let terrainObject: THREE.Mesh | null = null;
   let terrainBody: SolarBody | null = null;
   let paintedLandmarks: keyof typeof LANDMARKS | null = null;
   const yAxis = new THREE.Vector3(0, 1, 0);
@@ -535,6 +538,7 @@ export function mountSolarView(hooks: Hooks) {
     controls.target.set(0, 0, 0);
     camera.position.copy(point).setLength(2.86 / portrait);
     focusYaw = Math.atan2(point.x, point.z) - THREE.MathUtils.degToRad(15);
+    if (restoreMars) viewport.scrollIntoView({ block: 'nearest' });
     phase.value = '67';
     controls.update();
     syncSun();
@@ -631,6 +635,9 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function clearDetail() {
+    restoreMars?.();
+    mola.onclick = null;
+    mapLoad = 'idle';
     retryFailed = null;
     retrying = legacyRings = false;
     get('ring-credit').hidden = true;
@@ -682,6 +689,41 @@ export function mountSolarView(hooks: Hooks) {
     limb.scale.y = body.polar / body.radius;
     base.add(object, limb);
     const isCurrent = () => loadToken === token && dialog.open && mode === 'inspect';
+    if (body.id === 'mars') {
+      mola.onclick = async () => {
+        if (!isCurrent() || mola.hidden || mapLoad === 'loading') return;
+        if (restoreMars) restoreMars();
+        else {
+          mapLoad = 'loading';
+          paintText();
+          try {
+            const map = await readTexture('/textures/solar/mars-mola.png');
+            if (!isCurrent()) return;
+            map.wrapS = THREE.RepeatWrapping;
+            const elevation = new THREE.MeshBasicMaterial({ map, toneMapped: false });
+            const uv = object.geometry.attributes.uv;
+            const photoUV = uv.array.slice();
+            setPlanetocentricUV(object.geometry);
+            object.material = elevation;
+            limb.visible = false;
+            restoreMars = () => {
+              uv.array.set(photoUV);
+              uv.needsUpdate = true;
+              object.material = material;
+              limb.visible = true;
+              elevation.dispose();
+              restoreMars = undefined;
+            };
+            mapLoad = 'idle';
+          } catch {
+            if (!isCurrent()) return;
+            mapLoad = 'failed';
+          }
+        }
+        paintText();
+        render();
+      };
+    }
     const ring = {
       sun: localSun, inner: SATURN_RING_INNER_KM / body.radius, outer: SATURN_RING_OUTER_KM / body.radius,
       polar: body.polar / body.radius,
@@ -765,7 +807,7 @@ export function mountSolarView(hooks: Hooks) {
         if (!isCurrent()) return;
         applyPlanetTerrain(material, height, slope);
         setTerrainFactor(material, terrain, body.radius, terrainFactor);
-        terrainObject = object as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+        terrainObject = object;
         terrainBody = body;
         viewport.dataset.terrain = 'ready';
         render();
@@ -998,10 +1040,20 @@ export function mountSolarView(hooks: Hooks) {
     png.textContent = t('保存 PNG', 'Save PNG');
     if (!model) clearLink();
     get('phase-label').textContent = t('光照角度', 'Lighting angle');
-    get('phase-field').hidden = !model || mosaic || current.id === 'sun';
+    const elevation = !!restoreMars;
+    mola.hidden = !model || subject.id !== 'mars' || viewport.dataset.texture !== 'ready';
+    mola.setAttribute('aria-disabled', String(mapLoad === 'loading'));
+    mola.textContent = elevation ? t('返回表面影像', 'Surface image')
+      : mapLoad === 'loading' ? t('加载高程图…', 'Loading elevation…')
+      : mapLoad === 'failed' ? t('重试高程图', 'Retry elevation')
+      : t('MOLA 高程图', 'MOLA elevation');
+    get('mola-key').hidden = !elevation;
+    get('mode-note').hidden = elevation;
+    get('datum').textContent = t('MOLA · 相对水准面 km', 'MOLA · km from areoid');
+    get('phase-field').hidden = !model || mosaic || current.id === 'sun' || elevation;
     const terrain = minor ? undefined : SOLAR_TERRAIN[selected.id];
     const terrainVisible = mode === 'inspect' && !viewError && !!terrain;
-    get('terrain-field').hidden = !terrainVisible;
+    get('terrain-field').hidden = !terrainVisible || elevation;
     terrainControl.disabled = viewport.dataset.terrain !== 'ready';
     get('terrain-label').textContent = t('地形起伏', 'Terrain relief');
     terrainControl.options[0].text = t('关闭地形', 'Terrain off');
@@ -1107,7 +1159,10 @@ export function mountSolarView(hooks: Hooks) {
         + t('日心 J2000 黄道 · 两体近似，适用于 2025–2027 年。', 'Heliocentric J2000 ecliptic · two-body estimate for 2025–27. ')
         + 'JPL SBDB · JD 2461200.5 TDB';
     }
-    get('description').textContent = europaFrom
+    get('description').textContent = elevation
+      ? t('NASA MGS / MOLA · 0.25° 网格。颜色表示相对火星水准面的高程，部分区域经插值。',
+        'NASA MGS / MOLA · 0.25° grid. Colors show height relative to the Martian areoid. Some cells are interpolated.')
+      : europaFrom
       ? t('木星的卫星 · 直径约 3,100 km · 公转周期约 3.5 天', 'Moon of Jupiter · Diameter ≈ 3,100 km · Orbit ≈ 3.5 days')
       : archive ? t(archive.zhNote, archive.enNote)
       : mode === 'inspect' && current.id === 'sun'
@@ -1175,6 +1230,9 @@ export function mountSolarView(hooks: Hooks) {
       : mode === 'orbit'
         ? monthSpan() + (dust.checked ? t(' 小行星带散点为示意，谷神星与灶神星按轨道根数推算。',
           ' Belt dots are illustrative. Ceres and Vesta use orbital elements.') : '')
+        : elevation
+          ? t('高程以颜色表示，无光照或地形起伏。图例各段的高差不同。',
+            'Color encodes elevation without lighting or relief. Height intervals vary along the scale.')
         : europaFrom && viewport.dataset.texture === 'ready'
           ? t('USGS 灰度影像拼图，清晰度因区域而异。极区平灰色为影像空缺。固定光影，无地形起伏。',
             'USGS grayscale mosaic. Detail varies by region. Flat gray near the poles marks gaps. Fixed lighting, no relief.')
@@ -1354,7 +1412,7 @@ export function mountSolarView(hooks: Hooks) {
   terrainControl.addEventListener('change', () => {
     const value = Number(terrainControl.value);
     terrainFactor = value === 0 || value === 1 ? value : DEFAULT_TERRAIN_FACTOR;
-    if (!terrainObject || !terrainBody) return;
+    if (!terrainBody || !(terrainObject?.material instanceof THREE.MeshStandardMaterial)) return;
     setTerrainFactor(terrainObject.material, SOLAR_TERRAIN[terrainBody.id]!, terrainBody.radius, terrainFactor);
     render();
   });

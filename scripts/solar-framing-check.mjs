@@ -878,12 +878,63 @@ async function belt(locale, fallback = false) {
   console.log('PASS belt', locale, { fallback });
 }
 
+async function marsElevation(mobile) {
+  const { p, press, frame, wait } = await open(mobile ? { width: 320, height: 568 } : { width: 1280, height: 900 },
+    mobile, false, mobile ? 'zh-CN' : 'en-US');
+  const go = mobile ? press : selector => p.locator(selector).press('Enter');
+  const key = p.locator('#solar-mola-key');
+  const png = async () => {
+    const [shot] = await Promise.all([p.waitForEvent('download'), go('#solar-png')]);
+    assert.equal(shot.suggestedFilename(), 'orbit-watch-mars-2028-02-29T23-59-57.123Z.png');
+    return readFile(await shot.path());
+  };
+  let requests = 0;
+  await p.route('**/mars-mola.png', r => ++requests === 1 ? r.abort() : r.continue());
+  await go('button[data-body=mars]');
+  await go('#solar-inspect');
+  await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
+  await go('#solar-landmarks button:first-child');
+  await go('#solar-zoom-in');
+  const photo = await png();
+  const before = await frame();
+  assert.equal(requests, 0);
+  await go('#solar-mola');
+  await wait(() => /重试|Retry/.test(document.querySelector('#solar-mola').textContent));
+  assert(await key.isHidden());
+  assert(photo.equals(await png()));
+  await go('#solar-mola');
+  await key.waitFor();
+  assert.match(await key.innerText(), mobile ? /水准面 km/ : /km from areoid/);
+  const box = await key.boundingBox();
+  assert(box.x + box.width < (await p.locator('#solar-zoom').boundingBox()).x);
+  const summit = await frame();
+  near(summit.d, before.d);
+  near(Math.atan2(-summit.axis[2], summit.axis[0]) * 180 / Math.PI, -133.8);
+  assert(!photo.equals(await png()));
+  await go('#solar-mola');
+  same(await frame(), before);
+  assert(photo.equals(await png()));
+  await go('#solar-mola');
+  await key.waitFor();
+  await go('#solar-landmarks button:last-child');
+  const { axis: [x, y, z] } = await frame();
+  near(Math.atan2(-z, x) * 180 / Math.PI, -64);
+  assert(y < 0);
+  await go('#solar-orbit');
+  assert(await key.isHidden() && await p.locator('#solar-mola').isHidden());
+  assert.equal(requests, 2);
+  await p.close();
+  console.log('PASS Mars MOLA', mobile ? 'zh touch' : 'en keyboard');
+}
+
 try {
   await belt('zh-CN');
   await belt('en-US');
   await belt('zh-CN', true);
   await belt('en-US', true);
   await retryDetails();
+  await marsElevation(true);
+  await marsElevation(false);
   await focusView();
   await keyboard();
   await mobile();
