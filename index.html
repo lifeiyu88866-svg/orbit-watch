@@ -123,7 +123,13 @@
         <section id="lunar-panel" aria-labelledby="lunar-title" hidden>
           <div class="lunar-head">
             <h2 id="lunar-title">Earth–Moon system</h2>
+            <button id="lunar-sites" class="ghost" type="button" aria-controls="lunar-guide" aria-expanded="false" hidden></button>
             <button id="lunar-exit" class="ghost" type="button">Return to globe</button>
+          </div>
+          <div id="lunar-guide" hidden>
+            <div id="lunar-missions" role="group" aria-labelledby="lunar-title"></div>
+            <output id="lunar-location"></output>
+            <small id="lunar-source"></small>
           </div>
           <p id="lunar-readout"></p>
           <div class="lunar-actions">

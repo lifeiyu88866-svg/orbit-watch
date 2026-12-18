@@ -7,6 +7,12 @@ The two GLBs are **normalized scene geometry**, not metre-scale CAD files. One s
 - The GLBs use one mesh each, no node transform, 384 × 192 longitudinal/latitudinal divisions, 146,688 outward-facing triangles, seam-matched normals, and separate UVs at either side of the date line. A low-pass filter suppresses aliasing during terrain resampling. Small craters and individual mountain peaks are not resolved by this mesh. Colors are sampled from the project's existing day/Moon images as a low-resolution fallback when the external textures are not used.
 - Surface images in the app stay in their original files, not duplicated inside the GLBs. Their UV convention expects Three.js TextureLoader's default vertical flip (north at v=1). The GLBs require EXT_meshopt_compression, supported by the bundled loader. The appearance is illustrative, not a photometric measurement.
 
+## Apollo landing sites
+
+Solar Atlas → Earth → Open Earth–Moon → Moon close-up → Apollo sites. The guide needs the bundled Moon mesh and photo. The [NASA NSSDCA table](https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_sites.html) gives LRO-derived **Lunar Module** positions for Apollo 11, 12, 14, 15, 16 and 17 in planetocentric degrees north and east, Mean Earth/Polar Axis, DE421 (Wagner et al., 2017). Negative longitudes are west.
+
+The 8192 × 4096 image runs from 180°W to 180°E, north at the top. Mare Crisium lies northeast and Tycho southwest of the map centre, consistent with [NASA’s landing map](https://nssdc.gsfc.nasa.gov/planetary/lunar/moon_landing_map.jpg). The mesh maps east, north and the prime meridian to local +X, +Y and +Z. The guide uses the current lunar rotation and intersects the radial direction with the mesh. The ring marks a coordinate, not a resolved lander. The map samples about 1.3 km per pixel at the equator. The mesh is coarser and registration is approximate. Lighting and time are unchanged.
+
 ## Reproduction
 
 Run from the repository root after installing the project dependencies. The generator uses Python 3 with NumPy, SciPy and Pillow, and Node with meshoptimizer 1.1.1 (available in the project's lockfile). Download the two original public datasets into a separate, untracked directory. The generator uses only these and the two existing color textures.

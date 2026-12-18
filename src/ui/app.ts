@@ -1551,6 +1551,30 @@ export async function startApp(): Promise<void> {
     readout: must<HTMLElement>('lunar-readout'),
     compact: must<HTMLElement>('moon-info'),
   };
+  // Lunar Module positions, planetocentric degrees north and east (LRO, ME/DE421).
+  // https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_sites.html
+  const sites = [
+    [11, .67416, 23.47314], [12, -3.0128, -23.4219], [14, -3.64589, -17.47194],
+    [15, 26.13239, 3.63330], [16, -8.9734, 15.5011], [17, 20.1911, 30.7723],
+  ] as const;
+  const siteToggle = must<HTMLButtonElement>('lunar-sites');
+  const guide = must<HTMLElement>('lunar-guide');
+  const missions = must<HTMLElement>('lunar-missions');
+  let landing: typeof sites[number] | undefined;
+  for (const site of sites) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ghost';
+    button.textContent = String(site[0]);
+    button.addEventListener('click', () => {
+      if (!earth || guide.hidden) return;
+      landing = site;
+      earth.centerMoonSite(site[1], site[2]);
+      paintLunar();
+      lunar.stage.scrollIntoView({ block: 'nearest' });
+    });
+    missions.append(button);
+  }
   const lunarMedia = window.matchMedia('(max-width: 540px)');
   const lunarApp = must<HTMLElement>('app');
   const dockLunarPanel = (open: boolean) => {
@@ -1570,7 +1594,25 @@ export async function startApp(): Promise<void> {
     dockLunarPanel(!lunar.panel.hidden);
     lunar.open.setAttribute('aria-pressed', String(!lunar.panel.hidden));
     lunar.open.textContent = zh ? '地月系统' : 'Earth–Moon';
-    lunar.title.textContent = zh ? '地月系统' : 'Earth–Moon system';
+    siteToggle.hidden = mode !== 'moon' || !earth?.moonReady || mapOn;
+    if (siteToggle.hidden) guide.hidden = true;
+    if (guide.hidden) landing = undefined;
+    siteToggle.setAttribute('aria-expanded', String(!guide.hidden));
+    siteToggle.textContent = guide.hidden ? (zh ? '阿波罗着陆点' : 'Apollo sites') : (zh ? '返回' : 'Back');
+    lunar.title.textContent = guide.hidden ? (zh ? '地月系统' : 'Earth–Moon system') : (zh ? '阿波罗着陆点' : 'Apollo sites');
+    if (!guide.hidden) {
+      sites.forEach((site, i) => {
+        const button = missions.children[i];
+        button.setAttribute('aria-label', zh ? `居中查看阿波罗${site[0]}号着陆点` : `Center Apollo ${site[0]} landing site`);
+        button.setAttribute('aria-pressed', String(site === landing));
+      });
+      const location = must<HTMLElement>('lunar-location');
+      const text = landing ? `${zh ? '阿波罗' : 'Apollo '}${landing[0]} · `
+        + `${Math.abs(landing[1])}°${landing[1] < 0 ? 'S' : 'N'} ${Math.abs(landing[2])}°${landing[2] < 0 ? 'W' : 'E'}`
+        : (zh ? '选择任务，居中查看着陆区域' : 'Choose a mission to center its site');
+      if (location.textContent !== text) location.textContent = text;
+      must('lunar-source').textContent = zh ? 'NASA LRO 定位 · 影像无法分辨登月舱' : 'NASA LRO positions · Landers too small to see';
+    }
     lunar.exit.textContent = zh ? '回到地球' : 'Globe';
     lunar.pair.textContent = zh ? '真实比例' : 'True scale';
     lunar.orbit.textContent = zh ? '完整轨道' : 'Whole orbit';
@@ -1593,6 +1635,12 @@ export async function startApp(): Promise<void> {
       lunar.compact.textContent = zh ? `${name} · ${illumination}% 受照` : `${name} · ${illumination}% lit`;
     }
   };
+  if (earth) earth.onMoonReady = paintLunar;
+  siteToggle.addEventListener('click', () => {
+    guide.hidden = !guide.hidden;
+    if (guide.hidden) earth?.clearMoonSite();
+    paintLunar();
+  });
   const updateLunar = (date: Date, needOrbit = false) => {
     const ms = date.getTime();
     if (Math.abs(ms - lastLunarMs) >= 3000) {
@@ -1616,6 +1664,7 @@ export async function startApp(): Promise<void> {
     }
     dockLunarPanel(mode !== 'globe' && !mapOn);
     earth.resize();
+    guide.hidden = true;
     earth.setLunarView(mode);
     paintLayers();
     paintLunar();

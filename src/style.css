@@ -474,7 +474,19 @@ body.solid #city-go, body.solid .step {
   position: absolute; z-index: 7; inset: auto 12px 66px; width: fit-content; max-width: calc(100% - 24px);
   border: 1px solid #527794; border-radius: 12px; padding: 10px 12px; background: #081827eb;
 }
-#lunar-panel[hidden] { display: none; }
+#lunar-panel[hidden], #lunar-guide:not([hidden]) ~ :is(#lunar-readout, .lunar-actions, #lunar-note) { display: none; }
+#lunar-sites { color: #9bfaf0; }
+.lunar-head:has(#lunar-sites:not([hidden])) #lunar-title { flex: 1; }
+#lunar-missions { width: 284px; max-width: 100%; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 8px 0; }
+#lunar-panel #lunar-missions button { min-height: 44px; padding: 0; font-weight: 700; }
+#lunar-panel #lunar-missions button[aria-pressed="true"] { background: #ffda79; color: #16243d; }
+#lunar-sites:focus-visible, #lunar-missions :focus-visible { outline: 2px solid #ffcf91; outline-offset: 1px; }
+#lunar-location { display: block; color: #ffe1ac; font-size: 14px; }
+#lunar-source { color: #c2d5eb; font-size: 12px; }
+.lunar-site-pin {
+  width: 16px; height: 16px; border: 2px solid #ffda79; border-radius: 50%;
+  box-shadow: 0 0 0 1px #0a1424, inset 0 0 0 1px #0a1424;
+}
 .lunar-head, .lunar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .lunar-head { justify-content: space-between; }
 #lunar-title { margin: 0; font-size: 17px; }

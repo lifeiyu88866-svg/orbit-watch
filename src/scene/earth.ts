@@ -1000,6 +1000,7 @@ export class EarthView {
             mat.map = tex;
             mat.vertexColors = false;
             mat.needsUpdate = true;
+            this.onMoonReady?.();
           });
     }).catch(() => { /* keep fallback */ });
   }
@@ -1676,7 +1677,46 @@ export class EarthView {
   private modelOn = true;
   private cloudsOn = true;
   private atmosOn = true;
+  onMoonReady?: () => void;
+  get moonReady() { return !!this.moon.material.map; }
+  private sitePin?: CSS2DObject;
+
+  clearMoonSite(): void {
+    if (!this.sitePin) return;
+    this.sitePin.removeFromParent();
+    this.sitePin = undefined;
+    this.refreshMoonVisibility();
+  }
+
+  centerMoonSite(lat: number, east: number): void {
+    if (this.lunarView !== 'moon' || !this.moonReady) return;
+    this.clearMoonSite();
+    // Drain any pan or rotation left by a preceding drag.
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.controls.enableDamping = true;
+    // Moon GLB local axes: prime +Z, north +Y, 90°E +X.
+    const direction = new THREE.Vector3().setFromSphericalCoords(1,
+      THREE.MathUtils.degToRad(90 - lat), THREE.MathUtils.degToRad(east)).applyQuaternion(this.moon.quaternion);
+    this.controls.target.copy(this.moon.position);
+    this.camera.position.copy(this.moon.position).addScaledVector(direction, .5);
+    this.controls.update();
+
+    // Intersect the actual relief once and carry that point with the Moon.
+    this.moon.updateMatrixWorld();
+    const origin = this.moon.position.clone().add(direction);
+    const ray = new THREE.Raycaster(origin, direction.negate());
+    const hit = ray.intersectObject(this.moon, false)[0];
+    if (!hit) return;
+    const pin = new CSS2DObject(document.createElement('div'));
+    pin.element.className = 'lunar-site-pin';
+    pin.position.copy(this.moon.worldToLocal(hit.point));
+    this.moon.add(pin);
+    this.sitePin = pin;
+  }
+
   setLunarView(mode: LunarView): void {
+    this.clearMoonSite();
     this.lunarView = mode;
     this.flyFrom = this.flyToPos = null;
     this.stage.dataset.lunarView = mode;
@@ -2047,6 +2087,13 @@ export class EarthView {
     // Bloom and vignette obscure the tiny true-scale discs and require
     // full-viewport render passes; bypass them in the Earth–Moon views.
     if (!globe) {
+      if (this.sitePin) {
+        // CSS labels have no depth test. Withdraw the ring before the limb.
+        const site = this.sitePin.position;
+        const eye = this.moon.worldToLocal(this.camera.position.clone()).sub(site).normalize();
+        this.sitePin.visible = site.dot(eye) > .2 * site.length();
+        this.moonLabel.visible = !this.sitePin.visible;
+      }
       // Centre the decorative background on the camera, so zooming out
       // cannot reveal a finite star shell around Earth.
       this.stars.position.copy(this.camera.position);
