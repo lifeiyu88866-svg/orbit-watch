@@ -696,7 +696,9 @@ body.solid #city-go, body.solid .step {
   #solar-description { margin: 5px 0; min-height: 0; }
 }
 
-#solar-ganymede-surface, #solar-mola { min-height: 44px; color: #9bfaf0; font-size: 14px; }
+#solar-moons:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+#solar-moons button { flex: 1 0 auto; padding-inline: 7px; }
+#solar-moons button, #solar-mola { min-height: 44px; color: #9bfaf0; font-size: 14px; }
 #solar-mola-key {
   width: min(214px, 100% - 117px); text-align: center; font-variant-numeric: tabular-nums;
 }

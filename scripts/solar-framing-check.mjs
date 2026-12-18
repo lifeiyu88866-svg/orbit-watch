@@ -15,7 +15,7 @@ async function open(viewport, mobile, noContext = false, locale = 'en-US') {
   const p = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, locale, serviceWorkers: 'block' });
   const maps = [];
   p.on('request', r => {
-    const match = /\/(ceres|vesta|pluto|europa|ganymede)\.webp$/.exec(r.url());
+    const match = /\/(ceres|vesta|pluto|europa|ganymede|io)\.webp$/.exec(r.url());
     if (match) maps.push(match[1]);
   });
   p.on('pageerror', e => errors.push(String(e)));
@@ -608,7 +608,8 @@ async function belt(locale, fallback = false) {
     assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
   }
   assert.equal(await p.locator('#solar-ganymede-surface').isVisible(), !fallback);
-  assert(!maps.includes('ganymede'));
+  assert.equal(await p.locator('#solar-io-surface').isVisible(), !fallback);
+  assert(!maps.includes('ganymede') && !maps.includes('io'));
   const surface = p.locator('#solar-europa-surface');
   assert.equal(await surface.isVisible(), !fallback);
   assert(!maps.includes('europa'));
@@ -929,12 +930,13 @@ async function marsElevation(mobile) {
   console.log('PASS Mars MOLA', mobile ? 'zh touch' : 'en keyboard');
 }
 
-async function ganymede(mobile) {
+async function moonSurface(mobile, id) {
+  const io = id === 'io';
   const { p, press, wait, frame, maps } = await open(mobile ? { width: 320, height: 568 } : { width: 1280, height: 900 },
     mobile, false, mobile ? 'zh-CN' : 'en-US');
   const go = mobile ? press : selector => p.locator(selector).press('Enter');
   const ready = () => wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
-  const entry = '#solar-ganymede-surface', back = '#solar-jupiter-back';
+  const entry = '#solar-' + id + '-surface', back = '#solar-jupiter-back';
   const at = id => p.locator('#solar-' + id);
   const save = async id => {
     const [file] = await Promise.all([p.waitForEvent('download'), go('#solar-png')]);
@@ -948,7 +950,7 @@ async function ganymede(mobile) {
   assert.deepEqual(maps, []);
   assert((await p.locator(entry).boundingBox()).height >= 44);
   const jupiter = await save('jupiter');
-  const url = '**/textures/solar/ganymede.webp';
+  const url = '**/textures/solar/' + id + '.webp';
   await p.route(url, r => r.abort(), { times: 1 });
   await go(entry);
   await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'fallback');
@@ -973,32 +975,37 @@ async function ganymede(mobile) {
     await go(entry);
   }
   await ready();
-  assert.equal(await at('selected').innerText(), mobile ? '木卫三' : 'Ganymede');
+  assert.equal(await at('selected').innerText(), io ? (mobile ? '木卫一' : 'Io') : (mobile ? '木卫三' : 'Ganymede'));
+  assert.equal(await at('io-credit').isVisible(), io);
+  assert.equal(await at('ganymede-credit').isVisible(), !io);
   assert.match(await at('description').innerText(), mobile ? /非实时/ : /not live/);
   assert(await at('dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
   for (const id of ['copy', 'landmarks', 'europa', 'phase-field', 'metrics']) assert(await at(id).isHidden());
   const note = await at('mode-note').boundingBox();
   assert(note.x + note.width < (await at('zoom').boundingBox()).x);
   const start = await frame();
-  same(start, { d: 3.58 / fit(start), axis: [Math.SQRT1_2, 0, Math.SQRT1_2] });
-  const png = await save('ganymede');
-  // Project the IAU center of Tros at reset, then sample the downloaded model.
-  const [tros, opposite] = await p.evaluate(async ([bytes, { w, h, f, d }]) => {
+  same(start, { d: 3.58 / fit(start), axis: [Math.SQRT1_2, 0, io ? -Math.SQRT1_2 : Math.SQRT1_2] });
+  const png = await save(id);
+  // Project the IAU center of Loki Patera and its dark eastern rim, or Tros and its mirror.
+  const [center, reference] = await p.evaluate(async ([bytes, { w, h, f, d }, io]) => {
     const img = new Image();
     img.src = 'data:image/png;base64,' + bytes;
     await img.decode();
     if (img.width !== w || img.height !== h) throw Error('Export resized');
     const ctx = new OffscreenCanvas(w, h).getContext('2d');
     ctx.drawImage(img, 0, 0);
-    const lat = 11.14 * Math.PI / 180, lon = (45 - 27.26) * Math.PI / 180;
-    const k = h * f / (2 * (d - Math.cos(lat) * Math.cos(lon)));
-    return [1, -1].map(sign => {
-      const x = w/2 + sign*k*Math.cos(lat)*Math.sin(lon), y = h/2 - k*Math.sin(lat);
+    const lat = (io ? 12.97 : 11.14) * Math.PI / 180;
+    const delta = io ? 360 - 308.80 - 45 : 45 - 27.26;
+    return [delta, io ? delta + 2 : -delta].map(degrees => {
+      const lon = degrees * Math.PI / 180;
+      const k = h * f / (2 * (d - Math.cos(lat) * Math.cos(lon)));
+      const x = w/2 + k*Math.cos(lat)*Math.sin(lon), y = h/2 - k*Math.sin(lat);
       const block = ctx.getImageData(x - 1, y - 1, 3, 3).data;
       return [0, 1, 2].map(c => Math.round(block.reduce((sum, v, i) => sum + (i % 4 === c ? v : 0), 0) / 9));
     });
-  }, [png.toString('base64'), start]);
-  assert(tros[0] > 145 && tros[0] > opposite[0] + 35 && tros[0] === tros[2], String([tros, opposite]));
+  }, [png.toString('base64'), start, io]);
+  if (io) assert(center[0] > center[2] + 30 && center[0] > reference[0] + 35 && reference[0] < 110, String([center, reference]));
+  else assert(center[0] > 145 && center[0] > reference[0] + 35 && center[0] === center[2], String([center, reference]));
   const canvas = at('viewport').locator('canvas');
   if (mobile) {
     const box = await canvas.boundingBox();
@@ -1024,12 +1031,12 @@ async function ganymede(mobile) {
   await go('#solar-orbit');
   await go(entry);
   await ready();
-  assert(png.equals(await save('ganymede')));
+  assert(png.equals(await save(id)));
   await go(back);
   assert.equal(await at('orbit').getAttribute('aria-pressed'), 'true');
-  assert.deepEqual(maps, mobile ? ['ganymede', 'ganymede'] : ['ganymede', 'ganymede', 'europa']);
+  assert.deepEqual(maps, mobile ? [id, id] : [id, id, 'europa']);
   await p.close();
-  console.log('PASS Ganymede', mobile ? 'zh touch' : 'en keyboard', { tros, opposite, zoom: changed.d });
+  console.log('PASS', id, mobile ? 'zh touch' : 'en keyboard', { center, reference, zoom: changed.d });
 }
 
 try {
@@ -1038,8 +1045,10 @@ try {
   await belt('zh-CN', true);
   await belt('en-US', true);
   await retryDetails();
-  await ganymede(true);
-  await ganymede(false);
+  for (const id of ['ganymede', 'io']) {
+    await moonSurface(true, id);
+    await moonSurface(false, id);
+  }
   await marsElevation(true);
   await marsElevation(false);
   await focusView();

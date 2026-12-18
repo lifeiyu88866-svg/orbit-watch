@@ -42,7 +42,8 @@ const viewportFit = (aspect: number) => THREE.MathUtils.clamp(aspect, .53, 1);
 // Inspect-only spheres. The overview and the orbital inset keep Jupiter as their reference.
 const EUROPA = { id: 'europa', zh: '木卫二', en: 'Europa', diameter: 3100, radius: 1550, polar: 1550, tilt: 0 } as const;
 const GANYMEDE = { id: 'ganymede', zh: '木卫三', en: 'Ganymede', diameter: 5262.4, radius: 2631.2, polar: 2631.2, tilt: 0 } as const;
-type Moon = typeof EUROPA | typeof GANYMEDE;
+const IO = { id: 'io', zh: '木卫一', en: 'Io', diameter: 3642.98, radius: 1821.49, polar: 1821.49, tilt: 0 } as const;
+type Moon = typeof EUROPA | typeof GANYMEDE | typeof IO;
 type MoonView = { body: Moon; from: Mode };
 const planetTexture = (body: SolarId | BeltBody['id'] | typeof PLUTO.id | Moon['id']) => `/textures/solar/${body}.webp`;
 const LANDMARKS = {
@@ -499,6 +500,7 @@ export function mountSolarView(hooks: Hooks) {
       if (outer) camera.position.setFromSphericalCoords(distance,
         THREE.MathUtils.degToRad(90 - 19.51), THREE.MathUtils.degToRad(178.69 - 90)); // Sputnik Planitia
       else if (moon?.body === GANYMEDE) camera.position.setFromSphericalCoords(distance, Math.PI / 2, Math.PI / 4); // 45°W, Tros above right
+      else if (moon?.body === IO) camera.position.setFromSphericalCoords(distance, Math.PI / 2, 3 * Math.PI / 4); // 45°E, Loki Patera above right
       else if (moon) aimEuropa(distance, -5, 250); // Pwyll below left
       else camera.position.set(distance * .25, distance * (isSaturn ? .43 : .22), distance);
       controls.minDistance = isSaturn ? 2.7 : 1.35;
@@ -887,6 +889,7 @@ export function mountSolarView(hooks: Hooks) {
   const europa = get<HTMLDetailsElement>('europa');
   const surface = get<HTMLButtonElement>('europa-surface');
   const ganymede = get<HTMLButtonElement>('ganymede-surface');
+  const io = get<HTMLButtonElement>('io-surface');
   const jupiterBack = get<HTMLButtonElement>('jupiter-back');
   function exploreMoon(body: Moon) {
     if (viewError || moon || minor || selected.id !== 'jupiter') return;
@@ -898,12 +901,13 @@ export function mountSolarView(hooks: Hooks) {
   }
   surface.addEventListener('click', () => exploreMoon(EUROPA));
   ganymede.addEventListener('click', () => exploreMoon(GANYMEDE));
+  io.addEventListener('click', () => exploreMoon(IO));
   jupiterBack.addEventListener('click', () => {
     if (!moon) return;
     const { body, from } = moon;
     setMode(from);
     if (body === EUROPA) europa.open = true;
-    (body === EUROPA ? surface : ganymede).focus();
+    (body === EUROPA ? surface : body === IO ? io : ganymede).focus();
   });
   let pathDay = NaN;
   function updateEuropa(utc: number) {
@@ -1031,6 +1035,7 @@ export function mountSolarView(hooks: Hooks) {
     copy.hidden = !model || mosaic; // View links only support SOLAR_BODIES.
     get('ceres-credit').hidden = !model || current.id !== 'ceres';
     get('europa-credit').hidden = subject.id !== 'europa';
+    get('io-credit').hidden = subject.id !== 'io';
     get('ganymede-credit').hidden = subject.id !== 'ganymede';
     get('pluto-credit').hidden = !model || current.id !== 'pluto';
     get('vesta-credit').hidden = !model || current.id !== 'vesta';
@@ -1132,11 +1137,12 @@ export function mountSolarView(hooks: Hooks) {
     }
     surface.hidden = viewError || !!moon;
     surface.textContent = t('查看木卫二表面', 'Explore Europa’s surface');
-    ganymede.hidden = viewError || subject.id !== 'jupiter';
+    io.textContent = t('木卫一近景', 'Io close-up');
+    get('moons').hidden = viewError || subject.id !== 'jupiter';
     ganymede.textContent = t('木卫三近景', 'Ganymede close-up');
     jupiterBack.hidden = !moon;
     jupiterBack.textContent = t('返回木星', 'Back to Jupiter');
-    europa.hidden = current.id !== 'jupiter' || subject.id === 'ganymede';
+    europa.hidden = current.id !== 'jupiter' || (!!moon && moon.body !== EUROPA);
     if (current.id !== 'jupiter') europa.open = false;
     else if (!europa.hidden) {
       get('europa-title').textContent = t('木卫二 · 绕木星轨道', 'Europa’s orbit around Jupiter');
@@ -1175,6 +1181,9 @@ export function mountSolarView(hooks: Hooks) {
     get('description').textContent = elevation
       ? t('NASA MGS / MOLA · 0.25° 网格。颜色表示相对火星水准面的高程，部分区域经插值。',
         'NASA MGS / MOLA · 0.25° grid. Colors show height relative to the Martian areoid. Some cells are interpolated.')
+      : subject.id === 'io'
+      ? t(`平均直径约 ${number(IO.diameter, 0)} km · 历史彩色影像拼图，非实时。`,
+        `Mean diameter ≈ ${number(IO.diameter, 0)} km · Historical color mosaic, not live.`)
       : subject.id === 'ganymede'
       ? t(`平均直径约 ${number(GANYMEDE.diameter, 0)} km · 历史灰度影像拼图，非实时。`,
         `Mean diameter ≈ ${number(GANYMEDE.diameter, 0)} km · Historical grayscale mosaic, not live.`)
@@ -1249,6 +1258,9 @@ export function mountSolarView(hooks: Hooks) {
         : elevation
           ? t('高程以颜色表示，无光照或地形起伏。图例各段的高差不同。',
             'Color encodes elevation without lighting or relief. Height intervals vary along the scale.')
+        : subject.id === 'io' && viewport.dataset.texture === 'ready'
+          ? t('保留拼图原色，各区清晰度不一。光影固定，无地形起伏。',
+            'Original mosaic colors. Detail varies by region. Fixed lighting, no terrain relief.')
         : subject.id === 'ganymede' && viewport.dataset.texture === 'ready'
           ? t('各区观测清晰度不一，极区黑块为影像缺口。光影固定，无地形起伏。',
             'Detail varies by region. Black polar patches mark gaps. Fixed lighting, no terrain relief.')

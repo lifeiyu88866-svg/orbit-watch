@@ -49,6 +49,23 @@ Planet textures (Sun, Mercury, Venus clouds, Mars, Jupiter, Saturn, its fallback
 
 The Sun, Mercury, Mars and Jupiter use 3072 × 1536 derivatives of the source's 8K textures. Saturn retains its 3072 × 1536 cloud map. The [credited Saturn JPEG](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_saturn.jpg) measures 4096 × 2048 despite the 8K filename. The Earth day map is reduced to 4096 × 2048, and its separate [INOVE cloud layer](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_earth_clouds.jpg) is converted to a 3072 × 1536 grayscale density map. These assets are loaded on demand and do not add to the orbital view's initial fetches.
 
+## Io surface
+
+Choose Jupiter → Io close-up to load the local color mosaic. The sphere uses the [JPL mean radius](https://ssd.jpl.nasa.gov/sats/phys_par/) of 1,821.49 km. The historical colors and lighting belong to the source. Detail varies by region, with no uniform resolution or natural-color claim, modeled relief or live illumination.
+
+Source — IAU Working Group for Planetary System Nomenclature, [Gazetteer of Planetary Nomenclature, Io](https://planetarynames.wr.usgs.gov/Page/Images), USGS Astrogeology, [public domain](https://planetarynames.wr.usgs.gov/Page/FAQ). Only the RGB JPEGs in objects 36–38 are sampled. The grid and names are separate. The converter below checks the 1,163,041-byte PDF (SHA-256 `4e4e77074e944608713c276f3ca3dedb9d1d081364261ef91090d16687e8ea3f`).
+
+The printed west longitudes decrease to the right. The north-up 4506 × 1745 Mercator strip spans ±57° with 0° at center. The 1480 × 1480 stereographic caps reach 55°, with 0° down in the north and up in the south, 90°W left in both. At the ±56° joins, mean RGB intensity sampled every 0.25° correlates at 0.998 north and 0.992 south. As for Ganymede, average 4 × 4 bilinear samples per equirectangular pixel, east right, seam at 180°, no gap filling. [Loki Patera](https://planetarynames.wr.usgs.gov/Feature/3459) at 12.97°N, 308.80°W (51.20°E) matches the light island inside the dark horseshoe near pixel (1315,438) from top left, above right of the 45°E reset center.
+
+Use the same offline environment as Ganymede below. The PDF digest selects the output.
+
+```sh
+curl -fsSL https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/io_comp_color.pdf -o io_comp_color.pdf
+python3 scripts/build-ganymede.py io_comp_color.pdf
+# public/textures/solar/io.webp, 2048 × 1024, 360762 bytes
+# SHA-256 9f7fe9e9e48bbc3ca1a695e3c904d5cd4e46d1824783217702dd805161a345f8
+```
+
 ## Ganymede surface
 
 Choose Jupiter → Ganymede close-up in the details panel. Only that action loads the local WebP. The reference sphere uses the [NASA/JPL mean radius](https://ssd.jpl.nasa.gov/sats/phys_par/) of 2,631.2 km. The map retains its original lighting, varying detail and black polar gaps. UTC only dates the export. The view has no relief, simulated orbital position or independent share hash.
