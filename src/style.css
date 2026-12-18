@@ -621,6 +621,18 @@ body.solid #city-go, body.solid .step {
 .solar-metrics div { padding: 8px 0; border-top: 1px solid #2f465a; }
 .solar-metrics dt { color: #a4bfd0; font-size: 11px; }
 .solar-metrics dd { margin: 2px 0 0; font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+#solar-compare { border-top: 1px solid #345067; color: #c2dbec; font-size: 13px; }
+#solar-compare summary { padding: 13px 0; min-height: 44px; color: #9bfaf0; font-weight: 650; cursor: pointer; }
+#solar-dialog #solar-compare summary:focus-visible { outline-offset: -2px; }
+#solar-compare svg { display: block; width: 100%; }
+#solar-compare div { display: grid; grid-template-columns: 1fr 1fr; text-align: center; }
+#solar-compare strong { display: block; color: #ffe1ac; font-size: 16px; }
+#solar-compare-scale { margin: 6px 0; font-size: 12px; line-height: 1.35; color: #acc6d9; }
+@media (min-width: 691px) {
+  /* Keep a tall details column from recentering the dialog around the camera. */
+  .solar-sheet:has(#solar-compare:not([hidden])) { max-height: 510px; overflow: auto; scrollbar-width: thin; }
+  .solar-sheet:has(#solar-compare:not([hidden])) .solar-metrics div { padding-block: 4px; }
+}
 #solar-earth-moon { min-height: 40px; }
 .solar-caption { padding: 6px 8px; border-left: 2px solid #b79063; margin: 8px 0; font-size: 13px; color: #c1d0dd; }
 .solar-inset {

@@ -123,7 +123,9 @@ export function mountSolarView(hooks: Hooks) {
   let mode: Mode = 'orbit';
   let europaFrom: Mode | undefined;
   let scale: SolarScale = 'compact';
-  let selected: SolarBody = SOLAR_BODIES.find((body) => body.id === 'earth')!;
+  const earth = SOLAR_BODIES.find((body) => body.id === 'earth')!;
+  let selected: SolarBody = earth;
+  const compare = get<HTMLDetailsElement>('compare');
   let paths = new Map<Id, SolarVec[]>();
   let positions = new Map<Id, SolarVec>();
   let orbitAt = Number.NaN;
@@ -861,6 +863,27 @@ export function mountSolarView(hooks: Hooks) {
     return new Intl.NumberFormat(t('zh-CN', 'en'), { maximumFractionDigits: digits }).format(value);
   }
 
+  function compareDiameter() {
+    compare.hidden = !!minor || !!europaFrom || selected.id === 'earth';
+    if (compare.hidden) {
+      compare.open = false;
+      return;
+    }
+    get('compare-title').textContent = t('与地球比较直径', 'Diameter vs Earth');
+    get('compare-scale').textContent = t('赤道直径等比绘制，比例随天体组合调整。',
+      'Equatorial diameters share a scale that fits each pair.');
+    get('compare-body').textContent = label(selected);
+    get('compare-earth').textContent = label(earth);
+    get('ratio').textContent = '≈ ' + number(selected.radius / earth.radius, 2) + '×';
+    // Same units per km for both discs, even for Earth beside the Sun.
+    const scale = 38 / Math.max(selected.radius, earth.radius);
+    for (const [id, body] of [['body', selected], ['earth', earth]] as const) {
+      const disc = get(id + '-disc');
+      disc.setAttribute('r', String(body.radius * scale));
+      disc.setAttribute('fill', '#' + body.color.toString(16).padStart(6, '0'));
+    }
+  }
+
   function paintText() {
     const current = minor ?? selected;
     const subject = europaFrom ? EUROPA : current;
@@ -1014,6 +1037,7 @@ export function mountSolarView(hooks: Hooks) {
     earthMoon.textContent = t('打开地月系统', 'Open Earth–Moon');
     get('selected').textContent = label(subject);
     get('metrics').hidden = !!europaFrom;
+    compareDiameter();
     get('selected').classList.toggle('solar-comet', current === COMET);
     const entry = positions.get(current.id);
     const epoch = get('epoch');
@@ -1220,6 +1244,7 @@ export function mountSolarView(hooks: Hooks) {
     europaFrom = undefined;
     if (!dialog.open) {
       query.value = '';
+      compare.open = false;
       charon.open = false;
       europa.open = false;
       dialog.showModal();

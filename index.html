@@ -552,6 +552,18 @@
               <div><dt id="solar-distance-title">Distance from Sun</dt><dd id="solar-distance"></dd></div>
               <div><dt id="solar-period-title">Orbital period</dt><dd id="solar-period"></dd></div>
             </dl>
+            <details id="solar-compare" hidden>
+              <summary id="solar-compare-title"></summary>
+              <svg viewBox="0 0 200 80" aria-hidden="true">
+                <circle id="solar-body-disc" cx="50" cy="40"/>
+                <circle id="solar-earth-disc" cx="150" cy="40"/>
+              </svg>
+              <div>
+                <span><span id="solar-compare-body"></span> <strong id="solar-ratio"></strong></span>
+                <span><span id="solar-compare-earth"></span> <strong>1×</strong></span>
+              </div>
+              <p id="solar-compare-scale"></p>
+            </details>
             <small id="solar-epoch" hidden></small>
             <label class="solar-phase" id="solar-phase-field" hidden>
               <span id="solar-phase-label">Lighting angle</span><output id="solar-phase-value" for="solar-phase"></output>

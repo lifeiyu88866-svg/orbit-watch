@@ -420,6 +420,13 @@ async function keyboard() {
   assert(await focused('#solar-zoom-out'));
   await key('ArrowRight');
   same(await frame(), home);
+  await tabTo('#solar-compare-title');
+  await key('Enter');
+  assert.equal(await p.locator('#solar-ratio').innerText(), '≈ 9.45×');
+  assert(await focused('#solar-compare-title'));
+  same(await frame(), home);
+  await key('Space');
+  assert(await p.locator('#solar-ratio').isHidden());
   await tabTo('#solar-phase');
   const phase = p.locator('#solar-phase');
   const before = Number(await phase.inputValue());
@@ -494,6 +501,27 @@ async function belt(locale, fallback = false) {
     await press('#solar-belt-label');
     assert.deepEqual(await visible(), ['ceres']);
   }
+  await query.fill('');
+  const comparison = p.locator('#solar-compare');
+  assert(await comparison.isHidden()); // Earth
+  const summary = p.locator('#solar-compare-title');
+  for (const [id, radius] of [['sun', 695700], ['mercury', 2440.53], ['jupiter', 71492]]) {
+    await press(chip(id));
+    assert.equal(await text('compare-title'), zh ? '与地球比较直径' : 'Diameter vs Earth');
+    assert(await p.locator('#solar-ratio').isHidden());
+    await summary.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    const viewport = p.locator('#solar-viewport');
+    const before = await viewport.boundingBox();
+    await press('#solar-compare-title');
+    assert.deepEqual(await viewport.boundingBox(), before);
+    const ratio = radius / 6378.137;
+    assert.equal(await text('ratio'), '≈ ' + ratio.toFixed(2) + '×');
+    assert.equal(await text('compare-body'), await text('selected'));
+    const [body, earth] = await comparison.locator('circle').evaluateAll(cs => cs.map(c => c.getBoundingClientRect().width));
+    assert(earth > 0 && Math.abs(body - earth * ratio) < .02, id + ' disc scale');
+    assert(await comparison.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await press('#solar-compare-title');
+  }
   await query.fill(zh ? '木星' : 'Jup');
   assert.deepEqual(await visible(), ['jupiter']);
   await press(chip('jupiter'));
@@ -532,7 +560,7 @@ async function belt(locale, fallback = false) {
     await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
     assert.equal(await text('selected'), zh ? '木卫二' : 'Europa');
     assert.match(await text('caption'), zh ? /极区/ : /poles/);
-    for (const id of ['copy', 'metrics', 'phase-field']) assert(await p.locator('#solar-' + id).isHidden());
+    for (const id of ['copy', 'metrics', 'compare', 'phase-field']) assert(await p.locator('#solar-' + id).isHidden());
     const start = await frame();
     same(start, { d: 3.58 / fit(start), axis: [.340719, -.087156, .936117] });
     const [png] = await Promise.all([p.waitForEvent('download'), press('#solar-png')]);
@@ -593,6 +621,7 @@ async function belt(locale, fallback = false) {
   const comet = p.locator('#solar-labels [data-body=comet67p]');
   await press(chip('comet67p'));
   assert(await p.locator('#solar-europa').isHidden());
+  assert(await comparison.isHidden());
   assert.match(await text('selected'), zh ? /丘留莫夫/ : /Churyumov/);
   assert(await p.locator('#solar-inspect').isDisabled());
   for (const scale of ['distance', 'compact']) {
