@@ -698,6 +698,28 @@ body.solid #city-go, body.solid .step {
   min-width: 44px; min-height: 44px; padding: 0; border-radius: 9px;
   background: #101c2cdd; font-size: 21px;
 }
+#solar-focus {
+  position: absolute; top: 9px; right: 9px; min-height: 44px; font-size: 13px;
+  color: #9bfaf0; border-color: #456778; background: #0a192be6;
+}
+#solar-focus-name { display: none; }
+#solar-dialog:not([data-focus]) .solar-viewport:has(#solar-focus:not([hidden])) #solar-camera-keys {
+  max-width: calc(100% - 124px);
+}
+#solar-dialog[data-focus] {
+  /* Keep the camera above the portrait fit floor on very tall screens. */
+  width: 100%; max-width: none; height: 100dvh; max-height: 184vw;
+  border: 0; border-radius: 0; overflow: hidden;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+#solar-dialog[data-focus] > :not(.solar-grid), #solar-dialog[data-focus] .solar-sheet { display: none; }
+#solar-dialog[data-focus] .solar-grid { height: 100%; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+#solar-dialog[data-focus] :is(#solar-sky, .solar-viewport) { height: 100%; border: 0; border-radius: 0; }
+#solar-dialog[data-focus] #solar-focus-name {
+  display: block; position: absolute; top: 15px; left: 10px; padding: 5px 9px;
+  background: #081322df; border-radius: 8px; color: #ffe1ac; font-size: 18px; pointer-events: none;
+}
+#solar-dialog[data-focus] #solar-camera-keys { top: 60px; }
 .solar-phase {
   display: grid; grid-template-columns: 1fr auto; gap: 4px 10px;
   align-items: center; padding: 9px 0; border-top: 1px solid #2f465a;

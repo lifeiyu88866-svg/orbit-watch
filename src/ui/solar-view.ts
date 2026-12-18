@@ -161,7 +161,40 @@ export function mountSolarView(hooks: Hooks) {
     jump.focus();
   }
   get('cancel').addEventListener('click', cancelJump);
+  const focusView = get<HTMLButtonElement>('focus');
+  let savedScroll = 0;
+  function setFocusView(active: boolean) {
+    focusView.textContent = active ? t('退出专注', 'Exit focus') : t('专注近景', 'Focus view');
+    if (active === dialog.hasAttribute('data-focus')) return;
+    if (active) savedScroll = dialog.scrollTop;
+    dialog.toggleAttribute('data-focus', active);
+    if (active) renderer?.domElement.focus({ preventScroll: true });
+    else if (dialog.open) {
+      dialog.scrollTop = savedScroll;
+      const back = focusView.hidden ? close : focusView;
+      back.focus({ preventScroll: true });
+      back.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  function syncFocusView() {
+    focusView.hidden = !cameraActive() || viewport.dataset.texture !== 'ready' || !renderer || renderer.getContext().isContextLost();
+    setFocusView(!focusView.hidden && dialog.hasAttribute('data-focus'));
+  }
+  focusView.addEventListener('click', () => {
+    if (!focusView.hidden) setFocusView(!dialog.hasAttribute('data-focus'));
+  });
+  // Repeated Escape can produce a non-cancelable native dialog cancel.
+  dialog.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.isComposing && dialog.hasAttribute('data-focus')) {
+      event.preventDefault();
+      setFocusView(false);
+    }
+  });
   dialog.addEventListener('cancel', event => {
+    if (dialog.hasAttribute('data-focus')) {
+      event.preventDefault();
+      return setFocusView(false);
+    }
     if (form.hidden) return;
     event.preventDefault();
     cancelJump();
@@ -540,6 +573,8 @@ export function mountSolarView(hooks: Hooks) {
     renderer.domElement.setAttribute('role', 'application');
     renderer.domElement.setAttribute('aria-describedby', 'solar-camera-keys');
     renderer.domElement.addEventListener('keydown', cameraKey);
+    renderer.domElement.addEventListener('webglcontextlost', syncFocusView);
+    renderer.domElement.addEventListener('webglcontextrestored', syncFocusView);
     // OrbitControls owns the drag. Chromium can otherwise suppress the
     // next button click after a quick swipe, even with touch-action: none.
     renderer.domElement.addEventListener('touchmove', event => {
@@ -939,6 +974,8 @@ export function mountSolarView(hooks: Hooks) {
     starsControl.hidden = !drawSky || viewError || !!archive;
     if (starsControl.hidden) sky.hidden = true;
     const model = mode === 'inspect' && !archive && !viewError;
+    get('focus-name').textContent = label(subject);
+    syncFocusView();
     copy.hidden = !model || mosaic; // View links only support SOLAR_BODIES.
     get('ceres-credit').hidden = !model || current.id !== 'ceres';
     get('europa-credit').hidden = !europaFrom;
@@ -1283,6 +1320,7 @@ export function mountSolarView(hooks: Hooks) {
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
+    dialog.removeAttribute('data-focus');
     closeJump();
     clearLink();
     observation.pause();

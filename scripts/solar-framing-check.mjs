@@ -194,6 +194,7 @@ async function retryDetails() {
   await press(saturn);
   await press('#solar-inspect');
   await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'partial');
+  assert(await p.locator('#solar-focus').isHidden());
   assert.match(await p.locator('#solar-issue').innerText(), /legacy rings/);
   assert((await retry.boundingBox()).height >= 44);
   assert(await p.locator('#solar-dialog').evaluate(el => el.scrollWidth <= el.clientWidth));
@@ -232,6 +233,52 @@ async function retryDetails() {
   assert(upgraded.equals(await capture()), 'Rings and shadow must match a clean measured render');
   console.log('PASS in-place Saturn retry', chosen);
   await p.close();
+}
+
+async function focusView() {
+  const portrait = { width: 320, height: 568 };
+  const { p, wait, press, frame } = await open(portrait, true, false, 'zh-CN');
+  const toggle = p.locator('#solar-focus');
+  const png = async () => {
+    const [file] = await Promise.all([p.waitForEvent('download'), press('#solar-png')]);
+    return readFile(await file.path());
+  };
+  assert(await toggle.isHidden());
+  await press('button[data-body="saturn"]');
+  await press('#solar-inspect');
+  await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
+  await p.locator('#solar-viewport canvas').press('ArrowRight');
+  await press('#solar-zoom-in');
+  const before = await frame(), pixels = await png();
+  const scroll = await toggle.evaluate(e => {
+    e.scrollIntoView({ block: 'center' });
+    return e.closest('dialog').scrollTop;
+  });
+  await press('#solar-focus');
+  const full = await frame();
+  assert(full.w * full.h > 2 * before.w * before.h);
+  same(full, before, before.d * fit(before) / fit(full));
+  assert.equal(await toggle.innerText(), '退出专注');
+  assert.equal(await p.locator('#solar-focus-name').innerText(), '土星');
+  assert(await p.locator('#solar-bodies').isHidden());
+  const turned = await frame({ width: 568, height: 320 });
+  same(turned, before, before.d * fit(before));
+  same(await frame(portrait), full);
+  await press('#solar-focus');
+  same(await frame(), before);
+  assert(await toggle.evaluate(e => e === document.activeElement));
+  assert.equal(await toggle.evaluate(e => e.closest('dialog').scrollTop), scroll);
+  assert(pixels.equals(await png()), 'Focus round trip must preserve the downloaded PNG');
+  await press('#solar-focus');
+  await frame();
+  const wideFocus = await frame({ width: 568, height: 320 });
+  await press('#solar-zoom-in');
+  await press('#solar-focus');
+  const normal = await frame();
+  assert(wideFocus.w * wideFocus.h > 1.4 * normal.w * normal.h);
+  same(normal, turned, turned.d * .8);
+  await p.close();
+  console.log('PASS touch focus and PNG', { before, full, wideFocus, normal });
 }
 
 async function mobile() {
@@ -328,6 +375,7 @@ async function mobile() {
   await press('#solar-zoom-in');
   assert(await p.locator('#solar-png').isHidden());
   assert(await p.locator('#solar-transparent').isHidden());
+  assert(await p.locator('#solar-focus').isHidden());
   assert(await p.locator('#solar-sky').isHidden());
   assert(await p.locator('#solar-stars').isHidden());
   const archive = () => p.evaluate(() => [window.draws, document.querySelector('#solar-observation-image').style.transform]);
@@ -444,6 +492,19 @@ async function keyboard() {
   await key('Escape');
   assert(await focused('#solar-jump'));
   await tabTo('canvas', 'Shift+Tab');
+  await tabTo('#solar-focus');
+  for (let i = 0; i < 3; i++) {
+    await key('Enter');
+    assert(await focused('canvas'));
+    assert.equal(await p.locator('#solar-focus').innerText(), 'Exit focus');
+    const full = await frame();
+    await key('ArrowUp');
+    const changed = await frame();
+    assert.notDeepEqual(changed.axis, full.axis);
+    await key('Escape');
+    assert(await focused('#solar-focus'));
+    same(await frame(), changed);
+  }
   await key('Escape');
   await wait(() => document.activeElement.id === 'solar-open');
   await p.close();
@@ -823,6 +884,7 @@ try {
   await belt('zh-CN', true);
   await belt('en-US', true);
   await retryDetails();
+  await focusView();
   await keyboard();
   await mobile();
   await desktop();
@@ -832,6 +894,7 @@ try {
   await p.setViewportSize(phone);
   assert(await p.locator('#solar-png').isHidden());
   assert(await p.locator('#solar-transparent').isHidden());
+  assert(await p.locator('#solar-focus').isHidden());
   assert(await p.locator('#solar-sky').isHidden());
   assert(await p.locator('#solar-stars').isHidden());
   assert.equal(await p.locator('#solar-viewport [tabindex="0"]').count(), 0);
