@@ -654,11 +654,19 @@ async function belt(locale, fallback = false) {
     assert.equal(await text('distance'), first ? '2.62 AU' : '2.514 AU');
     assert.equal(await p.locator('#solar-inspect').isEnabled(), !fallback);
     assert(!maps.includes(id));
+    const guide = p.locator('#solar-landmarks');
+    assert(await guide.isHidden());
     if (!fallback) {
       const url = `**/textures/solar/${id}.webp`;
-      await p.route(url, r => r.abort(), { times: 1 });
+      let fail;
+      const gate = new Promise(resolve => { fail = resolve; });
+      await p.route(url, async r => { await gate; await r.abort(); }, { times: 1 });
       await press('#solar-inspect');
+      assert.equal(await p.locator('#solar-viewport').getAttribute('data-texture'), 'loading');
+      assert(await guide.isHidden());
+      fail();
       await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'fallback');
+      assert(await guide.isHidden());
       assert(await p.locator('#solar-png').isDisabled());
       await press('#solar-retry');
       await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
@@ -668,6 +676,24 @@ async function belt(locale, fallback = false) {
       assert(await p.locator('#solar-phase-field').isHidden());
       assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
       const before = await frame();
+      near(before.d, 3.58 * Math.hypot(.25, .22, 1) / fit(before));
+      const sites = first ? [['Occator', 19.82, 239.33], ['Haulani', 5.8, 10.77]]
+        : [['Marcia', 8.98, 339.55], ['Rheasilvia', -71.95, 86.3]];
+      for (const [i, [name, lat, east]] of sites.entries()) {
+        const selector = '#solar-landmarks button:nth-child(' + (i + 1) + ')';
+        const button = p.locator(selector);
+        assert((await button.innerText()).includes(name));
+        assert(await button.evaluate(b => b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth));
+        if (zh) await press(selector);
+        else await button.press('Enter');
+        // Invert the real draw's model-view axis, including the mesh's reset rotation.
+        const { axis: [x, y, z], d } = await frame();
+        near(Math.asin(y) * 180 / Math.PI, lat);
+        near((Math.atan2(-z, x) * 180 / Math.PI + 360) % 360, east);
+        near(d, first ? 1.5 : i ? 3.4 / fit(before) : 1.65);
+      }
+      await press('#solar-reset-view');
+      same(await frame(), before);
       await press('#solar-zoom-in');
       await p.waitForFunction(d => window.frame.d < d, before.d, { polling: 40, timeout: 5000 });
       same(await frame(), before, before.d * .8);
@@ -699,6 +725,7 @@ async function belt(locale, fallback = false) {
         assert.deepEqual(maps, ['europa', 'europa', 'ceres', 'ceres', 'vesta', 'vesta']);
       }
       await press('#solar-orbit');
+      assert(await guide.isHidden());
       assert.equal(await p.locator(chip(id)).getAttribute('aria-pressed'), 'true');
     }
     assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));

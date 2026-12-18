@@ -46,6 +46,9 @@ const LANDMARKS = {
   mars: [[18.65, -133.8, '奥林帕斯山', 'Olympus Mons'], [-14, -64, '水手谷', 'Valles Marineris']],
   // IAU Gazetteer centers, degrees north and west (Europa's map starts at 0°).
   europa: [[-25.2, 271.4, 'Pwyll\n明亮射纹', 'Pwyll\nBright rays'], [2.6, 181.9, 'Cilix\n明亮中心', 'Cilix\nBright center']],
+  // Dawn: IAU planetocentric north/east. Fit the broad south polar basin to the viewport.
+  ceres: [[19.82, 239.33, 'Occator\n亮斑', 'Occator\nBright spots'], [5.8, 10.77, 'Haulani\n亮色喷出物', 'Haulani\nBright ejecta']],
+  vesta: [[8.98, 339.55, 'Marcia\n大型撞击坑', 'Marcia\nLarge crater'], [-71.95, 86.3, 'Rheasilvia\n南极盆地', 'Rheasilvia\nPolar basin', true]],
   mercury: [[30.5, 162.7, '卡洛里斯盆地', 'Caloris Basin']],
 } as const;
 
@@ -475,11 +478,19 @@ export function mountSolarView(hooks: Hooks) {
     else render();
   }
 
-  function focusLandmark(lat: number, lon: number) {
-    if (europaFrom) {
+  function focusLandmark(lat: number, lon: number, wide = false) {
+    if (europaFrom || minor) {
       if (!controls || viewport.dataset.texture !== 'ready') return;
+      if (minor) {
+        const surface = detail?.getObjectByName(minor.id);
+        if (!surface) return;
+        // The UVs already account for the seams and Vesta's radial latitude.
+        // Transform the ray through the actual mesh rotation, without flattening it again.
+        camera.position.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - lat), THREE.MathUtils.degToRad(90 + lon));
+        const distance = wide ? 3.4 / viewportFit(camera.aspect) : minor.id === 'ceres' ? 1.5 : 1.65;
+        surface.localToWorld(camera.position).setLength(distance);
+      } else aimEuropa(1.5, lat, lon);
       framing = undefined;
-      aimEuropa(1.5, lat, lon);
       controls.update();
       viewport.scrollIntoView({ block: 'nearest' });
       return;
@@ -625,6 +636,7 @@ export function mountSolarView(hooks: Hooks) {
         ? makeSolarPhotosphere(null)
         : new THREE.MeshStandardMaterial({ color: body.color, roughness: .94, metalness: 0 });
     const object = new THREE.Mesh(makeSolarBodyGeometry(body, terrain ? 256 : 128), material);
+    if (body.id === 'ceres' || body.id === 'vesta') object.name = body.id;
     if (body.id === 'vesta') object.rotation.y = THREE.MathUtils.degToRad(-55.5); // Face Marcia.
     if (body.id === 'ceres') object.rotation.y = Math.PI / 4; // Face Occator on reset.
     // Put Jupiter's Great Red Spot on the lit side of the initial view.
@@ -963,20 +975,21 @@ export function mountSolarView(hooks: Hooks) {
       : viewport.dataset.terrain === 'loading'
         ? t('正在加载实测高程…', 'Loading measured elevations…')
         : terrain?.source ?? '';
-    const guide = europaFrom && model && viewport.dataset.texture === 'ready' ? 'europa'
-      : terrainVisible && viewport.dataset.terrain === 'ready'
-        && (selected.id === 'mars' || selected.id === 'mercury') ? selected.id : null;
+    const crater = model && viewport.dataset.texture === 'ready'
+      && (subject.id === 'europa' || subject.id === 'ceres' || subject.id === 'vesta') ? subject.id : null;
+    const guide = crater ?? (terrainVisible && viewport.dataset.terrain === 'ready'
+      && (selected.id === 'mars' || selected.id === 'mercury') ? selected.id : null);
     if (guide) {
       if (paintedLandmarks !== guide || landmarks.dataset.lang !== hooks.language()) {
-        landmarks.classList.toggle('europa', guide === 'europa');
-        landmarks.setAttribute('aria-label', guide === 'europa'
+        landmarks.classList.toggle('craters', !!crater);
+        landmarks.setAttribute('aria-label', crater
           ? t('居中查看撞击坑', 'Center a crater') : t('定位地标', 'Center a landmark'));
-        const buttons = LANDMARKS[guide].map(([lat, lon, zh, en]) => {
+        const buttons = LANDMARKS[guide].map(([lat, lon, zh, en, wide]) => {
           const button = document.createElement('button');
           button.type = 'button';
           button.className = 'ghost';
           button.textContent = t(zh, en);
-          button.addEventListener('click', () => focusLandmark(lat, lon));
+          button.addEventListener('click', () => focusLandmark(lat, lon, wide));
           return button;
         });
         landmarks.replaceChildren(...buttons);

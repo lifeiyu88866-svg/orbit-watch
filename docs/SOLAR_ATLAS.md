@@ -127,6 +127,8 @@ Select **Ceres → Close-up** in the main belt. Credit Roatsch et al. (2016), DL
 
 Dawn FC2 HAMO clear filter, 2015. The label specifies a 470 km sphere, simple cylindrical, north up, planetocentric Kait 0–360° east. Roll half a turn for the mesh's ±180° seam. Check Occator near 239°E, 20°N and Haulani near 11°E, 6°N. Zero denotes missing data (including the south polar gap). Map it to charcoal before area averaging. Shadows and mosaic joins remain. UTC changes the orbit only.
 
+The guide centers [Occator](https://planetarynames.wr.usgs.gov/Feature/15341) and [Haulani](https://planetarynames.wr.usgs.gov/Feature/15338) using IAU planetocentric latitudes and east longitudes. Check the bright deposits against the [labeled Dawn map](https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/ceres.pdf).
+
 Rebuild from the repo root with ImageMagick 7.1.1-43 Q16 and libwebp 1.5.0 on Linux x86-64. Record 4 starts after three 21093-byte records.
 
 ```sh
@@ -144,6 +146,8 @@ tail -c +63280 "$src" | magick -limit memory 3GiB -size 21093x10546 -depth 8 gra
 Both attached PDS3 and VICAR headers give a 255 km map sphere, simple cylindrical, north up, planetocentric, east positive, −210° to 150° (center 330°E). These override the collection summary's 30° center. [Claudia double-prime](https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/DOCUMENT/VESTA_COORDINATES/VESTA_COORDINATES_131018.HTM) places Claudia at 146°E. [USGS](https://planetarynames.wr.usgs.gov/SearchResults?Target=144_Vesta) checks in the 4096-wide map include Marcia (339.55°E, 8.98°N) near (2157,922) and Calpurnia (349.10°E, 16.72°N) near (2265,834).
 
 [JPL SBDB](https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=4&phys-par=true&full-prec=true) gives 569.24 × 554.48 × 452.66 km (Park et al. 2025). We average the equatorial axes for an oblate display, sampling by radial latitude. No relief or real-time orientation.
+
+[Marcia](https://planetarynames.wr.usgs.gov/Feature/14882) and [Rheasilvia](https://planetarynames.wr.usgs.gov/Feature/14886) use the same east-positive frame as the [labeled HAMO map](https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/vesta.pdf). The mesh UVs already correct the seam and latitude. The wider view aims at the catalog center of the basin, which spans the south pole.
 
 Run at repo root with Python 3.12, GDAL 3.10.3, ImageMagick 7.1.1-43 Q16 and libwebp 1.5.0 on Linux x86-64. The label gives no missing constant. Only in the three outer columns on each side, exclude floor values (1) from area averages as possible edge padding using GDAL's PDS null (0). Interior shadows stay dark. No inpainting.
 
