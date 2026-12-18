@@ -533,7 +533,10 @@
             </div>
           </div>
           <aside class="solar-sheet">
-            <h3 id="solar-selected"></h3>
+            <div class="solar-heading">
+              <h3 id="solar-selected"></h3>
+              <button id="solar-jupiter-back" class="ghost" type="button" hidden></button>
+            </div>
             <div id="solar-recovery" hidden>
               <span id="solar-issue" role="status"></span>
               <button id="solar-retry" class="ghost" type="button" aria-describedby="solar-issue">Retry details</button>
@@ -544,7 +547,6 @@
               <span id="solar-observation-date"></span>
               <a id="solar-observation-credit" target="_blank" rel="noopener">NASA/SDO</a>
             </div>
-            <button id="solar-jupiter-back" class="ghost" type="button" hidden></button>
             <dl id="solar-metrics" class="solar-metrics">
               <div><dt id="solar-diameter-title">Equatorial diameter</dt><dd id="solar-diameter"></dd></div>
               <div><dt id="solar-distance-title">Distance from Sun</dt><dd id="solar-distance"></dd></div>
@@ -563,8 +565,8 @@
                 <option value="4" selected>Enhanced relief (4×)</option>
               </select>
               <small id="solar-terrain-source"></small>
-              <div id="solar-landmarks"></div>
             </div>
+            <div id="solar-landmarks" role="group" hidden></div>
             <button id="solar-earth-moon" class="ghost" type="button">Open Earth–Moon</button>
           </aside>
         </div>

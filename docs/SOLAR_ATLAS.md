@@ -57,6 +57,8 @@ Source: USGS Astrogeology Science Center, Europa, [IAU WGPSN Gazetteer of Planet
 
 The graticule runs 360°W to 0°W left to right. Output runs 0–360°E, north up, centered at 180°. Use spherical Mercator (±57°) through ±56° and polar stereographic beyond (rim at 55°, 0°W down north and up south). Sample pixel centers bilinearly, retaining the flat gray polar gaps. No sharpening, terrain or relighting. Across 55.15–56.85° the strips correlate at 0.96 north and 0.95 south. [Pwyll](https://planetarynames.wr.usgs.gov/Feature/Pwyll), 271.4°W, 25.2°S, maps near (630,819), below left on reset.
 
+Once the map loads, choose Pwyll to see a dark center surrounded by bright rays, or [Cilix](https://planetarynames.wr.usgs.gov/Feature/Cilix) (181.9°W, 2.6°N) for a small bright center near (1266,621). Both buttons center the Gazetteer coordinates at the same zoom. The map resolves only a few pixels across Cilix. Home restores the initial framing.
+
 Rebuild from the repository root with Linux x86-64, Python 3.12.14, NumPy 2.3.5, Pillow 13.0.0, libjpeg-turbo 3.2.0 and libwebp 1.6.0. The pinned PDF is 1,656,849 bytes. Output is 1,012,604 bytes, SHA-256 `3232b78eaab666dc3d247e7412672881aabb63fe635eb94f719c96327c08c091`.
 
 ```python

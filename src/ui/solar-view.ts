@@ -44,6 +44,8 @@ const EUROPA = { id: 'europa', zh: '木卫二', en: 'Europa', diameter: 3100, ra
 const planetTexture = (body: SolarId | BeltBody['id'] | typeof PLUTO.id | typeof EUROPA.id) => `/textures/solar/${body}.webp`;
 const LANDMARKS = {
   mars: [[18.65, -133.8, '奥林帕斯山', 'Olympus Mons'], [-14, -64, '水手谷', 'Valles Marineris']],
+  // IAU Gazetteer centers, degrees north and west (Europa's map starts at 0°).
+  europa: [[-25.2, 271.4, 'Pwyll\n明亮射纹', 'Pwyll\nBright rays'], [2.6, 181.9, 'Cilix\n明亮中心', 'Cilix\nBright center']],
   mercury: [[30.5, 162.7, '卡洛里斯盆地', 'Caloris Basin']],
 } as const;
 
@@ -102,7 +104,7 @@ export function mountSolarView(hooks: Hooks) {
   let terrainFactor = DEFAULT_TERRAIN_FACTOR;
   let terrainObject: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
   let terrainBody: SolarBody | null = null;
-  let paintedLandmarks: SolarId | null = null;
+  let paintedLandmarks: keyof typeof LANDMARKS | null = null;
   const yAxis = new THREE.Vector3(0, 1, 0);
   let focusYaw = 0;
   const sunDirection = solarStudioDirection(SOLAR_DEFAULT_PHASE, new THREE.Vector3());
@@ -430,6 +432,12 @@ export function mountSolarView(hooks: Hooks) {
     render();
   }
 
+  function aimEuropa(distance: number, lat: number, west: number) {
+    // +Z is 90°E. Convert the Gazetteer's west longitude to camera azimuth.
+    camera.position.setFromSphericalCoords(distance,
+      THREE.MathUtils.degToRad(90 - lat), THREE.MathUtils.degToRad(270 - west));
+  }
+
   function home(overhead = false) {
     if (!controls) return;
     framing = undefined;
@@ -446,8 +454,7 @@ export function mountSolarView(hooks: Hooks) {
       // Pluto's map runs 0–360°E. SphereGeometry puts 90°E on +Z and 180°E on +X.
       if (outer) camera.position.setFromSphericalCoords(distance,
         THREE.MathUtils.degToRad(90 - 19.51), THREE.MathUtils.degToRad(178.69 - 90)); // Sputnik Planitia
-      else if (europaFrom) camera.position.setFromSphericalCoords(distance,
-        THREE.MathUtils.degToRad(95), THREE.MathUtils.degToRad(20)); // 110°E, 5°S with Pwyll below left
+      else if (europaFrom) aimEuropa(distance, -5, 250); // Pwyll below left
       else camera.position.set(distance * .25, distance * (isSaturn ? .43 : .22), distance);
       controls.minDistance = isSaturn ? 2.7 : 1.35;
       controls.maxDistance = 32;
@@ -466,7 +473,15 @@ export function mountSolarView(hooks: Hooks) {
     else render();
   }
 
-  function focusTerrain(lat: number, lon: number) {
+  function focusLandmark(lat: number, lon: number) {
+    if (europaFrom) {
+      if (!controls || viewport.dataset.texture !== 'ready') return;
+      framing = undefined;
+      aimEuropa(1.5, lat, lon);
+      controls.update();
+      viewport.scrollIntoView({ block: 'nearest' });
+      return;
+    }
     if (!terrainObject || !terrainBody || !controls) return;
     const point = terrainObject.localToWorld(terrainLocation(terrainBody, lat, lon));
     framing = undefined;
@@ -779,7 +794,8 @@ export function mountSolarView(hooks: Hooks) {
   const jupiterBack = get<HTMLButtonElement>('jupiter-back');
   surface.addEventListener('click', () => {
     setMode('inspect', mode);
-    viewport.scrollIntoView({ block: 'center' });
+    // Center the grid so the guide below the canvas stays in reach on short phones.
+    viewport.parentElement!.scrollIntoView({ block: 'center' });
     renderer?.domElement.focus({ preventScroll: true });
   });
   jupiterBack.addEventListener('click', () => {
@@ -924,21 +940,25 @@ export function mountSolarView(hooks: Hooks) {
       : viewport.dataset.terrain === 'loading'
         ? t('正在加载实测高程…', 'Loading measured elevations…')
         : terrain?.source ?? '';
-    const showLandmarks = terrainVisible && viewport.dataset.terrain === 'ready'
-      && (selected.id === 'mars' || selected.id === 'mercury');
-    if (showLandmarks && (selected.id === 'mars' || selected.id === 'mercury')) {
-      if (paintedLandmarks !== selected.id || landmarks.dataset.lang !== hooks.language()) {
-        const buttons = LANDMARKS[selected.id].map(([lat, lon, zh, en]) => {
+    const guide = europaFrom && model && viewport.dataset.texture === 'ready' ? 'europa'
+      : terrainVisible && viewport.dataset.terrain === 'ready'
+        && (selected.id === 'mars' || selected.id === 'mercury') ? selected.id : null;
+    if (guide) {
+      if (paintedLandmarks !== guide || landmarks.dataset.lang !== hooks.language()) {
+        landmarks.classList.toggle('europa', guide === 'europa');
+        landmarks.setAttribute('aria-label', guide === 'europa'
+          ? t('居中查看撞击坑', 'Center a crater') : t('定位地标', 'Center a landmark'));
+        const buttons = LANDMARKS[guide].map(([lat, lon, zh, en]) => {
           const button = document.createElement('button');
           button.type = 'button';
           button.className = 'ghost';
           button.textContent = t(zh, en);
-          button.addEventListener('click', () => focusTerrain(lat, lon));
+          button.addEventListener('click', () => focusLandmark(lat, lon));
           return button;
         });
         landmarks.replaceChildren(...buttons);
         landmarks.dataset.lang = hooks.language();
-        paintedLandmarks = selected.id;
+        paintedLandmarks = guide;
       }
       landmarks.hidden = false;
     } else landmarks.hidden = true;

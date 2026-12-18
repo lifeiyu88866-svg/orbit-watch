@@ -665,6 +665,7 @@ body.solid #city-go, body.solid .step {
     max-width: calc(100% - 117px);
     text-wrap: balance;
   }
+  .solar-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
   .solar-sheet { padding: 9px; }
   .solar-metrics:not([hidden]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
   .solar-metrics dd { font-size: 14px; overflow-wrap: anywhere; }
@@ -706,6 +707,10 @@ body.solid #city-go, body.solid .step {
 .solar-terrain small { color: #96b0c5; }
 #solar-landmarks { display: flex; gap: 5px; flex-wrap: wrap; }
 #solar-landmarks button { min-height: 40px; padding: 5px 8px; font-size: 12px; }
+#solar-landmarks.europa button {
+  flex: 1; min-height: 44px; padding: 4px; white-space: pre-line; border-radius: 12px; color: #bfd4e6;
+}
+#solar-landmarks.europa button::first-line { color: #9bfaf0; font-weight: 650; font-size: 14px; }
 
 .solar-spectrum { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 9px; }
 .solar-spectrum[hidden], .solar-observation[hidden], .solar-observation-details[hidden] { display: none; }

@@ -521,11 +521,13 @@ async function belt(locale, fallback = false) {
   const surface = p.locator('#solar-europa-surface');
   assert.equal(await surface.isVisible(), !fallback);
   assert(!maps.includes('europa'));
+  assert(await p.locator('#solar-landmarks').isHidden());
   if (!fallback) {
     await p.route('**/textures/solar/europa.webp', r => r.abort(), { times: 1 });
     await press('#solar-europa-surface');
     await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'fallback');
     assert(await p.locator('#solar-png').isDisabled());
+    assert(await p.locator('#solar-landmarks').isHidden());
     await press('#solar-retry');
     await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
     assert.equal(await text('selected'), zh ? '木卫二' : 'Europa');
@@ -546,10 +548,47 @@ async function belt(locale, fallback = false) {
       return [.43, 0].map(k => [...ctx.getImageData(w / 2 - k*r, h / 2 + k*r, 1, 1).data]);
     }, [(await readFile(await png.path())).toString('base64'), start]);
     assert(ray[0] > center[0] + 50 && ray[0] === ray[2]);
+    const guide = p.locator('#solar-landmarks');
+    assert.equal(await guide.getAttribute('aria-label'), zh ? '居中查看撞击坑' : 'Center a crater');
+    for (const [index, name, lat, west] of [[1, 'Pwyll', -25.2, 271.4], [2, 'Cilix', 2.6, 181.9]]) {
+      const selector = '#solar-landmarks button:nth-child(' + index + ')';
+      assert((await p.locator(selector).innerText()).includes(name));
+      assert((await p.locator(selector).boundingBox()).height >= 44);
+      await press(selector);
+      // Invert the rendered model-space camera direction to IAU north/west.
+      const { axis: [x, y, z], d } = await frame();
+      near(d, 1.5);
+      near(Math.asin(y) * 180 / Math.PI, lat);
+      near((Math.atan2(-z, -x) * 180 / Math.PI + 360) % 360, west);
+      const [shot] = await Promise.all([p.waitForEvent('download'), press('#solar-png')]);
+      assert.equal(shot.suggestedFilename(), png.suggestedFilename());
+      const contrast = await p.evaluate(async ([data, radius]) => {
+        const im = new Image();
+        im.src = 'data:image/png;base64,' + data;
+        await im.decode();
+        const ctx = new OffscreenCanvas(im.width, im.height).getContext('2d');
+        ctx.drawImage(im, 0, 0);
+        const luma = x => ctx.getImageData(im.width / 2 + x, im.height / 2, 1, 1).data[0];
+        return luma(0) - luma(radius * im.height);
+      }, [(await readFile(await shot.path())).toString('base64'), index === 1 ? .058 : .026]);
+      assert(index === 1 ? contrast < -40 : contrast > 40, name + ' center contrast ' + contrast);
+    }
+    await p.locator('#solar-viewport canvas').press('Home');
+    same(await frame(), start);
     await press('#solar-jupiter-back');
+    assert(await guide.isHidden());
     assert.equal(await text('selected'), zh ? '木星' : 'Jupiter');
     assert(await surface.evaluate(el => el === document.activeElement));
     assert.equal(await text('europa-km'), '≈ 665,200 km');
+    // Reopen with a warm map. Both targets must fit without a manual scroll.
+    await frame({ width: 320, height: 568 });
+    await press('#solar-europa-surface');
+    await guide.waitFor({ state: 'visible' });
+    const dialog = await p.locator('#solar-dialog').boundingBox();
+    const box = await guide.boundingBox();
+    assert(box.y >= dialog.y && box.y + box.height <= dialog.y + dialog.height);
+    await press('#solar-jupiter-back');
+    await frame({ width: 320, height: 700 });
   }
   const comet = p.locator('#solar-labels [data-body=comet67p]');
   await press(chip('comet67p'));
