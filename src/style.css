@@ -696,7 +696,7 @@ body.solid #city-go, body.solid .step {
   #solar-description { margin: 5px 0; min-height: 0; }
 }
 
-#solar-mola { min-height: 44px; color: #9bfaf0; font-size: 14px; }
+#solar-ganymede-surface, #solar-mola { min-height: 44px; color: #9bfaf0; font-size: 14px; }
 #solar-mola-key {
   width: min(214px, 100% - 117px); text-align: center; font-variant-numeric: tabular-nums;
 }

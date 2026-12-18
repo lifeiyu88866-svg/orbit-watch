@@ -15,7 +15,7 @@ async function open(viewport, mobile, noContext = false, locale = 'en-US') {
   const p = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, locale, serviceWorkers: 'block' });
   const maps = [];
   p.on('request', r => {
-    const match = /\/(ceres|vesta|pluto|europa)\.webp$/.exec(r.url());
+    const match = /\/(ceres|vesta|pluto|europa|ganymede)\.webp$/.exec(r.url());
     if (match) maps.push(match[1]);
   });
   p.on('pageerror', e => errors.push(String(e)));
@@ -607,6 +607,8 @@ async function belt(locale, fallback = false) {
     assert(Math.hypot(u * 8000 - x, -v * 8000 - y) < 225);
     assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
   }
+  assert.equal(await p.locator('#solar-ganymede-surface').isVisible(), !fallback);
+  assert(!maps.includes('ganymede'));
   const surface = p.locator('#solar-europa-surface');
   assert.equal(await surface.isVisible(), !fallback);
   assert(!maps.includes('europa'));
@@ -927,12 +929,117 @@ async function marsElevation(mobile) {
   console.log('PASS Mars MOLA', mobile ? 'zh touch' : 'en keyboard');
 }
 
+async function ganymede(mobile) {
+  const { p, press, wait, frame, maps } = await open(mobile ? { width: 320, height: 568 } : { width: 1280, height: 900 },
+    mobile, false, mobile ? 'zh-CN' : 'en-US');
+  const go = mobile ? press : selector => p.locator(selector).press('Enter');
+  const ready = () => wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
+  const entry = '#solar-ganymede-surface', back = '#solar-jupiter-back';
+  const at = id => p.locator('#solar-' + id);
+  const save = async id => {
+    const [file] = await Promise.all([p.waitForEvent('download'), go('#solar-png')]);
+    assert.equal(file.suggestedFilename(), 'orbit-watch-' + id + '-2028-02-29T23-59-57.123Z.png');
+    return readFile(await file.path());
+  };
+  assert(await p.locator(entry).isHidden());
+  await go('button[data-body=jupiter]');
+  await go('#solar-inspect');
+  await ready();
+  assert.deepEqual(maps, []);
+  assert((await p.locator(entry).boundingBox()).height >= 44);
+  const jupiter = await save('jupiter');
+  const url = '**/textures/solar/ganymede.webp';
+  await p.route(url, r => r.abort(), { times: 1 });
+  await go(entry);
+  await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'fallback');
+  assert(await at('png').isDisabled() && await at('retry').isVisible());
+  if (mobile) await go('#solar-retry');
+  else {
+    // Finish a pending retry over Europa, then reuse the cached map on Jupiter.
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await p.route(url, async r => { await pending; await r.continue(); }, { times: 1 });
+    await Promise.all([p.waitForRequest(url), go('#solar-retry')]);
+    await go(back);
+    await go('#solar-europa-title');
+    await go('#solar-europa-surface');
+    await ready();
+    const europa = await save('europa');
+    const response = p.waitForResponse(url);
+    release();
+    await (await response).finished();
+    assert(europa.equals(await save('europa')));
+    await go(back);
+    await go(entry);
+  }
+  await ready();
+  assert.equal(await at('selected').innerText(), mobile ? '木卫三' : 'Ganymede');
+  assert.match(await at('description').innerText(), mobile ? /非实时/ : /not live/);
+  assert(await at('dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
+  for (const id of ['copy', 'landmarks', 'europa', 'phase-field', 'metrics']) assert(await at(id).isHidden());
+  const note = await at('mode-note').boundingBox();
+  assert(note.x + note.width < (await at('zoom').boundingBox()).x);
+  const start = await frame();
+  same(start, { d: 3.58 / fit(start), axis: [Math.SQRT1_2, 0, Math.SQRT1_2] });
+  const png = await save('ganymede');
+  // Project the IAU center of Tros at reset, then sample the downloaded model.
+  const [tros, opposite] = await p.evaluate(async ([bytes, { w, h, f, d }]) => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + bytes;
+    await img.decode();
+    if (img.width !== w || img.height !== h) throw Error('Export resized');
+    const ctx = new OffscreenCanvas(w, h).getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const lat = 11.14 * Math.PI / 180, lon = (45 - 27.26) * Math.PI / 180;
+    const k = h * f / (2 * (d - Math.cos(lat) * Math.cos(lon)));
+    return [1, -1].map(sign => {
+      const x = w/2 + sign*k*Math.cos(lat)*Math.sin(lon), y = h/2 - k*Math.sin(lat);
+      const block = ctx.getImageData(x - 1, y - 1, 3, 3).data;
+      return [0, 1, 2].map(c => Math.round(block.reduce((sum, v, i) => sum + (i % 4 === c ? v : 0), 0) / 9));
+    });
+  }, [png.toString('base64'), start]);
+  assert(tros[0] > 145 && tros[0] > opposite[0] + 35 && tros[0] === tros[2], String([tros, opposite]));
+  const canvas = at('viewport').locator('canvas');
+  if (mobile) {
+    const box = await canvas.boundingBox();
+    const cdp = await p.context().newCDPSession(p);
+    for (const type of ['touchStart', 'touchMove', 'touchEnd']) {
+      const x = box.x + box.width/2 + (type === 'touchMove' ? 45 : 0);
+      await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: box.y + box.height/2 }] });
+    }
+    await cdp.detach();
+    await go('#solar-zoom-in');
+  } else {
+    await canvas.press('ArrowRight');
+    await p.keyboard.press('+');
+  }
+  await p.waitForFunction(d => window.frame.d < d, start.d, { polling: 40, timeout: 5000 });
+  const changed = await frame();
+  near(changed.d, start.d * .8);
+  assert(Math.abs(changed.axis[0] - start.axis[0]) > .01);
+  await go(back);
+  await ready();
+  assert(await p.locator(entry).evaluate(el => document.activeElement === el));
+  assert(await at('copy').isVisible() && jupiter.equals(await save('jupiter')));
+  await go('#solar-orbit');
+  await go(entry);
+  await ready();
+  assert(png.equals(await save('ganymede')));
+  await go(back);
+  assert.equal(await at('orbit').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(maps, mobile ? ['ganymede', 'ganymede'] : ['ganymede', 'ganymede', 'europa']);
+  await p.close();
+  console.log('PASS Ganymede', mobile ? 'zh touch' : 'en keyboard', { tros, opposite, zoom: changed.d });
+}
+
 try {
   await belt('zh-CN');
   await belt('en-US');
   await belt('zh-CN', true);
   await belt('en-US', true);
   await retryDetails();
+  await ganymede(true);
+  await ganymede(false);
   await marsElevation(true);
   await marsElevation(false);
   await focusView();

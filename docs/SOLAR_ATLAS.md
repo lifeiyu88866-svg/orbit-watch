@@ -49,6 +49,23 @@ Planet textures (Sun, Mercury, Venus clouds, Mars, Jupiter, Saturn, its fallback
 
 The Sun, Mercury, Mars and Jupiter use 3072 × 1536 derivatives of the source's 8K textures. Saturn retains its 3072 × 1536 cloud map. The [credited Saturn JPEG](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_saturn.jpg) measures 4096 × 2048 despite the 8K filename. The Earth day map is reduced to 4096 × 2048, and its separate [INOVE cloud layer](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_earth_clouds.jpg) is converted to a 3072 × 1536 grayscale density map. These assets are loaded on demand and do not add to the orbital view's initial fetches.
 
+## Ganymede surface
+
+Choose Jupiter → Ganymede close-up in the details panel. Only that action loads the local WebP. The reference sphere uses the [NASA/JPL mean radius](https://ssd.jpl.nasa.gov/sats/phys_par/) of 2,631.2 km. The map retains its original lighting, varying detail and black polar gaps. UTC only dates the export. The view has no relief, simulated orbital position or independent share hash.
+
+Source — International Astronomical Union Working Group for Planetary System Nomenclature, [Gazetteer of Planetary Nomenclature, Ganymede](https://planetarynames.wr.usgs.gov/Page/Images), hosted by USGS Astrogeology. The [Gazetteer FAQ](https://planetarynames.wr.usgs.gov/Page/FAQ) explicitly places the imagery in the public domain. Only the three unlabeled grayscale JPEG streams (objects 32–34) of the 2016 sheet are used. The PDF does not identify individual camera frames. No equivalence to the separate 1 km GeoTIFF or uniform ground resolution is assumed.
+
+The sheet's graticule runs 180°W → 0° → 180°E, north up. The 3257 × 1261 strip spans ±57° in spherical Mercator. Both 1070 × 1070 caps use polar stereographic with a 55° rim, 0° down at north and up at south. Independent samples every 0.25° at 56° latitude correlate with the strip at 0.988 north and 0.990 south. Switch there, averaging 4 × 4 bilinear samples in each equirectangular output pixel. Keep the ±180° seam, increasing east to the right. [Tros](https://planetarynames.wr.usgs.gov/Feature/6091) (11.14°N, 27.26°W) lies at approximately (868,448) from the top left, above right on the 45°W reset view. This is a visual reference for the mosaic.
+
+Rebuild on Linux x86-64 with Python 3.12.14, NumPy 2.3.5, Pillow 13.0.0, libjpeg-turbo 3.2.0 and libwebp 1.6.0. These are offline tools only. The script checks the 1,791,838-byte PDF against SHA-256 `240fdb41e32b8be10f82886b910af4ae80fd393052080c2cfd092c3b869e6b52`.
+
+```sh
+curl -fsSL https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/gany_15ppi.pdf -o gany_15ppi.pdf
+python3 scripts/build-ganymede.py gany_15ppi.pdf
+# public/textures/solar/ganymede.webp, 2048 × 1024, 460528 bytes
+# SHA-256 02a8a4e2c27a3ef0871c5a4d25ff0726516afa7c3c3e17848b69f2bf7b361e49
+```
+
 ## Europa surface
 
 Choose Jupiter → Europa’s orbit → Explore Europa’s surface. The moon has no heliocentric chip or share hash. UTC moves the inset marker while the map stays fixed. Back returns to the originating Jupiter mode.
