@@ -103,6 +103,7 @@ export function mountSolarView(hooks: Hooks) {
   const dust = get<HTMLInputElement>('dust');
   let minor: BeltBody | typeof PLUTO | typeof COMET | undefined;
   const planetNav = get('bodies');
+  let lastPickerId: Id | undefined;
   const query = get<HTMLInputElement>('query');
   const clear = get<HTMLButtonElement>('clear');
   const empty = get('empty');
@@ -1319,6 +1320,16 @@ export function mountSolarView(hooks: Hooks) {
     }
     filterBodies();
     credits.hidden = false;
+    // Only a new selection may move the strip. Leave manual scrolling alone on redraw.
+    if (dialog.open && lastPickerId !== current.id) {
+      lastPickerId = current.id;
+      if (!minor && !query.value.trim() && planetNav.scrollWidth > planetNav.clientWidth) {
+        const chip = bodyNodes.get(selected.id)!.chip.getBoundingClientRect();
+        const strip = planetNav.getBoundingClientRect();
+        if (chip.left < strip.left) planetNav.scrollLeft -= Math.ceil(strip.left - chip.left);
+        else if (chip.right > strip.right) planetNav.scrollLeft += Math.ceil(chip.right - strip.right);
+      }
+    }
   }
 
   let shownSecond = NaN;

@@ -36,6 +36,47 @@ async function open(url, locale, width, blocked = false) {
   return p;
 }
 
+async function checkStrip(locale) {
+  const p = await open(base.href + '#solar=neptune&utc=2062-01-02T00:00:00.000Z', locale, 320);
+  const strip = p.locator('#solar-bodies');
+  const bounds = () => strip.evaluate(nav => {
+    const chip = nav.querySelector('[aria-pressed=true]');
+    const r = chip.getBoundingClientRect(), view = nav.getBoundingClientRect();
+    return { id: chip.dataset.body, left: r.left - view.left, right: view.right - r.right,
+      x: nav.scrollLeft, y: document.querySelector('#solar-dialog').scrollTop, page: scrollY };
+  });
+  await p.waitForSelector('#solar-viewport[data-texture=ready]');
+  const linked = await bounds();
+  assert.equal(linked.id, 'neptune');
+  assert(linked.left >= 0 && linked.right >= 0 && linked.right < 1, JSON.stringify(linked));
+  await p.locator('#solar-orbit').tap();
+  await p.locator('#solar-viewport').evaluate(el => el.scrollIntoView({ block: 'center' }));
+  async function pick(id) {
+    const label = await p.locator('#solar-labels [data-body=' + id + ']').boundingBox();
+    const before = await bounds();
+    await p.touchscreen.tap(label.x + label.width / 2, label.y - 9);
+    const after = await bounds();
+    assert.equal(after.id, id);
+    assert.deepEqual([after.y, after.page], [before.y, before.page]);
+    assert(!await strip.evaluate(nav => nav.contains(document.activeElement)));
+    return after;
+  }
+  const sun = await pick('sun');
+  assert(sun.left >= 0 && sun.left < 1);
+  const neptune = await pick('neptune');
+  assert(neptune.right >= 0 && neptune.right < 1);
+  // Leave the selected chip offscreen deliberately. Repainting must respect that.
+  await strip.evaluate(nav => { nav.scrollLeft = 0; });
+  assert.equal((await pick('neptune')).x, 0);
+  await p.locator('#solar-query').fill('Sun');
+  await pick('sun');
+  await pick('neptune');
+  assert.equal(await p.locator('#solar-query').inputValue(), 'Sun');
+  assert(await strip.locator('[data-body=neptune]').isHidden());
+  await p.close();
+  console.log('PASS 320px body strip', locale, linked, sun, neptune);
+}
+
 async function check(root, local) {
   const start = Date.parse('2026-12-13T23:59:57.123Z');
   const legacy = `#sat=25994&t=${start}`;
@@ -107,6 +148,7 @@ async function check(root, local) {
 }
 
 try {
+  for (const locale of ['en-US', 'zh-CN']) await checkStrip(locale);
   await check(base.origin + base.pathname, true);
   await check(web.href, false);
 } finally { await browser.close(); }
