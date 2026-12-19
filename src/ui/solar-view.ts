@@ -45,7 +45,7 @@ const GANYMEDE = { id: 'ganymede', zh: '木卫三', en: 'Ganymede', diameter: 52
 const IO = { id: 'io', zh: '木卫一', en: 'Io', diameter: 3642.98, radius: 1821.49, polar: 1821.49, tilt: 0 } as const;
 const CALLISTO = { id: 'callisto', zh: '木卫四', en: 'Callisto', diameter: 4820.6, radius: 2410.3, polar: 2410.3, tilt: 0 } as const;
 type Moon = typeof EUROPA | typeof GANYMEDE | typeof IO | typeof CALLISTO;
-type MoonView = { body: Moon; from: Mode };
+type MoonView = { body: Moon; from: Mode; opener: HTMLButtonElement };
 const planetTexture = (body: SolarId | BeltBody['id'] | typeof PLUTO.id | Moon['id']) => `/textures/solar/${body}.webp`;
 const LANDMARKS = {
   mars: [[18.65, -133.8, '奥林帕斯山', 'Olympus Mons'], [-14, -64, '水手谷', 'Valles Marineris']],
@@ -891,26 +891,25 @@ export function mountSolarView(hooks: Hooks) {
 
   const europa = get<HTMLDetailsElement>('europa');
   const surface = get<HTMLButtonElement>('europa-surface');
-  const moonButtons = [GANYMEDE, IO, CALLISTO].map(body => ({
-    body, button: get<HTMLButtonElement>(body.id + '-surface'),
+  const moonButtons = [IO, EUROPA, GANYMEDE, CALLISTO].map(body => ({
+    body, button: get<HTMLButtonElement>(body === EUROPA ? 'europa-direct' : body.id + '-surface'),
   }));
   const jupiterBack = get<HTMLButtonElement>('jupiter-back');
-  function exploreMoon(body: Moon) {
+  function exploreMoon(body: Moon, opener: HTMLButtonElement) {
     if (viewError || moon || minor || selected.id !== 'jupiter') return;
     clearLink();
-    setMode('inspect', { body, from: mode });
+    setMode('inspect', { body, from: mode, opener });
     // Center the grid so the guide below the canvas stays in reach on short phones.
     viewport.parentElement!.scrollIntoView({ block: 'center' });
     renderer?.domElement.focus({ preventScroll: true });
   }
-  surface.addEventListener('click', () => exploreMoon(EUROPA));
-  for (const { body, button } of moonButtons) button.addEventListener('click', () => exploreMoon(body));
+  surface.addEventListener('click', () => exploreMoon(EUROPA, surface));
+  for (const { body, button } of moonButtons) button.addEventListener('click', () => exploreMoon(body, button));
   jupiterBack.addEventListener('click', () => {
     if (!moon) return;
-    const { body, from } = moon;
+    const { opener, from } = moon;
     setMode(from);
-    if (body === EUROPA) europa.open = true;
-    get<HTMLButtonElement>(body.id + '-surface').focus();
+    (opener === surface && !europa.open ? get('europa-title') : opener).focus();
   });
   let pathDay = NaN;
   function updateEuropa(utc: number) {

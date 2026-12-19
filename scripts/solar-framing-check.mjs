@@ -611,6 +611,7 @@ async function belt(locale, fallback = false) {
     assert.equal(await p.locator('#solar-' + id + '-surface').isVisible(), !fallback);
     assert(!maps.includes(id));
   }
+  assert.equal(await p.locator('#solar-europa-direct').isVisible(), !fallback);
   const surface = p.locator('#solar-europa-surface');
   assert.equal(await surface.isVisible(), !fallback);
   assert(!maps.includes('europa'));
@@ -931,6 +932,45 @@ async function marsElevation(mobile) {
   console.log('PASS Mars MOLA', mobile ? 'zh touch' : 'en keyboard');
 }
 
+async function moonPicker(touch) {
+  const { p, press, maps, wait } = await open({ width: 320, height: 568 }, touch, false, touch ? 'zh-CN' : 'en-US');
+  const at = id => p.locator('#solar-' + id);
+  const go = touch ? press : selector => p.locator(selector).press('Enter');
+  const ready = () => wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
+  await go('button[data-body=jupiter]');
+  await go('#solar-inspect');
+  await ready();
+  const names = touch ? ['木卫一', '木卫二', '木卫三', '木卫四'] : ['Io', 'Europa', 'Ganymede', 'Callisto'];
+  const buttons = at('moons').locator('button');
+  assert.deepEqual(await buttons.allTextContents(), names);
+  assert(await buttons.evaluateAll(items => items.every(b => b.offsetWidth >= 44 && b.offsetHeight >= 44
+    && b.scrollWidth <= b.clientWidth)));
+  assert(await at('dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
+  assert.deepEqual(maps, []);
+  const cardOpen = () => at('europa').evaluate(el => el.open);
+  async function visit(entry, collapse = false) {
+    const wasOpen = await cardOpen();
+    await go('#solar-' + entry);
+    await ready();
+    assert.equal(await at('selected').innerText(), names[1]);
+    assert(await at('copy').isHidden() && await at('png').isEnabled());
+    if (collapse) await go('#solar-europa-title');
+    await go('#solar-jupiter-back');
+    await ready();
+    assert.equal(await cardOpen(), wasOpen && !collapse);
+    assert(await at(collapse ? 'europa-title' : entry).evaluate(el => el === document.activeElement));
+    assert(await at('copy').isVisible());
+  }
+  assert(!await cardOpen());
+  await visit('europa-direct');
+  await go('#solar-europa-title');
+  await visit('europa-surface');
+  await visit('europa-direct');
+  await visit('europa-surface', true);
+  assert.deepEqual(maps, ['europa']);
+  await p.close();
+}
+
 async function moonSurface(mobile, id) {
   const io = id === 'io', callisto = id === 'callisto';
   const { p, press, wait, frame, maps } = await open(mobile ? { width: 320, height: 568 } : { width: 1280, height: 900 },
@@ -1053,6 +1093,9 @@ try {
   await belt('zh-CN', true);
   await belt('en-US', true);
   await retryDetails();
+  await moonPicker(true);
+  await moonPicker(false);
+  console.log('PASS 320px moon picker and Europa return focus');
   for (const id of ['ganymede', 'io', 'callisto']) {
     await moonSurface(true, id);
     await moonSurface(false, id);
