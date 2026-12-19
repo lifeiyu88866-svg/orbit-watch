@@ -1,4 +1,4 @@
-"""Reproject only the unlabeled raster streams of the USGS/IAU Ganymede and Io sheets."""
+"""Reproject only the unlabeled raster streams of the USGS/IAU Ganymede, Io and Callisto sheets."""
 import hashlib
 import io
 from pathlib import Path
@@ -15,8 +15,11 @@ if digest == '240fdb41e32b8be10f82886b910af4ae80fd393052080c2cfd092c3b869e6b52':
 elif digest == '4e4e77074e944608713c276f3ca3dedb9d1d081364261ef91090d16687e8ea3f':
     body = 'io'
     streams = [(305331, 528793), (834320, 123574), (958090, 140614)]  # objects 36–38
+elif digest == '19be1e73f153c8eb11c8f03a3a77f1bce4101a69fb3325fd1f8a210e8d4fff91':
+    body = 'callisto'
+    streams = [(459918, 447080), (339434, 120287), (247274, 91963)]  # 44 belt, 43 north, 42 south
 else:
-    raise SystemExit('Expected Gazetteer gany_15ppi.pdf or io_comp_color.pdf')
+    raise SystemExit('Expected Gazetteer gany_15ppi.pdf, io_comp_color.pdf or callisto_comp.pdf')
 
 
 def read(start, size):
@@ -56,11 +59,22 @@ def sample(lat, cap):
 join = np.deg2rad(56)
 for lat in (join, -join):
     strip, cap = sample(lat, False), sample(lat, True)
+    if body == 'callisto':
+        # Compare the grainy scans at output longitude resolution.
+        strip, cap = (a.reshape(width, 4).mean(axis=1) for a in (strip, cap))
     if not np.corrcoef(strip.ravel(), cap.ravel())[0, 1] > .97:
         raise SystemExit('Polar overlap mismatch')
 
+def project(lat):
+    # Crossfade only the measured overlap to soften Callisto's exposure step.
+    if body == 'callisto' and 55.5 < np.rad2deg(abs(lat)) < 56.5:
+        t = np.rad2deg(abs(lat)) - 55.5
+        return (1-t)*sample(lat, False) + t*sample(lat, True)
+    return sample(lat, abs(lat) > join)
+
+
 latitudes = np.pi/2 - (np.arange(2*width)+.5)*step
-rows = [sample(lat, abs(lat) > join) for lat in latitudes]
+rows = [project(lat) for lat in latitudes]
 pixels = np.rint(np.reshape(rows, (width//2, 4, width, 4, *belt.shape[2:])).mean(axis=(1, 3))).astype('uint8')
 out = Path(f'public/textures/solar/{body}.webp')
 Image.fromarray(pixels).save(out, quality=94 if body == 'io' else 91, method=6)

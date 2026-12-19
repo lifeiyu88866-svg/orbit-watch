@@ -15,7 +15,7 @@ async function open(viewport, mobile, noContext = false, locale = 'en-US') {
   const p = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, locale, serviceWorkers: 'block' });
   const maps = [];
   p.on('request', r => {
-    const match = /\/(ceres|vesta|pluto|europa|ganymede|io)\.webp$/.exec(r.url());
+    const match = /\/(ceres|vesta|pluto|europa|ganymede|io|callisto)\.webp$/.exec(r.url());
     if (match) maps.push(match[1]);
   });
   p.on('pageerror', e => errors.push(String(e)));
@@ -607,9 +607,10 @@ async function belt(locale, fallback = false) {
     assert(Math.hypot(u * 8000 - x, -v * 8000 - y) < 225);
     assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
   }
-  assert.equal(await p.locator('#solar-ganymede-surface').isVisible(), !fallback);
-  assert.equal(await p.locator('#solar-io-surface').isVisible(), !fallback);
-  assert(!maps.includes('ganymede') && !maps.includes('io'));
+  for (const id of ['ganymede', 'io', 'callisto']) {
+    assert.equal(await p.locator('#solar-' + id + '-surface').isVisible(), !fallback);
+    assert(!maps.includes(id));
+  }
   const surface = p.locator('#solar-europa-surface');
   assert.equal(await surface.isVisible(), !fallback);
   assert(!maps.includes('europa'));
@@ -931,7 +932,7 @@ async function marsElevation(mobile) {
 }
 
 async function moonSurface(mobile, id) {
-  const io = id === 'io';
+  const io = id === 'io', callisto = id === 'callisto';
   const { p, press, wait, frame, maps } = await open(mobile ? { width: 320, height: 568 } : { width: 1280, height: 900 },
     mobile, false, mobile ? 'zh-CN' : 'en-US');
   const go = mobile ? press : selector => p.locator(selector).press('Enter');
@@ -948,7 +949,10 @@ async function moonSurface(mobile, id) {
   await go('#solar-inspect');
   await ready();
   assert.deepEqual(maps, []);
-  assert((await p.locator(entry).boundingBox()).height >= 44);
+  const name = { io: ['木卫一', 'Io'], ganymede: ['木卫三', 'Ganymede'], callisto: ['木卫四', 'Callisto'] }[id][mobile ? 0 : 1];
+  assert.equal(await p.locator(entry).getAttribute('aria-label'), name + (mobile ? '近景' : ' close-up'));
+  const box = await p.locator(entry).boundingBox();
+  assert(box.height >= 44 && box.width >= 44 && box.x >= 0 && box.x + box.width <= p.viewportSize().width);
   const jupiter = await save('jupiter');
   const url = '**/textures/solar/' + id + '.webp';
   await p.route(url, r => r.abort(), { times: 1 });
@@ -975,36 +979,40 @@ async function moonSurface(mobile, id) {
     await go(entry);
   }
   await ready();
-  assert.equal(await at('selected').innerText(), io ? (mobile ? '木卫一' : 'Io') : (mobile ? '木卫三' : 'Ganymede'));
-  assert.equal(await at('io-credit').isVisible(), io);
-  assert.equal(await at('ganymede-credit').isVisible(), !io);
+  assert.equal(await at('selected').innerText(), name);
+  for (const moon of ['ganymede', 'io', 'callisto']) assert.equal(await at(moon + '-credit').isVisible(), id === moon);
   assert.match(await at('description').innerText(), mobile ? /非实时/ : /not live/);
   assert(await at('dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
   for (const id of ['copy', 'landmarks', 'europa', 'phase-field', 'metrics']) assert(await at(id).isHidden());
   const note = await at('mode-note').boundingBox();
   assert(note.x + note.width < (await at('zoom').boundingBox()).x);
   const start = await frame();
-  same(start, { d: 3.58 / fit(start), axis: [Math.SQRT1_2, 0, io ? -Math.SQRT1_2 : Math.SQRT1_2] });
+  const north = 14.70 * Math.PI / 180, west = 56 * Math.PI / 180;
+  same(start, { d: 3.58 / fit(start), axis: callisto
+    ? [Math.cos(north)*Math.cos(west), Math.sin(north), Math.cos(north)*Math.sin(west)]
+    : [Math.SQRT1_2, 0, io ? -Math.SQRT1_2 : Math.SQRT1_2] });
   const png = await save(id);
-  // Project the IAU center of Loki Patera and its dark eastern rim, or Tros and its mirror.
-  const [center, reference] = await p.evaluate(async ([bytes, { w, h, f, d }, io]) => {
+  // Compare Valhalla to the darker terrain 12° north, Loki to its eastern rim and Tros to its mirror.
+  const [center, reference] = await p.evaluate(async ([bytes, { w, h, f, d }, io, callisto]) => {
     const img = new Image();
     img.src = 'data:image/png;base64,' + bytes;
     await img.decode();
     if (img.width !== w || img.height !== h) throw Error('Export resized');
     const ctx = new OffscreenCanvas(w, h).getContext('2d');
     ctx.drawImage(img, 0, 0);
-    const lat = (io ? 12.97 : 11.14) * Math.PI / 180;
     const delta = io ? 360 - 308.80 - 45 : 45 - 27.26;
-    return [delta, io ? delta + 2 : -delta].map(degrees => {
+    const points = callisto ? [[0, 0], [12, 0]] : io ? [[12.97, delta], [12.97, delta+2]] : [[11.14, delta], [11.14, -delta]];
+    return points.map(([latitude, degrees]) => {
+      const lat = latitude * Math.PI / 180;
       const lon = degrees * Math.PI / 180;
       const k = h * f / (2 * (d - Math.cos(lat) * Math.cos(lon)));
       const x = w/2 + k*Math.cos(lat)*Math.sin(lon), y = h/2 - k*Math.sin(lat);
       const block = ctx.getImageData(x - 1, y - 1, 3, 3).data;
       return [0, 1, 2].map(c => Math.round(block.reduce((sum, v, i) => sum + (i % 4 === c ? v : 0), 0) / 9));
     });
-  }, [png.toString('base64'), start, io]);
-  if (io) assert(center[0] > center[2] + 30 && center[0] > reference[0] + 35 && reference[0] < 110, String([center, reference]));
+  }, [png.toString('base64'), start, io, callisto]);
+  if (callisto) assert(center[0] > 125 && center[0] > reference[0] + 25 && center[0] === center[2], String([center, reference]));
+  else if (io) assert(center[0] > center[2] + 30 && center[0] > reference[0] + 35 && reference[0] < 110, String([center, reference]));
   else assert(center[0] > 145 && center[0] > reference[0] + 35 && center[0] === center[2], String([center, reference]));
   const canvas = at('viewport').locator('canvas');
   if (mobile) {
@@ -1045,7 +1053,7 @@ try {
   await belt('zh-CN', true);
   await belt('en-US', true);
   await retryDetails();
-  for (const id of ['ganymede', 'io']) {
+  for (const id of ['ganymede', 'io', 'callisto']) {
     await moonSurface(true, id);
     await moonSurface(false, id);
   }

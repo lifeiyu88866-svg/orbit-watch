@@ -697,7 +697,8 @@ body.solid #city-go, body.solid .step {
 }
 
 #solar-moons:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-#solar-moons button { flex: 1 0 auto; padding-inline: 7px; }
+#solar-moons-title { flex-basis: 100%; color: #b6ccdd; font-size: 13px; }
+#solar-moons button { flex: 1 0 auto; min-width: 44px; padding-inline: 4px; }
 #solar-moons button, #solar-mola { min-height: 44px; color: #9bfaf0; font-size: 14px; }
 #solar-mola-key {
   width: min(214px, 100% - 117px); text-align: center; font-variant-numeric: tabular-nums;

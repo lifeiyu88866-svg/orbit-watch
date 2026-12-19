@@ -49,6 +49,23 @@ Planet textures (Sun, Mercury, Venus clouds, Mars, Jupiter, Saturn, its fallback
 
 The Sun, Mercury, Mars and Jupiter use 3072 × 1536 derivatives of the source's 8K textures. Saturn retains its 3072 × 1536 cloud map. The [credited Saturn JPEG](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_saturn.jpg) measures 4096 × 2048 despite the 8K filename. The Earth day map is reduced to 4096 × 2048, and its separate [INOVE cloud layer](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_earth_clouds.jpg) is converted to a 3072 × 1536 grayscale density map. These assets are loaded on demand and do not add to the orbital view's initial fetches.
 
+## Callisto surface
+
+Jupiter → Moon close-ups → Callisto loads a local historical grayscale mosaic on a sphere of [JPL mean radius](https://ssd.jpl.nasa.gov/sats/phys_par/) 2,410.30 km. The lighting is baked in. Detail and exposure vary. Smooth angular patches near the poles, especially in the south, are gaps in surface detail retained from the sheet. No gap filling, sharpening, relief or live imagery.
+
+Source — IAU Working Group for Planetary System Nomenclature, [Gazetteer of Planetary Nomenclature](https://planetarynames.wr.usgs.gov/Page/Images), USGS Astrogeology, [public domain](https://planetarynames.wr.usgs.gov/Page/FAQ). The Controlled Photomosaic Map of Callisto separates labels and grid from the JPEGs. Object 44 is the north-up 5961 × 2309 Mercator strip (±57°, 0° centered, west longitude decreasing rightwards). The 1956 × 1956 polar stereographic caps reach 55°. Object 43 is north with 0° down, 42 south with 0° up. Both put 90°W left.
+
+At ±56° the strip and cap intensities correlate at 0.970 north and 0.985 south after averaging four samples per output longitude. Blend the overlapping images linearly from 55.5° to 56.5° in each hemisphere to reduce the exposure step. Use 4 × 4 bilinear samples per equirectangular pixel, east right, 180° seam. [Valhalla](https://planetarynames.wr.usgs.gov/Feature/6284) (14.70°N, 56.00°W) lies near (2053,908) on the strip and (705,428) on the WebP from top left. Reset centers the bright multi-ring basin.
+
+Use the offline environment listed under Ganymede. The script checks the 946,928-byte PDF against SHA-256 `19be1e73f153c8eb11c8f03a3a77f1bce4101a69fb3325fd1f8a210e8d4fff91`.
+
+```sh
+curl -fsSL https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/callisto_comp.pdf -o callisto_comp.pdf
+python3 scripts/build-ganymede.py callisto_comp.pdf
+# public/textures/solar/callisto.webp, 2048 × 1024, 500380 bytes
+# SHA-256 4e9b78fade25e29038b41b2e307e8fb4ce949a63572881e91d37f0a107277ae4
+```
+
 ## Io surface
 
 Choose Jupiter → Io close-up to load the local color mosaic. The sphere uses the [JPL mean radius](https://ssd.jpl.nasa.gov/sats/phys_par/) of 1,821.49 km. The historical colors and lighting belong to the source. Detail varies by region, with no uniform resolution or natural-color claim, modeled relief or live illumination.

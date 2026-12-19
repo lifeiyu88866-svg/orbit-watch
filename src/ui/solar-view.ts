@@ -43,7 +43,8 @@ const viewportFit = (aspect: number) => THREE.MathUtils.clamp(aspect, .53, 1);
 const EUROPA = { id: 'europa', zh: '木卫二', en: 'Europa', diameter: 3100, radius: 1550, polar: 1550, tilt: 0 } as const;
 const GANYMEDE = { id: 'ganymede', zh: '木卫三', en: 'Ganymede', diameter: 5262.4, radius: 2631.2, polar: 2631.2, tilt: 0 } as const;
 const IO = { id: 'io', zh: '木卫一', en: 'Io', diameter: 3642.98, radius: 1821.49, polar: 1821.49, tilt: 0 } as const;
-type Moon = typeof EUROPA | typeof GANYMEDE | typeof IO;
+const CALLISTO = { id: 'callisto', zh: '木卫四', en: 'Callisto', diameter: 4820.6, radius: 2410.3, polar: 2410.3, tilt: 0 } as const;
+type Moon = typeof EUROPA | typeof GANYMEDE | typeof IO | typeof CALLISTO;
 type MoonView = { body: Moon; from: Mode };
 const planetTexture = (body: SolarId | BeltBody['id'] | typeof PLUTO.id | Moon['id']) => `/textures/solar/${body}.webp`;
 const LANDMARKS = {
@@ -501,6 +502,8 @@ export function mountSolarView(hooks: Hooks) {
         THREE.MathUtils.degToRad(90 - 19.51), THREE.MathUtils.degToRad(178.69 - 90)); // Sputnik Planitia
       else if (moon?.body === GANYMEDE) camera.position.setFromSphericalCoords(distance, Math.PI / 2, Math.PI / 4); // 45°W, Tros above right
       else if (moon?.body === IO) camera.position.setFromSphericalCoords(distance, Math.PI / 2, 3 * Math.PI / 4); // 45°E, Loki Patera above right
+      else if (moon?.body === CALLISTO) camera.position.setFromSphericalCoords(distance,
+        THREE.MathUtils.degToRad(90 - 14.70), THREE.MathUtils.degToRad(90 - 56)); // Valhalla, 56°W
       else if (moon) aimEuropa(distance, -5, 250); // Pwyll below left
       else camera.position.set(distance * .25, distance * (isSaturn ? .43 : .22), distance);
       controls.minDistance = isSaturn ? 2.7 : 1.35;
@@ -888,8 +891,9 @@ export function mountSolarView(hooks: Hooks) {
 
   const europa = get<HTMLDetailsElement>('europa');
   const surface = get<HTMLButtonElement>('europa-surface');
-  const ganymede = get<HTMLButtonElement>('ganymede-surface');
-  const io = get<HTMLButtonElement>('io-surface');
+  const moonButtons = [GANYMEDE, IO, CALLISTO].map(body => ({
+    body, button: get<HTMLButtonElement>(body.id + '-surface'),
+  }));
   const jupiterBack = get<HTMLButtonElement>('jupiter-back');
   function exploreMoon(body: Moon) {
     if (viewError || moon || minor || selected.id !== 'jupiter') return;
@@ -900,14 +904,13 @@ export function mountSolarView(hooks: Hooks) {
     renderer?.domElement.focus({ preventScroll: true });
   }
   surface.addEventListener('click', () => exploreMoon(EUROPA));
-  ganymede.addEventListener('click', () => exploreMoon(GANYMEDE));
-  io.addEventListener('click', () => exploreMoon(IO));
+  for (const { body, button } of moonButtons) button.addEventListener('click', () => exploreMoon(body));
   jupiterBack.addEventListener('click', () => {
     if (!moon) return;
     const { body, from } = moon;
     setMode(from);
     if (body === EUROPA) europa.open = true;
-    (body === EUROPA ? surface : body === IO ? io : ganymede).focus();
+    get<HTMLButtonElement>(body.id + '-surface').focus();
   });
   let pathDay = NaN;
   function updateEuropa(utc: number) {
@@ -1036,6 +1039,7 @@ export function mountSolarView(hooks: Hooks) {
     get('ceres-credit').hidden = !model || current.id !== 'ceres';
     get('europa-credit').hidden = subject.id !== 'europa';
     get('io-credit').hidden = subject.id !== 'io';
+    get('callisto-credit').hidden = subject.id !== 'callisto';
     get('ganymede-credit').hidden = subject.id !== 'ganymede';
     get('pluto-credit').hidden = !model || current.id !== 'pluto';
     get('vesta-credit').hidden = !model || current.id !== 'vesta';
@@ -1137,9 +1141,12 @@ export function mountSolarView(hooks: Hooks) {
     }
     surface.hidden = viewError || !!moon;
     surface.textContent = t('查看木卫二表面', 'Explore Europa’s surface');
-    io.textContent = t('木卫一近景', 'Io close-up');
     get('moons').hidden = viewError || subject.id !== 'jupiter';
-    ganymede.textContent = t('木卫三近景', 'Ganymede close-up');
+    get('moons-title').textContent = t('卫星近景', 'Moon close-ups');
+    for (const { body, button } of moonButtons) {
+      button.textContent = label(body);
+      button.setAttribute('aria-label', t(body.zh + '近景', body.en + ' close-up'));
+    }
     jupiterBack.hidden = !moon;
     jupiterBack.textContent = t('返回木星', 'Back to Jupiter');
     europa.hidden = current.id !== 'jupiter' || (!!moon && moon.body !== EUROPA);
@@ -1184,9 +1191,9 @@ export function mountSolarView(hooks: Hooks) {
       : subject.id === 'io'
       ? t(`平均直径约 ${number(IO.diameter, 0)} km · 历史彩色影像拼图，非实时。`,
         `Mean diameter ≈ ${number(IO.diameter, 0)} km · Historical color mosaic, not live.`)
-      : subject.id === 'ganymede'
-      ? t(`平均直径约 ${number(GANYMEDE.diameter, 0)} km · 历史灰度影像拼图，非实时。`,
-        `Mean diameter ≈ ${number(GANYMEDE.diameter, 0)} km · Historical grayscale mosaic, not live.`)
+      : subject.id === 'ganymede' || subject.id === 'callisto'
+      ? t(`平均直径约 ${number(subject.diameter, 0)} km · 历史灰度影像拼图，非实时。`,
+        `Mean diameter ≈ ${number(subject.diameter, 0)} km · Historical grayscale mosaic, not live.`)
       : moon
       ? t('木星的卫星 · 直径约 3,100 km · 公转周期约 3.5 天', 'Moon of Jupiter · Diameter ≈ 3,100 km · Orbit ≈ 3.5 days')
       : archive ? t(archive.zhNote, archive.enNote)
@@ -1261,6 +1268,9 @@ export function mountSolarView(hooks: Hooks) {
         : subject.id === 'io' && viewport.dataset.texture === 'ready'
           ? t('保留拼图原色，各区清晰度不一。光影固定，无地形起伏。',
             'Original mosaic colors. Detail varies by region. Fixed lighting, no terrain relief.')
+        : subject.id === 'callisto' && viewport.dataset.texture === 'ready'
+          ? t('各区清晰度不一。极区平滑灰斑为原图缺口。光影固定，无地形起伏。',
+            'Detail varies by region. Smooth polar patches mark gaps in the mosaic. Fixed lighting, no relief.')
         : subject.id === 'ganymede' && viewport.dataset.texture === 'ready'
           ? t('各区观测清晰度不一，极区黑块为影像缺口。光影固定，无地形起伏。',
             'Detail varies by region. Black polar patches mark gaps. Fixed lighting, no terrain relief.')
