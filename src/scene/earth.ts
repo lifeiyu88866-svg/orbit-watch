@@ -1,3 +1,4 @@
+import type { Radar } from './radar';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
@@ -1518,16 +1519,12 @@ export class EarthView {
     this.patchKey = '';
   }
 
-  async setRadarVisible(on: boolean): Promise<void> {
-    this.radarOn = on;
-    if (on && !this.radarPath) {
-      try {
-        const data = await (await fetch('https://api.rainviewer.com/public/weather-maps.json')).json();
-        const frames = data?.radar?.past ?? [];
-        this.radarPath = frames.length ? frames[frames.length - 1].path : '';
-      } catch { this.radarPath = ''; }
-    }
-    this.patchKey = '';
+  private radar?: Radar;
+
+  setRadar(layer?: Radar): void {
+    this.radar?.dispose();
+    this.radar = layer;
+    if (layer) this.scene.add(layer.mesh);
   }
 
   async setQuakesVisible(on: boolean): Promise<number> {
@@ -1678,14 +1675,12 @@ export class EarthView {
   private flyToPos: THREE.Vector3 | null = null;
   private flyStart = 0;
   labelsOn = true;
-  radarOn = false;
   private quakeRevision = 0;
   private quakePoints: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
   private flightRevision = 0;
   private flightPoints: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
   private auroraRevision = 0;
   private auroraPoints: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
-  private radarPath = '';
   private modelOn = true;
   private cloudsOn = true;
   private atmosOn = true;

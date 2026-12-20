@@ -41,10 +41,11 @@
           <button id="fullscreen" class="ghost" type="button" data-i18n="fullscreen">Fullscreen</button>
         </div>
       </header>
+      <div id="layer-bar">
       <nav id="layers" aria-label="Data layers">
         <span class="layers-title">图层</span>
         <button type="button" data-layer="labels" data-en="Labels B" class="layer-btn active">地名标注 B</button>
-        <button type="button" data-layer="radar" data-en="Radar V" class="layer-btn">天气雷达 V</button>
+        <button type="button" data-layer="radar" aria-controls="radar-note" data-en="Radar V" class="layer-btn">天气雷达 V</button>
         <button type="button" data-layer="quakes" data-en="Quakes E" class="layer-btn">地震 E</button>
         <button type="button" data-layer="flights" data-en="Flights J" class="layer-btn">航班 J</button>
         <button type="button" data-layer="aurora" data-en="Aurora U" class="layer-btn">极光 U</button>
@@ -52,6 +53,15 @@
         <button type="button" data-layer="stars" data-en="Stars S" class="layer-btn active">星空 S</button>
         <button type="button" data-layer="graticule" data-en="Grid G" class="layer-btn active">经纬网 G</button>
       </nav>
+      <div id="radar-note" hidden>
+        <div>
+          <strong id="radar-status" role="status"></strong>
+          <span id="radar-key"></span>
+          <a id="radar-credit" href="https://www.rainviewer.com/" target="_blank" rel="noopener noreferrer"></a>
+        </div>
+        <button id="radar-retry" type="button" class="ghost" hidden></button>
+      </div>
+      </div>
 
       <aside id="left">
         <div class="search-row">

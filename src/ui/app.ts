@@ -37,6 +37,7 @@ import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } f
 import { applyLanguage, detectLanguage, translate, type Lang } from '../i18n';
 import { fetchIpLocation, type IpLocation } from '../data/ip-location';
 import { formatDuration, formatInstant, formatNumber, formatOffset , nextPassInMs, reminderDelayMs } from './format';
+import { loadRadar, STALE } from '../scene/radar';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
 import { spacecraftModelFor } from '../scene/model-library';
@@ -200,7 +201,8 @@ export async function startApp(): Promise<void> {
   try {
     earth = new EarthView(must<HTMLCanvasElement>('globe'), must<HTMLDivElement>('labels'));
   } catch (error) {
-    els.hud.textContent = `${translate(lang, 'webgl')} ${error instanceof Error ? error.message : ''}`;
+    // Keep the required child so the panel and radar fallback can still start.
+    els.hud.replaceChildren(`${translate(lang, 'webgl')} ${error instanceof Error ? error.message : ''}`, must('moon-info'));
   }
 
   const catalog = new Catalog();
@@ -1129,6 +1131,63 @@ export async function startApp(): Promise<void> {
   void loadKp();
   window.setInterval(() => void loadKp(), 30 * 60 * 1000);
   let radarOn = false;
+  const radarPanel = must<HTMLElement>('radar-note');
+  const radarRetry = must<HTMLButtonElement>('radar-retry');
+  let radarRequest: AbortController | undefined;
+  let radarState = '';
+  let radarTime = 0;
+  let radarTimer = 0;
+  const paintRadar = () => {
+    radarPanel.hidden = !radarOn;
+    if (!radarOn) return;
+    const zh = lang === 'zh';
+    const stale = radarTime && Date.now() - radarTime >= STALE;
+    const text = radarState === 'globe' ? (zh ? '请切回三维地球查看雷达' : 'Switch to Globe for radar')
+      : radarState === 'unsupported' ? (zh ? '雷达需要 WebGL' : 'Radar requires WebGL')
+      : radarState === 'failed' ? (zh ? '雷达或覆盖图不可用' : 'Radar or coverage unavailable')
+      : !radarTime ? (zh ? '正在加载雷达…' : 'Loading radar…')
+      : (zh ? '雷达合成帧 ' : 'Radar frame ') + formatUtc(radarTime) + (stale ? (zh ? ' · 已过时' : ' · Stale') : '');
+    must('radar-status').textContent = text;
+    must('radar-key').textContent = !radarTime ? '' : zh
+      ? '彩色为降水回波，斜纹为常规覆盖外，其余未报回波。仅供学习，非预报或安全指引。'
+      : 'Color shows echoes. Stripes mark areas outside typical coverage. Elsewhere no echo reported. No forecast or safety use.';
+    must('radar-credit').textContent = zh ? '天气数据来自 RainViewer' : 'Weather data by RainViewer';
+    radarRetry.hidden = radarState !== 'failed' && !stale;
+    radarRetry.textContent = zh ? (stale ? '刷新' : '重试') : stale ? 'Refresh' : 'Retry';
+  };
+  const syncRadar = (retry = false) => {
+    const mode = !radarOn ? '' : !earth ? 'unsupported' : mapOn || lunarMode() !== 'globe' ? 'globe' : 'load';
+    if (!retry && (mode === radarState || (mode === 'load' && radarState === 'failed'))) return;
+    radarState = mode;
+    radarTime = 0;
+    clearTimeout(radarTimer);
+    radarRequest?.abort();
+    radarRequest = undefined;
+    earth?.setRadar();
+    paintRadar();
+    if (mode !== 'load') return;
+    const request = radarRequest = new AbortController();
+    radarTimer = window.setTimeout(() => request.abort(), 25_000);
+    void loadRadar(request.signal).then(layer => {
+      if (request !== radarRequest) return layer.dispose();
+      clearTimeout(radarTimer);
+      earth!.setRadar(layer);
+      radarTime = layer.time;
+      paintRadar();
+      const delay = radarTime + STALE - Date.now();
+      if (delay > 0) radarTimer = window.setTimeout(paintRadar, delay + 100);
+    }).catch(() => {
+      if (request !== radarRequest) return;
+      clearTimeout(radarTimer);
+      request.abort();
+      radarState = 'failed';
+      paintRadar();
+    });
+  };
+  radarRetry.addEventListener('click', () => {
+    document.querySelector<HTMLButtonElement>('[data-layer=radar]')!.focus({ preventScroll: true });
+    syncRadar(true);
+  });
   let quakesOn = false;
   let flightsOn = false;
   let auroraOn = false;
@@ -1194,7 +1253,7 @@ export async function startApp(): Promise<void> {
   };
   const toggleLayer = (name: string) => {
     if (name === 'labels') { labelsOn = !labelsOn; earth?.setLabelsVisible(labelsOn); }
-    if (name === 'radar') { radarOn = !radarOn; void earth?.setRadarVisible(radarOn); }
+    if (name === 'radar') { radarOn = !radarOn; syncRadar(); }
     if (name === 'quakes') { quakesOn = !quakesOn; void earth?.setQuakesVisible(quakesOn); }
     if (name === 'flights') { flightsOn = !flightsOn; void earth?.setFlightsVisible(flightsOn); }
     if (name === 'aurora') { auroraOn = !auroraOn; void earth?.setAuroraVisible(auroraOn); }
@@ -1507,6 +1566,7 @@ export async function startApp(): Promise<void> {
   els.lang.addEventListener('change', () => {
     lang = els.lang.value as Lang;
     applyLanguage(lang);
+    paintRadar();
     modelViewer.translate();
     surfaceImagery.localize();
     solarViewer.localize();
@@ -1822,8 +1882,7 @@ export async function startApp(): Promise<void> {
       void earth?.setQuakesVisible(quakesOn);
     }
     if (event.key === 'v' || event.key === 'V') {
-      radarOn = !radarOn;
-      void earth?.setRadarVisible(radarOn);
+      if (!event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) toggleLayer('radar');
     }
     if (/^[1-9]$/.test(event.key) && earth) {
       const slot = `orbit-watch-view-${event.key}`;
@@ -2801,6 +2860,7 @@ export async function startApp(): Promise<void> {
 
   const shellCovered = () => starlinkIds.length > 0 && tonight.isStandaloneListOpen();
   const paintLayers = () => {
+    if (radarOn) syncRadar();
     if (shellCovered()) return;
     const parts: string[] = [];
     if (starlinkPhase === 'loading' && starlinkStatusText) parts.push(starlinkStatusText);

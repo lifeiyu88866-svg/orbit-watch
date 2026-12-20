@@ -410,7 +410,18 @@ body.solid #city-go, body.solid .step {
   -webkit-backdrop-filter: none;
 }
 
-#layers{grid-area:layers;display:flex;gap:6px;align-items:center;padding:6px 14px;flex-wrap:wrap}
+#layer-bar { grid-area: layers; min-width: 0; }
+#radar-note:not([hidden]) {
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px;
+  background: #0c2132; color: #d8e7f5; border-radius: 10px; font-size: 13px; line-height: 1.45;
+}
+#radar-status { color: #ffdc92; }
+#radar-credit { color: #95e9ff; }
+#radar-retry { min-height: 44px; flex: none; }
+@media (min-width: 1101px) {
+  #app:has(#radar-note:not([hidden])) { grid-template-rows: 58px auto minmax(0, 1fr) 108px; }
+}
+#layers{display:flex;gap:6px;align-items:center;padding:6px 14px;flex-wrap:wrap}
 .layers-title{opacity:.75;font-size:12px;letter-spacing:.12em}
 .layer-btn{border:1px solid rgba(140,200,255,.35);background:rgba(10,30,50,.45);color:inherit;
  border-radius:999px;padding:4px 12px;cursor:pointer;font-size:12px;backdrop-filter:blur(8px)}
