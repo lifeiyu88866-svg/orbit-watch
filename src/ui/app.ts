@@ -1081,7 +1081,7 @@ export async function startApp(): Promise<void> {
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
-  let lastIp: IpLocation | null = null;
+  let lastIp: IpLocation | null | undefined;
   const paintIp = async () => {
     const loc = await fetchIpLocation();
     lastIp = loc;
@@ -1642,6 +1642,33 @@ export async function startApp(): Promise<void> {
     simMs = centerMs - spanMs + (Number(els.scrub.value) / 10000) * 2 * spanMs;
     paintChrome();
   });
+  const more = must<HTMLDetailsElement>('top-more');
+  const display = must('display-actions');
+  const wide = matchMedia('(min-width: 1280px)');
+  const placeDisplay = () => {
+    const focus = document.activeElement;
+    if (wide.matches) more.before(display);
+    else must('top-panel').prepend(display);
+    if (focus instanceof HTMLElement && display.contains(focus)) {
+      more.open = !wide.matches;
+      focus.focus({ preventScroll: true });
+    }
+  };
+  placeDisplay();
+  wide.addEventListener('change', placeDisplay);
+  const dismiss = (event: Event) => {
+    if (more.open && !more.contains(event.target as Node)) more.open = false;
+  };
+  document.addEventListener('pointerdown', dismiss);
+  document.addEventListener('focusin', dismiss);
+  more.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && more.open) {
+      event.preventDefault();
+      more.open = false;
+      more.querySelector('summary')!.focus({ preventScroll: true });
+    }
+  });
+
   els.fullscreen.addEventListener('click', async () => {
     const root = document.getElementById('app');
     if (!root) return;
@@ -1654,6 +1681,9 @@ export async function startApp(): Promise<void> {
   els.lang.addEventListener('change', () => {
     lang = els.lang.value as Lang;
     applyLanguage(lang);
+    applyTheme();
+    paintClock();
+    if (lastIp === null) els.ipInfo.textContent = translate(lang, 'ipFailed');
     paintRadar();
     feedList.forEach(feed => feed.paint());
     modelViewer.translate();
@@ -1900,7 +1930,7 @@ export async function startApp(): Promise<void> {
   window.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || modelViewer.isOpen() || surfaceImagery.isOpen() || solarViewer.isOpen() || tonight.isOpen()) return;
     const target = event.target as HTMLElement | null;
-    if (event.key === ' ' && target?.closest('button, a[href]')) return;
+    if (event.key === ' ' && target?.closest('button, #top-more > summary, a[href]')) return;
     const rotateKey = event.key === 'o' || event.key === 'O';
     if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
       if (target !== els.autoRotate || !rotateKey) return;

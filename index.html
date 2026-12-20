@@ -18,27 +18,34 @@
           <div class="wordmark">全球太空态势中心</div>
           <div class="sub" data-i18n="subtitle">ORBIT WATCH 2.5 · SGP4 · CELESTRAK</div>
         </div>
+        <select id="lang-select" class="ghost" aria-label="Language">
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+          <option value="ru">Русский</option>
+          <option value="es">Español</option>
+          <option value="pt">Português</option>
+          <option value="fr">Français</option>
+        </select>
         <button id="status-pill" class="pill warn" type="button">LOADING</button>
-        <button id="ip-info" class="pill" type="button" title="IP">IP …</button>
-        <span id="wall-clock" class="pill num" title="Local / UTC">--:--:--</span>
-        <span id="kp-info" class="pill num" title="Planetary K index (NOAA)">Kp …</span>
-        <span id="fps" class="pill num" title="FPS">-- FPS</span>
         <div class="top-actions">
-          <button id="refresh" class="ghost" type="button" data-i18n="refresh">Refresh elements</button>
-          <select id="lang-select" class="ghost" aria-label="Language">
-            <option value="zh">中文</option>
-            <option value="en">English</option>
-            <option value="ja">日本語</option>
-            <option value="ko">한국어</option>
-            <option value="ru">Русский</option>
-            <option value="es">Español</option>
-            <option value="pt">Português</option>
-            <option value="fr">Français</option>
-          </select>
+          <button id="refresh" class="ghost" type="button"><span data-i18n="refresh">Refresh elements</span><span data-i18n="refreshShort"></span></button>
           <button id="console-btn" class="ghost" type="button" data-i18n="console">Console</button>
-          <button id="quality-toggle" class="ghost" type="button">4K</button>
-          <button id="theme-toggle" class="ghost" type="button" data-i18n="themeGlass">Glass</button>
-          <button id="fullscreen" class="ghost" type="button" data-i18n="fullscreen">Fullscreen</button>
+          <details id="top-more">
+            <summary class="ghost" data-i18n="more">More</summary>
+            <div id="top-panel">
+              <div id="display-actions">
+                <button id="quality-toggle" class="ghost" type="button">4K</button>
+                <button id="theme-toggle" class="ghost" type="button" data-i18n="themeGlass">Glass</button>
+                <button id="fullscreen" class="ghost" type="button" data-i18n="fullscreen">Fullscreen</button>
+              </div>
+              <button id="ip-info" class="pill" type="button" title="IP">IP …</button>
+              <span id="wall-clock" class="pill num" title="Local / UTC">--:--:--</span>
+              <span id="kp-info" class="pill num" title="Planetary K index (NOAA)">Kp …</span>
+              <span id="fps" class="pill num" title="FPS">-- FPS</span>
+            </div>
+          </details>
         </div>
       </header>
       <div id="layer-bar">

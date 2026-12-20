@@ -91,7 +91,10 @@ try {
   assert.deepEqual(await counts(), [0, 0, 0, 0]);
   assert.equal(await page.locator('[data-layer=flights]').getAttribute('aria-pressed'), 'false');
   assert.equal(await page.locator('#scrub').getAttribute('aria-label'), '模拟时间');
+  await page.locator('#top-more summary').press('Enter');
+  assert(await page.locator('#kp-info').isVisible());
   assert.match(await page.locator('#kp-info').innerText(), /G2/);
+  await page.keyboard.press('Escape');
 
   const box = await page.evaluate(() => {
     document.getElementById('lunar-open').click();

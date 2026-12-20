@@ -9,6 +9,7 @@ const en = {
   searchPh: 'Search name or NORAD',
   searchRemote: 'Search CelesTrak',
   refresh: 'Refresh elements',
+  refreshShort: 'Refresh', more: 'More',
   focusSat: 'Focus satellite',
   altitude: 'Altitude',
   speed: 'Speed',
@@ -195,6 +196,7 @@ const zh = {
   searchPh: '搜索名称或 NORAD 编号',
   searchRemote: '在 CelesTrak 搜索',
   refresh: '刷新根数',
+  refreshShort: '刷新根数', more: '更多',
   focusSat: '定位卫星',
   altitude: '轨道高度',
   speed: '速度',
@@ -397,6 +399,8 @@ export function detectLanguage(): Lang {
 export function applyLanguage(lang: Lang): void {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
   const zh = lang === 'zh';
+  const refresh = document.getElementById('refresh');
+  if (refresh) refresh.title = translate(lang, 'refresh');
   document.getElementById('scrub')?.setAttribute('aria-label', zh ? '模拟时间' : 'Simulation time');
   document.getElementById('layers')?.setAttribute('aria-label', zh ? '图层' : 'Data layers');
   const title = document.querySelector('.layers-title');
