@@ -45,8 +45,9 @@ const GANYMEDE = { id: 'ganymede', zh: '木卫三', en: 'Ganymede', diameter: 52
 const IO = { id: 'io', zh: '木卫一', en: 'Io', diameter: 3642.98, radius: 1821.49, polar: 1821.49, tilt: 0 } as const;
 const CALLISTO = { id: 'callisto', zh: '木卫四', en: 'Callisto', diameter: 4820.6, radius: 2410.3, polar: 2410.3, tilt: 0 } as const;
 const CHARON = { id: 'charon', zh: '卡戎', en: 'Charon', diameter: 1212, radius: 606, polar: 606, tilt: 0 } as const;
+const MIRANDA = { id: 'miranda', zh: '天卫五（米兰达）', en: 'Miranda', diameter: 471.6, radius: 235.8, polar: 235.8, tilt: 0 } as const;
 const TRITON = { id: 'triton', zh: '海卫一', en: 'Triton', diameter: 2705.2, radius: 1352.6, polar: 1352.6, tilt: 0 } as const;
-type Moon = typeof EUROPA | typeof GANYMEDE | typeof IO | typeof CALLISTO | typeof CHARON | typeof TRITON;
+type Moon = typeof EUROPA | typeof GANYMEDE | typeof IO | typeof CALLISTO | typeof CHARON | typeof TRITON | typeof MIRANDA;
 type MoonView = { body: Moon; from: Mode; opener: HTMLButtonElement };
 const planetTexture = (body: SolarId | BeltBody['id'] | typeof PLUTO.id | Moon['id']) => `/textures/solar/${body}.webp`;
 const LANDMARKS = {
@@ -505,6 +506,8 @@ export function mountSolarView(hooks: Hooks) {
         THREE.MathUtils.degToRad(90 - 3.60), THREE.MathUtils.degToRad(90 + 30.80)); // Kubrick Mons, map centered on 0°E
       else if (outer) camera.position.setFromSphericalCoords(distance,
         THREE.MathUtils.degToRad(90 - 19.51), THREE.MathUtils.degToRad(178.69 - 90)); // Sputnik Planitia
+      else if (moon?.body === MIRANDA) camera.position.setFromSphericalCoords(distance,
+        THREE.MathUtils.degToRad(90 + 55), THREE.MathUtils.degToRad(90 - 60)); // 55°S 60°W, between Stephano and Alonso
       else if (moon?.body === TRITON) camera.position.setFromSphericalCoords(distance,
         THREE.MathUtils.degToRad(90 + 25.5), THREE.MathUtils.degToRad(90 + 14)); // Near Namazu Macula, 14°E
       else if (moon?.body === GANYMEDE) camera.position.setFromSphericalCoords(distance, Math.PI / 2, Math.PI / 4); // 45°W, Tros above right
@@ -902,10 +905,11 @@ export function mountSolarView(hooks: Hooks) {
     body, button: get<HTMLButtonElement>(body === EUROPA ? 'europa-direct' : body.id + '-surface'),
   }));
   const charonSurface = get<HTMLButtonElement>('charon-surface');
+  const mirandaSurface = get<HTMLButtonElement>('miranda-surface');
   const tritonSurface = get<HTMLButtonElement>('triton-surface');
   const moonBack = get<HTMLButtonElement>('jupiter-back');
   function exploreMoon(body: Moon, opener: HTMLButtonElement) {
-    const parent = body === CHARON ? 'pluto' : body === TRITON ? 'neptune' : 'jupiter';
+    const parent = body === CHARON ? 'pluto' : body === TRITON ? 'neptune' : body === MIRANDA ? 'uranus' : 'jupiter';
     if (viewError || moon || (minor ?? selected).id !== parent) return;
     clearLink();
     setMode('inspect', { body, from: mode, opener });
@@ -913,6 +917,7 @@ export function mountSolarView(hooks: Hooks) {
     viewport.parentElement!.scrollIntoView({ block: 'center' });
     renderer?.domElement.focus({ preventScroll: true });
   }
+  mirandaSurface.addEventListener('click', () => exploreMoon(MIRANDA, mirandaSurface));
   tritonSurface.addEventListener('click', () => exploreMoon(TRITON, tritonSurface));
   charonSurface.addEventListener('click', () => exploreMoon(CHARON, charonSurface));
   surface.addEventListener('click', () => exploreMoon(EUROPA, surface));
@@ -1053,6 +1058,7 @@ export function mountSolarView(hooks: Hooks) {
     get('io-credit').hidden = subject.id !== 'io';
     get('callisto-credit').hidden = subject.id !== 'callisto';
     get('ganymede-credit').hidden = subject.id !== 'ganymede';
+    get('miranda-credit').hidden = subject.id !== 'miranda';
     get('triton-credit').hidden = subject.id !== 'triton';
     get('charon-credit').hidden = subject.id !== 'charon';
     get('pluto-credit').hidden = !model || subject.id !== 'pluto';
@@ -1163,6 +1169,8 @@ export function mountSolarView(hooks: Hooks) {
       button.textContent = label(body);
       button.setAttribute('aria-label', t(body.zh + '近景', body.en + ' close-up'));
     }
+    mirandaSurface.hidden = viewError || subject.id !== 'uranus';
+    mirandaSurface.textContent = t('天卫五（米兰达）近景', 'Miranda close-up');
     tritonSurface.hidden = viewError || subject.id !== 'neptune';
     tritonSurface.textContent = t('海卫一近景', 'Triton close-up');
     moonBack.hidden = !moon;
@@ -1214,7 +1222,7 @@ export function mountSolarView(hooks: Hooks) {
       : subject.id === 'charon'
       ? t('平均直径约 1,212 km · 新视野号历史影像，非实时。', 'Mean diameter ≈ 1,212 km · New Horizons imagery, not live.')
         + (viewport.dataset.texture === 'ready' ? t('重置视角对准库布里克山。', ' Reset centers Kubrick Mons.') : '')
-      : subject.id === 'ganymede' || subject.id === 'callisto'
+      : subject.id === 'ganymede' || subject.id === 'callisto' || subject.id === 'miranda'
       ? t(`平均直径约 ${number(subject.diameter, 0)} km · 历史灰度影像拼图，非实时。`,
         `Mean diameter ≈ ${number(subject.diameter, 0)} km · Historical grayscale mosaic, not live.`)
       : moon
@@ -1258,7 +1266,8 @@ export function mountSolarView(hooks: Hooks) {
         ? t('光球三维示意 · 非实时', '3D photosphere · illustrative')
       : model && mosaic
         ? viewport.dataset.texture === 'ready'
-          ? subject.id === 'triton' ? t('旅行者 2 号 · 1989', 'Voyager 2 · 1989')
+          ? subject.id === 'miranda' ? t('旅行者 2 号 · 1986', 'Voyager 2 · 1986')
+          : subject.id === 'triton' ? t('旅行者 2 号 · 1989', 'Voyager 2 · 1989')
           : moon && moon.body !== CHARON ? label(subject) + ' · USGS'
           : current.id === 'pluto' ? t('新视野号 · 2015', 'New Horizons · 2015') : 'Dawn FC2 · HAMO'
           : retrying || viewport.dataset.texture === 'loading' ? t('加载影像…', 'Loading map…') : t('影像不可用', 'Map unavailable')
@@ -1289,6 +1298,9 @@ export function mountSolarView(hooks: Hooks) {
         : elevation
           ? t('高程以颜色表示，无光照或地形起伏。图例各段的高差不同。',
             'Color encodes elevation without lighting or relief. Height intervals vary along the scale.')
+        : subject.id === 'miranda' && viewport.dataset.texture === 'ready'
+          ? t('南半球影像，清晰度不一。蓝灰色为无数据区（含北半球和原图标注处）。贴图 2048×1024，光影固定，无地形起伏。',
+            'Southern mosaic, variable detail. Blue-gray marks gaps including the north and masked map labels. Texture 2048×1024. Fixed lighting, no relief.')
         : subject.id === 'triton' && viewport.dataset.texture === 'ready'
           ? t('原图采样 600 米/像素，局部清晰度不一。贴图 4096×2048，蓝灰色为缺测区。固定光影，无地形起伏。',
             'Source grid 600 m/pixel. Detail varies. Texture 4096×2048. Blue-gray marks missing coverage. Fixed lighting, no relief.')

@@ -142,6 +142,27 @@ Image.fromarray(np.rint(pixels).astype('uint8')).save(out, quality=94, method=6)
 print(out.stat().st_size, hashlib.sha256(out.read_bytes()).hexdigest())
 ```
 
+## Miranda
+
+Uranus → Miranda close-up. Voyager 2, NASA/JPL, USGS I-1920, *The Southern Hemisphere of Miranda*, left controlled photomosaic only. [Gazetteer index](https://planetarynames.wr.usgs.gov/Page/Images) and [public domain terms](https://planetarynames.wr.usgs.gov/Page/FAQ). The right-hand drawing serves only to identify features. [JPL](https://ssd.jpl.nasa.gov/sats/phys_par/) gives a 235.8 km mean radius for our sphere.
+
+Image scale varies. Match sheet frames 1577, 1581, 1699, 1702, 1705, 1708, 1714 and 1717 (U2-001) to the [PDS index](https://pds-imaging.jpl.nasa.gov/data/voyager/vg_0003/index/imgindex.tab). On 1986-01-24 at 15:01:33 to 16:53:33 UTC, JPL Horizons geometric ranges (-32 from 500@705) span 146,937 to 30,375 km. The [narrow camera](https://naif.jpl.nasa.gov/pub/naif/VOYAGER/kernels/ik/vg2_issna_v02.ti) samples 0.424° across 800 pixels, roughly 0.28–1.36 km/pixel at those ranges. Foreshortening, print and scanning limit actual detail.
+
+South polar stereographic on the sheet's 482 km diameter sphere. Relative to the equator, radii at 30°S and 60°S are 0.57735 and 0.26795. Fit the scanned grid about pixel (1563.7,1693.1) with east increasing clockwise from 0° up to 90° right. Output texel centers run west to east from −180° and north to south from +90°. Clip inside the photo edge. Exclude lines, ticks and numerals before averaging 5×5 scan pixels (9×9 if fewer than eight survive). Blue-gray marks excluded coverage and empty footprints including printed labels. No height or lighting model.
+
+Visual checks in the 6166×3668 scan, zero-based from upper left. [Alonso](https://planetarynames.wr.usgs.gov/Feature/200) (44°S 352.6°E) near (1477,1099) maps to 41.3°S 351.8°E. [Stephano](https://planetarynames.wr.usgs.gov/Feature/5699) (41.1°S 234.1°E) near (1043,2043) maps to 39.5°S 236.0°E. Preserve the historical offsets. Reset looks toward 55°S 300°E, with Alonso on the right and Stephano on the left. The PNG test samples their lit and shadowed sides.
+
+Rebuild from the repo root using Linux x86-64, Poppler 25.03.0, Python 3.12.14, NumPy 2.3.5, Pillow 13.0.0, libjpeg-turbo 3.2.0 and libwebp 1.6.0.
+
+```sh
+d=$(mktemp -d)
+curl -fsSL https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/miranda_I-1920_300dpi.pdf -o "$d/map.pdf"
+echo "7b50f3ed3e50c6b9647f26023621efecba691744b2b019c0c22c7a50307cd5a8  $d/map.pdf" | sha256sum -c -
+pdfimages -j "$d/map.pdf" "$d/map"
+python3 scripts/prepare-miranda.py "$d/map-000.jpg"
+echo '72f2f192609e4ec94620b7884d85dbb80bff5d686e3bfcedf70fb8876881e375  public/textures/solar/miranda.webp' | sha256sum -c -
+```
+
 ## Triton
 
 Neptune → Triton close-up. [PIA18668](https://science.nasa.gov/photojournal/map-of-triton/), NASA/JPL-Caltech/Lunar & Planetary Institute, Paul Schenk (2014). The orange, green and blue Voyager 2 data from 1989 have enhanced contrast. The source grid samples 600 m/pixel, with variable regional detail. [JPL image policy](https://www.jpl.nasa.gov/jpl-image-use-policy/) applies to this [JPL release](https://www.jpl.nasa.gov/images/pia18668-map-of-triton/). Credit the source without implying endorsement.
