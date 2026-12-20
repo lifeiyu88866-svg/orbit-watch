@@ -570,7 +570,7 @@ body.solid #city-go, body.solid .step {
 .solar-close { min-width: 44px; min-height: 44px; font-size: 23px; }
 .solar-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 4px 0 7px; }
 .solar-bar button, .solar-bar select, .solar-time button { min-height: 38px; font-size: 13px; }
-#solar-copy, #solar-png, #solar-jupiter-back, #solar-europa-surface { min-height: 44px; }
+#solar-copy, #solar-png, #solar-jupiter-back, #solar-europa-surface, #solar-charon-surface { min-height: 44px; }
 #solar-export:not([hidden]) { display: flex; align-items: center; gap: 8px; }
 #solar-png { white-space: nowrap; }
 #solar-stars-control:not([hidden]), #solar-export label { display: flex; align-items: center; gap: 5px; min-height: 44px; font-size: 13px; cursor: pointer; }
@@ -655,7 +655,7 @@ body.solid #city-go, body.solid .step {
 .solar-inset summary { color: #9bfaf0; padding: 12px 0; min-height: 44px; cursor: pointer; font-weight: 650; }
 .solar-inset-body:not([hidden]) { display: grid; align-items: center; gap: 12px; grid-template-columns: minmax(232px, 36%) 1fr; }
 .solar-inset svg { width: 100%; background: radial-gradient(#122d40, #061120); border-radius: 9px; fill: #cfe4f0; font-size: 13px; }
-#solar-europa-surface { margin-bottom: 10px; color: #9bfaf0; }
+#solar-europa-surface, #solar-charon-surface { margin-bottom: 10px; color: #9bfaf0; }
 .solar-inset strong { display: block; color: #fff; font-size: 22px; }
 #solar-europa-xyz { display: flex; flex-wrap: wrap; gap: 3px; justify-content: space-between; max-width: 320px; color: #9bfaf0; }
 #solar-europa-xyz, .solar-inset strong { font-variant-numeric: tabular-nums; }

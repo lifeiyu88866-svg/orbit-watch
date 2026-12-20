@@ -142,6 +142,38 @@ Image.fromarray(np.rint(pixels).astype('uint8')).save(out, quality=94, method=6)
 print(out.stat().st_size, hashlib.sha256(out.read_bytes()).hexdigest())
 ```
 
+## Charon
+
+Select Pluto and expand **Pluto–Charon barycenter** in either mode. The surface is independent of the orbit fit's date range. Mean radius 606 km ([JPL](https://ssd.jpl.nasa.gov/sats/phys_par/)). Credit NASA / Johns Hopkins University Applied Physics Laboratory / Southwest Research Institute. See [NASA usage](https://www.nasa.gov/nasa-brand-center/images-and-media/) and [mission policy](https://pluto.jhuapl.edu/Galleries/Usage-Policy.php) for credited educational/informational use without endorsement.
+
+Use only the grayscale Charon Basemap, full Figure 1 of [PIA21860](https://science.nasa.gov/photojournal/charons-surface-in-detail/) (2017 release, July 2015 New Horizons LORRI/MVIC data). The [mission grid](https://pluto.jhuapl.edu/Galleries/Featured-Images/pics/Charon_Basemap_DEM_Grid.jpg) establishes the simple cylindrical registration. North up, east right, 180° at both edges, 0° in the middle. Use the existing sphere UVs directly. [Kubrick Mons](https://planetarynames.wr.usgs.gov/Feature/15736) (3.60°N 30.80°E, reset) and [Revati](https://planetarynames.wr.usgs.gov/Feature/15741) (20.70°N 35.40°E) fall near source pixels (7432,3046) and (7594,2443) from top left. The latter crater is above right. No elevation overlay or relief.
+
+The ~300 m equatorial grid spacing does not imply uniform resolution. The far side is coarser. NASA identifies the black south as unilluminated. The JPEG has no mask band. Mark only the blank first row and the contiguous southern margin blue-gray, allowing for JPEG noise at the edge (last row above 8 per column ranges from 3855 to 4478). Preserve interior shadows.
+
+Rebuild from the repository root on Linux x86-64 with Python 3.12.14, Pillow 13.0.0 (libjpeg-turbo 3.2.0, libwebp 1.6.0).
+
+```python
+import hashlib, io, pathlib, subprocess
+from PIL import Image, ImageDraw
+url = 'https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia21/pia21860/figures/PIA21860_fig1_full.jpg'
+src = subprocess.check_output(['curl', '-fsSL', url])
+assert len(src) == 13971504 and hashlib.sha256(src).hexdigest() == '45880a94d2787a408fb461e16059f843155d57db9f0fbca4c3cebd5f7669151d'
+im = Image.open(io.BytesIO(src))
+assert im.mode == 'L' and im.size == (12693, 6347)
+edge = im.crop((0, 3800, im.width, 4500)).point(lambda v: 255 if v > 8 else 0)
+rgb = im.convert('RGB')
+pen = ImageDraw.Draw(rgb)
+gap = (40, 56, 72)
+pen.line((0, 0, im.width - 1, 0), fill=gap)
+for x in range(im.width):
+    y = 3800 + edge.crop((x, 0, x + 1, 700)).getbbox()[3]
+    pen.line((x, y, x, im.height - 1), fill=gap)
+tex = rgb.resize((4096, 2048), Image.Resampling.LANCZOS)
+out = pathlib.Path('public/textures/solar/charon.webp')
+tex.save(out, quality=88, method=6)
+assert out.stat().st_size == 531656 and hashlib.sha256(out.read_bytes()).hexdigest() == '56966a00279e0e99c46bad49d49ef148f840da21c132c7bbfe77b86210721616'
+```
+
 ## Pluto
 
 **Pluto → Close-up** uses the grayscale **Pluto Basemap**, full-size Figure 1 of [NASA PIA21861](https://science.nasa.gov/photojournal/plutos-surface-in-detail/). Credit NASA / Johns Hopkins University Applied Physics Laboratory / Southwest Research Institute / Lunar and Planetary Institute. See [NASA imagery guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/) for informational use and attribution. The [mission release](https://pluto.jhuapl.edu/Galleries/Featured-Images/image.php?gallery_id=2&image_id=507) documents the July 2017 LORRI/MVIC mosaic from the 2015 flyby. The JPEG is separate from the color elevation overlay. No relief or simulated lighting. The 300 m equatorial sampling on a 1,188.3 km sphere is not uniform image resolution. Detail decreases away from the encounter hemisphere.

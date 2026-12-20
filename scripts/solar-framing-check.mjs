@@ -15,7 +15,7 @@ async function open(viewport, mobile, noContext = false, locale = 'en-US') {
   const p = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, locale, serviceWorkers: 'block' });
   const maps = [];
   p.on('request', r => {
-    const match = /\/(ceres|vesta|pluto|europa|ganymede|io|callisto)\.webp$/.exec(r.url());
+    const match = /\/(ceres|vesta|pluto|charon|europa|ganymede|io|callisto)\.webp$/.exec(r.url());
     if (match) maps.push(match[1]);
   });
   p.on('pageerror', e => errors.push(String(e)));
@@ -814,6 +814,8 @@ async function belt(locale, fallback = false) {
   await press('#solar-charon-title');
   await wait(() => !document.querySelector('#solar-charon-panel').hidden);
   assert.equal(await text('charon-km'), '≈ 19,596 km');
+  assert.equal(await p.locator('#solar-charon-surface').isVisible(), !fallback);
+  assert(!maps.includes('charon'));
   for (const [angle, x, y] of [[139, -65.915, -57.273], [195, -84.196, 23.152]]) {
     if (angle === 195) await press('#solar-day-forward');
     assert((await text('charon-angle')).endsWith(angle + '°'));
@@ -870,6 +872,46 @@ async function belt(locale, fallback = false) {
     }, [(await readFile(await png.path())).toString('base64'), start]);
     assert(center[0] > 135 && center[0] === center[2] && west[0] < 65 && east[0] > 90);
     assert(south[2] - south[0] > 20 && south[3] === 255);
+    await press('#solar-charon-title');
+    await wait(() => !document.querySelector('#solar-charon-panel').hidden);
+    assert(!maps.includes('charon'));
+    await p.route('**/textures/solar/charon.webp', r => r.abort(), { times: 1 });
+    await press('#solar-charon-surface');
+    await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'fallback');
+    assert(await p.locator('#solar-png').isDisabled());
+    await press('#solar-retry');
+    await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
+    assert.equal(await text('selected'), zh ? '卡戎' : 'Charon');
+    assert.match(await text('charon-credit'), /PIA21860/);
+    assert(await p.locator('#solar-pluto-credit').isHidden());
+    const view = await frame();
+    same(view, { d: 3.58 / fit(view), axis: [.857265, .062791, -.511032] }); // Kubrick Mons
+    const [file] = await Promise.all([p.waitForEvent('download'), press('#solar-png')]);
+    assert.equal(file.suggestedFilename(), 'orbit-watch-charon-2026-12-14T09-02-00.000Z.png');
+    // Project Revati (35.4°E, 20.7°N) independently. Its northern wall is in shadow.
+    const samples = await p.evaluate(async ([data, { w, h, d, f }]) => {
+      const im = new Image();
+      im.src = 'data:image/png;base64,' + data;
+      await im.decode();
+      const ctx = new OffscreenCanvas(w, h).getContext('2d');
+      ctx.drawImage(im, 0, 0);
+      const rad = Math.PI / 180, a = 3.6 * rad;
+      return [[3.6, 0], [21.7, 4.6], [19.7, 4.6], [-44, 0]].map(([lat, delta]) => {
+        const y = Math.sin(lat * rad), z = Math.cos(lat * rad) * Math.cos(delta * rad);
+        const k = h * f / (2 * (d - z * Math.cos(a) - y * Math.sin(a)));
+        const x = w/2 + k * Math.cos(lat * rad) * Math.sin(delta * rad);
+        const v = h/2 - k * (y * Math.cos(a) - z * Math.sin(a));
+        return Array.from(ctx.getImageData(x, v, 1, 1).data);
+      });
+    }, [(await readFile(await file.path())).toString('base64'), view]);
+    const [peak, north, southWall, gap] = samples;
+    console.log('Charon', locale, samples);
+    assert(peak[0] < 120 && north[0] + 25 < southWall[0] && gap[2] > gap[0] + 20);
+    await press('#solar-jupiter-back');
+    await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
+    assert(await p.locator('#solar-charon-surface').evaluate(el => el === document.activeElement));
+    same(await frame(), start);
+    assert.equal(maps.filter(id => id === 'charon').length, 2);
     await press('#solar-orbit');
     assert(await p.locator('#solar-pluto-credit').isHidden());
     assert.equal(await p.locator(chip('pluto')).getAttribute('aria-pressed'), 'true');

@@ -44,7 +44,8 @@ const EUROPA = { id: 'europa', zh: '木卫二', en: 'Europa', diameter: 3100, ra
 const GANYMEDE = { id: 'ganymede', zh: '木卫三', en: 'Ganymede', diameter: 5262.4, radius: 2631.2, polar: 2631.2, tilt: 0 } as const;
 const IO = { id: 'io', zh: '木卫一', en: 'Io', diameter: 3642.98, radius: 1821.49, polar: 1821.49, tilt: 0 } as const;
 const CALLISTO = { id: 'callisto', zh: '木卫四', en: 'Callisto', diameter: 4820.6, radius: 2410.3, polar: 2410.3, tilt: 0 } as const;
-type Moon = typeof EUROPA | typeof GANYMEDE | typeof IO | typeof CALLISTO;
+const CHARON = { id: 'charon', zh: '卡戎', en: 'Charon', diameter: 1212, radius: 606, polar: 606, tilt: 0 } as const;
+type Moon = typeof EUROPA | typeof GANYMEDE | typeof IO | typeof CALLISTO | typeof CHARON;
 type MoonView = { body: Moon; from: Mode; opener: HTMLButtonElement };
 const planetTexture = (body: SolarId | BeltBody['id'] | typeof PLUTO.id | Moon['id']) => `/textures/solar/${body}.webp`;
 const LANDMARKS = {
@@ -499,7 +500,9 @@ export function mountSolarView(hooks: Hooks) {
       const isSaturn = !minor && selected.id === 'saturn';
       const distance = (isSaturn ? 5.98 : 3.58) / portrait;
       // Pluto's map runs 0–360°E. SphereGeometry puts 90°E on +Z and 180°E on +X.
-      if (outer) camera.position.setFromSphericalCoords(distance,
+      if (moon?.body === CHARON) camera.position.setFromSphericalCoords(distance,
+        THREE.MathUtils.degToRad(90 - 3.60), THREE.MathUtils.degToRad(90 + 30.80)); // Kubrick Mons, map centered on 0°E
+      else if (outer) camera.position.setFromSphericalCoords(distance,
         THREE.MathUtils.degToRad(90 - 19.51), THREE.MathUtils.degToRad(178.69 - 90)); // Sputnik Planitia
       else if (moon?.body === GANYMEDE) camera.position.setFromSphericalCoords(distance, Math.PI / 2, Math.PI / 4); // 45°W, Tros above right
       else if (moon?.body === IO) camera.position.setFromSphericalCoords(distance, Math.PI / 2, 3 * Math.PI / 4); // 45°E, Loki Patera above right
@@ -895,22 +898,25 @@ export function mountSolarView(hooks: Hooks) {
   const moonButtons = [IO, EUROPA, GANYMEDE, CALLISTO].map(body => ({
     body, button: get<HTMLButtonElement>(body === EUROPA ? 'europa-direct' : body.id + '-surface'),
   }));
-  const jupiterBack = get<HTMLButtonElement>('jupiter-back');
+  const charonSurface = get<HTMLButtonElement>('charon-surface');
+  const moonBack = get<HTMLButtonElement>('jupiter-back');
   function exploreMoon(body: Moon, opener: HTMLButtonElement) {
-    if (viewError || moon || minor || selected.id !== 'jupiter') return;
+    if (viewError || moon || (body === CHARON ? minor !== PLUTO : minor || selected.id !== 'jupiter')) return;
     clearLink();
     setMode('inspect', { body, from: mode, opener });
     // Center the grid so the guide below the canvas stays in reach on short phones.
     viewport.parentElement!.scrollIntoView({ block: 'center' });
     renderer?.domElement.focus({ preventScroll: true });
   }
+  charonSurface.addEventListener('click', () => exploreMoon(CHARON, charonSurface));
   surface.addEventListener('click', () => exploreMoon(EUROPA, surface));
   for (const { body, button } of moonButtons) button.addEventListener('click', () => exploreMoon(body, button));
-  jupiterBack.addEventListener('click', () => {
+  moonBack.addEventListener('click', () => {
     if (!moon) return;
     const { opener, from } = moon;
     setMode(from);
-    (opener === surface && !europa.open ? get('europa-title') : opener).focus();
+    const card = opener.closest('details');
+    (card && !card.open ? card.querySelector('summary')! : opener).focus();
   });
   let pathDay = NaN;
   function updateEuropa(utc: number) {
@@ -1041,7 +1047,8 @@ export function mountSolarView(hooks: Hooks) {
     get('io-credit').hidden = subject.id !== 'io';
     get('callisto-credit').hidden = subject.id !== 'callisto';
     get('ganymede-credit').hidden = subject.id !== 'ganymede';
-    get('pluto-credit').hidden = !model || current.id !== 'pluto';
+    get('charon-credit').hidden = subject.id !== 'charon';
+    get('pluto-credit').hidden = !model || subject.id !== 'pluto';
     get('vesta-credit').hidden = !model || current.id !== 'vesta';
     copy.textContent = localLink
       ? t('复制链接（仅限本机）', 'Copy link (this device only)') : t('复制视图链接', 'Copy view link');
@@ -1130,6 +1137,8 @@ export function mountSolarView(hooks: Hooks) {
     charon.hidden = current.id !== 'pluto';
     if (charon.hidden) charon.open = false;
     else {
+      charonSurface.hidden = viewError || !!moon;
+      charonSurface.textContent = t('查看卡戎（冥卫一）近景', 'Explore Charon’s surface');
       get('charon-title').textContent = t('冥王星与冥卫一 · 共同质心', 'Pluto–Charon barycenter');
       get('charon-primary').textContent = label(current);
       get('charon-center').textContent = t('质心', 'Barycenter');
@@ -1147,8 +1156,8 @@ export function mountSolarView(hooks: Hooks) {
       button.textContent = label(body);
       button.setAttribute('aria-label', t(body.zh + '近景', body.en + ' close-up'));
     }
-    jupiterBack.hidden = !moon;
-    jupiterBack.textContent = t('返回木星', 'Back to Jupiter');
+    moonBack.hidden = !moon;
+    moonBack.textContent = moon?.body === CHARON ? t('返回冥王星', 'Back to Pluto') : t('返回木星', 'Back to Jupiter');
     europa.hidden = current.id !== 'jupiter' || (!!moon && moon.body !== EUROPA);
     if (current.id !== 'jupiter') europa.open = false;
     else if (!europa.hidden) {
@@ -1169,7 +1178,7 @@ export function mountSolarView(hooks: Hooks) {
     get('selected').classList.toggle('solar-comet', current === COMET);
     const entry = positions.get(current.id);
     const epoch = get('epoch');
-    epoch.hidden = !minor;
+    epoch.hidden = !minor || !!moon;
     if (current === COMET) {
       epoch.textContent = 'NASA/JPL Horizons · 2024–2030 UTC · '
         + t('日心 J2000 黄道', 'Heliocentric J2000 ecliptic')
@@ -1191,6 +1200,9 @@ export function mountSolarView(hooks: Hooks) {
       : subject.id === 'io'
       ? t(`平均直径约 ${number(IO.diameter, 0)} km · 历史彩色影像拼图，非实时。`,
         `Mean diameter ≈ ${number(IO.diameter, 0)} km · Historical color mosaic, not live.`)
+      : subject.id === 'charon'
+      ? t('平均直径约 1,212 km · 新视野号历史影像，非实时。', 'Mean diameter ≈ 1,212 km · New Horizons imagery, not live.')
+        + (viewport.dataset.texture === 'ready' ? t('重置视角对准库布里克山。', ' Reset centers Kubrick Mons.') : '')
       : subject.id === 'ganymede' || subject.id === 'callisto'
       ? t(`平均直径约 ${number(subject.diameter, 0)} km · 历史灰度影像拼图，非实时。`,
         `Mean diameter ≈ ${number(subject.diameter, 0)} km · Historical grayscale mosaic, not live.`)
@@ -1235,7 +1247,7 @@ export function mountSolarView(hooks: Hooks) {
         ? t('光球三维示意 · 非实时', '3D photosphere · illustrative')
       : model && mosaic
         ? viewport.dataset.texture === 'ready'
-          ? moon ? label(subject) + ' · USGS'
+          ? moon && moon.body !== CHARON ? label(subject) + ' · USGS'
           : current.id === 'pluto' ? t('新视野号 · 2015', 'New Horizons · 2015') : 'Dawn FC2 · HAMO'
           : retrying || viewport.dataset.texture === 'loading' ? t('加载影像…', 'Loading map…') : t('影像不可用', 'Map unavailable')
       : mode === 'inspect' && viewport.dataset.texture === 'preview'
@@ -1274,7 +1286,7 @@ export function mountSolarView(hooks: Hooks) {
         : subject.id === 'ganymede' && viewport.dataset.texture === 'ready'
           ? t('各区观测清晰度不一，极区黑块为影像缺口。光影固定，无地形起伏。',
             'Detail varies by region. Black polar patches mark gaps. Fixed lighting, no terrain relief.')
-        : moon && viewport.dataset.texture === 'ready'
+        : moon && moon.body !== CHARON && viewport.dataset.texture === 'ready'
           ? t('USGS 灰度影像拼图，清晰度因区域而异。极区平灰色为影像空缺。固定光影，无地形起伏。',
             'USGS grayscale mosaic. Detail varies by region. Flat gray near the poles marks gaps. Fixed lighting, no relief.')
         : current.id === 'pluto' && viewport.dataset.texture === 'ready'
