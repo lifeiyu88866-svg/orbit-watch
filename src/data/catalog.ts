@@ -20,7 +20,7 @@ export interface RawSat {
 export interface BundleFile {
   retrieved?: string;
   url?: string;
-  satellites?: { group?: string; omm?: Omm }[];
+  satellites?: { group?: string; omm?: Omm; retrieved?: string }[];
 }
 
 const CACHE_KEY = 'orbit-watch-catalog-v1';
@@ -52,7 +52,7 @@ export function entriesFromBundle(doc: BundleFile, origin: ElementOrigin): SatEn
   const out: SatEntry[] = [];
   for (const row of doc.satellites ?? []) {
     if (!row.omm) continue;
-    const entry = entryFromOmm(row.omm, row.group || 'unknown', origin, fetchedAt);
+    const entry = entryFromOmm(row.omm, row.group || 'unknown', origin, row.retrieved ?? fetchedAt);
     if (entry) out.push(entry);
   }
   return dedupeEntries(out);
@@ -75,10 +75,10 @@ export function chooseFallback(
   cache: SatEntry[] | null,
   bundled: SatEntry[],
 ): { origin: ElementOrigin; entries: SatEntry[] } {
-  if (cache && cache.length && issEpoch(cache) >= issEpoch(bundled) && issEpoch(cache) > 0) {
-    return { origin: 'cached', entries: cache };
-  }
-  return { origin: 'bundled', entries: bundled };
+  // A partial refresh can leave a mix of sources. Compare each NORAD ID
+  // separately and keep the actual retrieval time and origin on each row.
+  const entries = dedupeEntries([...bundled, ...(cache ?? [])]);
+  return { origin: issEpoch(cache ?? []) > issEpoch(bundled) ? 'cached' : 'bundled', entries };
 }
 
 export interface OrbitRanges {
@@ -170,8 +170,8 @@ function writeCache(entries: SatEntry[], retrieved: string): string | null {
   try {
     if (typeof localStorage === 'undefined') return null;
     const satellites = entries
-      .filter((entry) => (DEFAULT_GROUPS as readonly string[]).includes(entry.group))
-      .map((entry) => ({ group: entry.group, omm: entry.omm }));
+      .filter(entry => entry.origin !== 'bundled' && (DEFAULT_GROUPS as readonly string[]).includes(entry.group))
+      .map(entry => ({ group: entry.group, omm: entry.omm, retrieved: entry.fetchedAt }));
     const payload = JSON.stringify({ retrieved, url: CELESTRAK_GP, satellites });
     if (payload.length > 4_500_000) return 'Catalog is too large for browser cache';
     localStorage.setItem(CACHE_KEY, payload);
@@ -239,9 +239,8 @@ export class Catalog {
   }
 
   async init(): Promise<void> {
-    const bundled = await this.loadBundled();
-    const chosen = chooseFallback(readCache(), bundled);
-    this.adopt(chosen.entries.map((entry) => ({ ...entry, origin: chosen.origin })));
+    const bundled = await this.loadBundled().catch(() => []);
+    this.adopt(chooseFallback(readCache(), bundled).entries);
     this.pendingLive = true;
     this.emit();
     await this.refresh();
@@ -274,14 +273,16 @@ export class Catalog {
         errors.push(`ISS 25544: ${error instanceof Error ? error.message : 'fetch failed'}`);
       }
     }
+    const hasLive = found.length > 0;
     if (errors.length) {
       const bundled = await this.loadBundled().catch(() => [] as SatEntry[]);
       const failedGroups = new Set(errors.map((line) => line.split(':')[0]?.trim()).filter(Boolean));
       const have = new Set(found.map((entry) => entry.noradId));
-      for (const entry of bundled) {
+      // Only fill failed groups. A previous live row is now a cached observation.
+      const previous = this.entries.filter(entry => failedGroups.has(entry.group));
+      for (const entry of dedupeEntries([...bundled, ...previous])) {
         if (!failedGroups.has(entry.group) || have.has(entry.noradId)) continue;
-        found.push({ ...entry, origin: 'bundled' });
-        have.add(entry.noradId);
+        found.push(entry.origin === 'live' ? { ...entry, origin: 'cached' } : entry);
       }
     }
     this.groupErrors = errors;
@@ -289,7 +290,7 @@ export class Catalog {
       found.sort((a, b) => groupRank(a.group) - groupRank(b.group) || b.epochMs - a.epochMs);
       const extras = this.entries.filter((entry) => !(DEFAULT_GROUPS as readonly string[]).includes(entry.group));
       this.adopt(dedupeEntries([...found, ...extras]));
-      this.cacheNote = writeCache(this.entries, fetchedAt);
+      if (hasLive) this.cacheNote = writeCache(this.entries, fetchedAt);
       this.pendingLive = false;
       this.emit();
       return;
@@ -297,7 +298,7 @@ export class Catalog {
     const bundled = await this.loadBundled().catch(() => [] as SatEntry[]);
     const chosen = chooseFallback(readCache(), bundled);
     const extras = this.entries.filter((entry) => !(DEFAULT_GROUPS as readonly string[]).includes(entry.group));
-    this.adopt(dedupeEntries([...chosen.entries.map((entry) => ({ ...entry, origin: chosen.origin })), ...extras]));
+    this.adopt([...chosen.entries, ...extras]);
     this.pendingLive = false;
     this.emit();
   }

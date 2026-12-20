@@ -385,8 +385,10 @@ export function translate(lang: Lang, key: I18nKey): string {
 }
 
 export function detectLanguage(): Lang {
-  const saved = typeof localStorage === 'undefined' ? null : localStorage.getItem('orbit-watch-lang');
-  if (saved && (LANGS as string[]).includes(saved)) return saved as Lang;
+  try {
+    const saved = localStorage.getItem('orbit-watch-lang');
+    if (saved && (LANGS as string[]).includes(saved)) return saved as Lang;
+  } catch { /* use the browser language when site storage is blocked */ }
   const nav = typeof navigator !== 'undefined' ? navigator.language.toLowerCase() : '';
   const match = LANGS.find((code) => nav.startsWith(code));
   return match ?? 'en';
@@ -394,6 +396,15 @@ export function detectLanguage(): Lang {
 
 export function applyLanguage(lang: Lang): void {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
+  const zh = lang === 'zh';
+  document.getElementById('scrub')?.setAttribute('aria-label', zh ? '模拟时间' : 'Simulation time');
+  document.getElementById('layers')?.setAttribute('aria-label', zh ? '图层' : 'Data layers');
+  const title = document.querySelector('.layers-title');
+  if (title) title.textContent = zh ? '图层' : 'Layers';
+  document.querySelectorAll<HTMLButtonElement>('[data-layer]').forEach(button => {
+    button.dataset.zh ??= button.textContent ?? '';
+    button.textContent = zh ? button.dataset.zh : button.dataset.en ?? button.dataset.zh;
+  });
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
     const key = el.dataset.i18n as I18nKey | undefined;
     if (key && key in en) el.textContent = translate(lang, key);

@@ -19,6 +19,8 @@ try {
     }
   });
   await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('**/noaa-planetary-k-index.json', r => r.fulfill({ json: [{ Kp: 6 }] }));
+  await page.clock.setFixedTime(new Date('2026-12-23T10:45:00Z'));
   // Keep software GL rendering responsive in headless CI while exercising actual UI events and the first frame.
   await page.addInitScript(() => {
     const pending = new Map();
@@ -31,7 +33,6 @@ try {
       frame.forEach((fn) => fn(performance.now()));
     };
   });
-  await page.clock.setFixedTime(new Date('2026-12-23T10:45:00Z'));
   await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 35_000 });
   await page.waitForFunction(() => document.querySelector('#models-select option') && document.querySelector('#list-rows .row'), null, { polling: 120, timeout: 30_000 });
   const preview = page.waitForResponse((response) => response.url().includes('/models/iss-preview.glb') && response.ok());
@@ -43,6 +44,47 @@ try {
   assert(startup > 0 && startup < 1_750_000, `Unexpected initial model/texture payload: ${startup}`);
   for (const path of ['/textures/moon-nasa.jpg', '/models/moon.glb', '/models/iss.glb', '/models/earth.glb']) assert(!assets.has(path), path);
   console.log('Cold-start models and textures:', startup, 'bytes');
+
+  // Delay the three independent feeds until after the user has turned them off.
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.pendingLayers = [];
+    window.fetch = (url, ...rest) => {
+      if (!/earthquake\.usgs|opensky-network|ovation_aurora/.test(String(url))) return original(url, ...rest);
+      return new Promise(resolve => window.pendingLayers.push(n => resolve({ json: async () => ({
+        features: Array(n).fill({ geometry: { coordinates: [80, 20] }, properties: { mag: 5 } }),
+        states: Array(n).fill([0, 0, 0, 0, 0, 80, 20, 10000, false]),
+        coordinates: Array(n).fill([80, 60, 54]),
+      }) })));
+    };
+    const gl = WebGL2RenderingContext.prototype, draw = gl.drawArrays;
+    gl.drawArrays = function (mode, start, count) {
+      if (this.canvas.id === 'globe' && mode === this.POINTS) window.pointCounts.push(count);
+      return draw.apply(this, arguments);
+    };
+  });
+  const toggle = async () => {
+    for (const key of ['e', 'j', 'u']) await page.keyboard.press(key);
+  };
+  const counts = () => page.evaluate(async () => {
+    window.pointCounts = [];
+    const pending = window.pendingLayers.splice(0);
+    pending.forEach((finish, i) => finish(101 + i * 2));
+    await new Promise(resolve => queueMicrotask(resolve));
+    window.drawTestFrame();
+    if (!window.pointCounts.length) throw Error('No globe draw');
+    return [pending.length, ...[101, 103, 105].map(n => window.pointCounts.filter(v => v === n).length)];
+  });
+  await toggle();
+  await toggle();
+  assert.deepEqual(await counts(), [3, 0, 0, 0]);
+  await toggle();
+  assert.deepEqual(await counts(), [3, 1, 1, 1]);
+  await toggle();
+  assert.deepEqual(await counts(), [0, 0, 0, 0]);
+  assert.equal(await page.locator('[data-layer=flights]').getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('#scrub').getAttribute('aria-label'), '模拟时间');
+  assert.match(await page.locator('#kp-info').innerText(), /G2/);
 
   const box = await page.evaluate(() => {
     document.getElementById('lunar-open').click();

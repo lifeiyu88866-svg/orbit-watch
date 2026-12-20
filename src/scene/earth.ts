@@ -1531,15 +1531,18 @@ export class EarthView {
   }
 
   async setQuakesVisible(on: boolean): Promise<number> {
+    const request = ++this.quakeRevision;
     if (this.quakePoints) {
       this.scene.remove(this.quakePoints);
       this.quakePoints.geometry.dispose();
+      this.quakePoints.material.dispose();
       this.quakePoints = null;
     }
     if (!on) return 0;
     try {
       const data = await (await fetch(
         'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson')).json();
+      if (request !== this.quakeRevision) return 0;
       const features = data?.features ?? [];
       const positions = new Float32Array(features.length * 3);
       const colors = new Float32Array(features.length * 3);
@@ -1566,14 +1569,17 @@ export class EarthView {
   }
 
   async setFlightsVisible(on: boolean): Promise<number> {
+    const request = ++this.flightRevision;
     if (this.flightPoints) {
       this.scene.remove(this.flightPoints);
       this.flightPoints.geometry.dispose();
+      this.flightPoints.material.dispose();
       this.flightPoints = null;
     }
     if (!on) return 0;
     try {
       const data = await (await fetch('https://opensky-network.org/api/states/all')).json();
+      if (request !== this.flightRevision) return 0;
       const states = (data?.states ?? []).filter((st: any) => st[5] != null && st[6] != null && !st[8]);
       const positions = new Float32Array(states.length * 3);
       states.forEach((st: any, i: number) => {
@@ -1595,15 +1601,18 @@ export class EarthView {
   }
 
   async setAuroraVisible(on: boolean): Promise<number> {
+    const request = ++this.auroraRevision;
     if (this.auroraPoints) {
       this.scene.remove(this.auroraPoints);
       this.auroraPoints.geometry.dispose();
+      this.auroraPoints.material.dispose();
       this.auroraPoints = null;
     }
     if (!on) return 0;
     try {
       const data = await (await fetch(
         'https://services.swpc.noaa.gov/json/ovation_aurora_latest.json')).json();
+      if (request !== this.auroraRevision) return 0;
       const coords = (data?.coordinates ?? []).filter((c: number[]) => c[2] >= 12);
       const positions = new Float32Array(coords.length * 3);
       const colors = new Float32Array(coords.length * 3);
@@ -1670,9 +1679,12 @@ export class EarthView {
   private flyStart = 0;
   labelsOn = true;
   radarOn = false;
-  private quakePoints: THREE.Points | null = null;
-  private flightPoints: THREE.Points | null = null;
-  private auroraPoints: THREE.Points | null = null;
+  private quakeRevision = 0;
+  private quakePoints: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
+  private flightRevision = 0;
+  private flightPoints: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
+  private auroraRevision = 0;
+  private auroraPoints: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
   private radarPath = '';
   private modelOn = true;
   private cloudsOn = true;

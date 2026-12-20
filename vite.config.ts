@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import { legacyTextCached } from './server/legacy.mjs';
 
@@ -28,8 +30,24 @@ function legacyArchivePlugin(): Plugin {
   };
 }
 
+function offlineShell(): Plugin {
+  return {
+    name: 'orbit-watch-offline',
+    enforce: 'post',
+    generateBundle(_, bundle) {
+      const assets = Object.keys(bundle).filter(p => /^assets\/.*\.(js|css)$/.test(p)).sort().map(p => '/' + p);
+      const html = bundle['index.html'];
+      if (html?.type !== 'asset' || !assets.length) this.error('Missing offline entry');
+      const worker = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8');
+      const version = createHash('sha256').update(html.source).update(JSON.stringify(assets)).update(worker).digest('hex');
+      this.emitFile({ type: 'asset', fileName: 'sw.js',
+        source: `const CACHE = 'orbit-watch-shell-${version}', ASSETS = ${JSON.stringify(assets)};\n${worker}` });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [legacyArchivePlugin()],
+  plugins: [legacyArchivePlugin(), offlineShell()],
   build: {
     target: 'esnext',
     rollupOptions: {

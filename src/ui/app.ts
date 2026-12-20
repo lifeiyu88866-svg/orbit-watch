@@ -299,7 +299,9 @@ export async function startApp(): Promise<void> {
   let densityKey = '';
   let densityJob: symbol | null = null;
   let densityGenSent = -1;
-  let consoleState: ConsoleState = loadConsole(localStorage.getItem(CONSOLE_KEY));
+  let savedConsole: string | null = null;
+  try { savedConsole = localStorage.getItem(CONSOLE_KEY); } catch { /* use defaults */ }
+  let consoleState: ConsoleState = loadConsole(savedConsole);
   const compareColors = [0xff6eb4, 0x49f0b5, 0xc6ff6a, 0xff9a3c];
   let historyAnchor: number | null = null;
   let historyEnd: number | null = null;
@@ -1117,8 +1119,10 @@ export async function startApp(): Promise<void> {
     try {
       const rows = await (await fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json')).json();
       const last = rows[rows.length - 1];
-      const kp = Number(last.Kp);
-      const level = kp >= 7 ? 'G3+ storm' : kp >= 5 ? 'G1 storm' : kp >= 4 ? 'active' : 'quiet';
+      const kp = Number(last?.Kp);
+      if (last?.Kp == null || !Number.isFinite(kp) || kp < 0 || kp > 9) throw Error('Invalid Kp');
+      // NOAA geomagnetic storm levels. Keep the combined G3+ display.
+      const level = kp >= 7 ? 'G3+ storm' : kp >= 6 ? 'G2 storm' : kp >= 5 ? 'G1 storm' : kp >= 4 ? 'active' : 'quiet';
       els.kpInfo.textContent = `Kp ${kp.toFixed(1)} · ${level}`;
     } catch { els.kpInfo.textContent = 'Kp —'; }
   };
@@ -1183,7 +1187,9 @@ export async function startApp(): Promise<void> {
       aurora: auroraOn, clouds: cloudsOn, stars: starsOn, graticule: graticuleOn,
     };
     document.querySelectorAll<HTMLButtonElement>('.layer-btn[data-layer]').forEach((btn) => {
-      btn.classList.toggle('active', Boolean(state[btn.dataset.layer ?? '']));
+      const active = Boolean(state[btn.dataset.layer ?? '']);
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
   };
   const toggleLayer = (name: string) => {
