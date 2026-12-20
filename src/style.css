@@ -699,7 +699,7 @@ body.solid #city-go, body.solid .step {
 #solar-moons:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
 #solar-moons-title { grid-column: 1 / -1; color: #b6ccdd; font-size: 13px; }
 #solar-moons button { min-width: 44px; padding-inline: 4px; overflow-wrap: anywhere; }
-#solar-moons button, #solar-mola { min-height: 44px; color: #9bfaf0; font-size: 14px; }
+#solar-moons button, #solar-mola, #solar-triton-surface { min-height: 44px; color: #9bfaf0; font-size: 14px; }
 #solar-mola-key {
   width: min(214px, 100% - 117px); text-align: center; font-variant-numeric: tabular-nums;
 }

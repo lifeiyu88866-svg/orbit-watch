@@ -15,7 +15,7 @@ async function open(viewport, mobile, noContext = false, locale = 'en-US') {
   const p = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, locale, serviceWorkers: 'block' });
   const maps = [];
   p.on('request', r => {
-    const match = /\/(ceres|vesta|pluto|charon|europa|ganymede|io|callisto)\.webp$/.exec(r.url());
+    const match = /\/(ceres|vesta|pluto|charon|triton|europa|ganymede|io|callisto)\.webp$/.exec(r.url());
     if (match) maps.push(match[1]);
   });
   p.on('pageerror', e => errors.push(String(e)));
@@ -1129,7 +1129,58 @@ async function moonSurface(mobile, id) {
   console.log('PASS', id, mobile ? 'zh touch' : 'en keyboard', { center, reference, zoom: changed.d });
 }
 
+async function triton(mobile) {
+  const { p, press, wait, frame, maps } = await open(mobile ? { width: 320, height: 568 } : { width: 1280, height: 900 },
+    mobile, false, mobile ? 'zh-CN' : 'en-US');
+  const go = mobile ? press : selector => p.locator(selector).press('Enter');
+  const entry = '#solar-triton-surface';
+  const ready = () => wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
+  await go('button[data-body=neptune]');
+  await go('#solar-inspect');
+  await ready();
+  const neptune = await frame();
+  const box = await p.locator(entry).boundingBox();
+  assert(box.height >= 44 && box.x >= 0 && box.x + box.width <= p.viewportSize().width);
+  assert(!maps.includes('triton'));
+  await p.route('**/textures/solar/triton.webp', r => r.abort(), { times: 1 });
+  await go(entry);
+  await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'fallback');
+  assert(await p.locator('#solar-png').isDisabled());
+  await go('#solar-retry');
+  await ready();
+  assert.equal(await p.locator('#solar-selected').innerText(), mobile ? '海卫一' : 'Triton');
+  assert(await p.locator('#solar-copy').isHidden());
+  assert(await p.locator('#solar-dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
+  const view = await frame();
+  same(view, { d: 3.58 / fit(view), axis: [.875775, -.430511, -.218355] });
+  const [png] = await Promise.all([p.waitForEvent('download'), go('#solar-png')]);
+  assert.equal(png.suggestedFilename(), 'orbit-watch-triton-2028-02-29T23-59-57.123Z.png');
+  // Viviane Macula (31°S, 36.5°E) is darker than the same distance west of the view center.
+  const [east, west] = await p.evaluate(async ([data, { w, h, f, d }]) => {
+    const im = new Image();
+    im.src = 'data:image/png;base64,' + data;
+    await im.decode();
+    const ctx = new OffscreenCanvas(w, h).getContext('2d');
+    ctx.drawImage(im, 0, 0);
+    const rad = Math.PI / 180, a = -25.5 * rad, lat = -31 * rad, delta = 22.5 * rad;
+    const y = Math.sin(lat), z = Math.cos(lat) * Math.cos(delta);
+    const k = h * f / (2 * (d - z * Math.cos(a) - y * Math.sin(a)));
+    const u = k * Math.cos(lat) * Math.sin(delta), v = h/2 - k * (y * Math.cos(a) - z * Math.sin(a));
+    return [u, -u].map(x => ctx.getImageData(w/2 + x, v, 1, 1).data[1]);
+  }, [(await readFile(await png.path())).toString('base64'), view]);
+  assert(east + 30 < west, JSON.stringify({ east, west }));
+  await go('#solar-jupiter-back');
+  await ready();
+  same(await frame(), neptune);
+  assert(await p.locator(entry).evaluate(el => document.activeElement === el));
+  assert.equal(maps.filter(id => id === 'triton').length, 2);
+  await p.close();
+  console.log('PASS Triton', { mobile, east, west });
+}
+
 try {
+  await triton(true);
+  await triton(false);
   await belt('zh-CN');
   await belt('en-US');
   await belt('zh-CN', true);
@@ -1149,6 +1200,9 @@ try {
   await mobile();
   await desktop();
   const { p, press } = await open(phone, true, true);
+  await press('button[data-body=neptune]');
+  assert(await p.locator('#solar-triton-surface').isHidden());
+  await press('button[data-body=earth]');
   await p.setViewportSize(wide);
   await press('#solar-inspect');
   await p.setViewportSize(phone);

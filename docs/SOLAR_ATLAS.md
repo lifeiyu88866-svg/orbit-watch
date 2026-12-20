@@ -142,6 +142,54 @@ Image.fromarray(np.rint(pixels).astype('uint8')).save(out, quality=94, method=6)
 print(out.stat().st_size, hashlib.sha256(out.read_bytes()).hexdigest())
 ```
 
+## Triton
+
+Neptune → Triton close-up. [PIA18668](https://science.nasa.gov/photojournal/map-of-triton/), NASA/JPL-Caltech/Lunar & Planetary Institute, Paul Schenk (2014). The orange, green and blue Voyager 2 data from 1989 have enhanced contrast. The source grid samples 600 m/pixel, with variable regional detail. [JPL image policy](https://www.jpl.nasa.gov/jpl-image-use-policy/) applies to this [JPL release](https://www.jpl.nasa.gov/images/pia18668-map-of-triton/). Credit the source without implying endorsement.
+
+The TIFF lacks georeferencing and a mask. Its evenly spaced 30° graticule and [IAU/USGS named features](https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/Triton_Nomenclature.pdf) establish a simple cylindrical map, north up, east right. For pixel centers use E = 360(x+0.5)/14138 − 180, N = 90 − 180(y+0.5)/7069, directly matching the sphere UVs. Use a [1352.6 km sphere](https://ssd.jpl.nasa.gov/sats/phys_par/). This is visual registration, with no claim of a precise datum.
+
+Check against the labeled orthographic reference (15°E, 18°N per its legend). [Namazu](https://planetarynames.wr.usgs.gov/Feature/4125) (25.5°S 14°E, initial sight line) is near (7619,4536), [Doro](https://planetarynames.wr.usgs.gov/Feature/1583) (27.5°S 31.7°E) and [Viviane](https://planetarynames.wr.usgs.gov/Feature/6418) (31°S 36.5°E) lie progressively southeast. Local patterns differ in registration by roughly 1° between mosaics. Do not shift the map.
+
+Rebuild at repo root on Linux x86-64, Python 3.12.14, NumPy 2.3.5, Pillow 13.0.0, libwebp 1.6.0. Average RGB samples whose centers fall in each texel, excluding measured grid lines and frame. Blank northern pixels have luma up to 2 away from the grid. Conservatively mark a texel blue-gray if any non-grid sample has luma ≤4. No inpainting or relief.
+
+```python
+import subprocess, tempfile
+from pathlib import Path
+from hashlib import sha256
+import numpy as np
+from PIL import Image
+tmp = tempfile.TemporaryDirectory()
+p = Path(tmp.name) / 'PIA18668.tif'
+url = 'https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia18/pia18668/PIA18668.tif'
+subprocess.run(['curl', '-fsSL', url, '-o', str(p)], check=True)
+assert p.stat().st_size == 299881342 and sha256(p.read_bytes()).hexdigest() == 'b250869205530596a996b233821b403b2a44dd5c0c1432f7a0c2144a9b84aa68'
+Image.MAX_IMAGE_PIXELS = 100000000
+im = Image.open(p)
+assert im.mode == 'RGB' and im.size == (14138, 7069)
+grid = np.zeros((7069, 14138), bool)
+grid[:, [0,1178,2357,3535,4713,5891,7069,8247,9425,10603,11781,12959,14137]] = True
+grid[[0,1178,2356,3535,4713,5891,7068]] = True
+grid[:5179,14136] = True
+def starts(n, k):
+    return np.ceil(np.arange(k) * n / k - .5).astype(int)
+x, y = starts(im.width, 4096), starts(im.height, 2048)
+def total(a):
+    rows = np.add.reduceat(a, y, axis=0, dtype=np.uint16)
+    return np.add.reduceat(rows, x, axis=1, dtype=np.uint16)
+missing = total((np.array(im.convert('L')) <= 4) & ~grid) > 0
+count = total(~grid)
+assert count.min() > 0
+out = np.empty((2048, 4096, 3), np.uint8)
+for j in range(3):
+    a = np.array(im.getchannel(j))
+    a[grid] = 0
+    out[:,:,j] = (total(a) + count//2) // count
+out[missing] = (40, 56, 72)
+f = Path('public/textures/solar/triton.webp')
+Image.fromarray(out).save(f, quality=89, method=6)
+assert f.stat().st_size == 526128 and sha256(f.read_bytes()).hexdigest() == 'c3732d9dc651a52da8d08ad424783b393a1948d87105fb207edbff5c553745f5'
+```
+
 ## Charon
 
 Select Pluto and expand **Pluto–Charon barycenter** in either mode. The surface is independent of the orbit fit's date range. Mean radius 606 km ([JPL](https://ssd.jpl.nasa.gov/sats/phys_par/)). Credit NASA / Johns Hopkins University Applied Physics Laboratory / Southwest Research Institute. See [NASA usage](https://www.nasa.gov/nasa-brand-center/images-and-media/) and [mission policy](https://pluto.jhuapl.edu/Galleries/Usage-Policy.php) for credited educational/informational use without endorsement.
