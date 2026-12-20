@@ -51,11 +51,11 @@ try {
     window.pendingLayers = [];
     window.fetch = (url, ...rest) => {
       if (!/earthquake\.usgs|opensky-network|ovation_aurora/.test(String(url))) return original(url, ...rest);
-      return new Promise(resolve => window.pendingLayers.push(n => resolve({ json: async () => ({
+      return new Promise(resolve => window.pendingLayers.push(n => resolve(Response.json({
         features: Array(n).fill({ geometry: { coordinates: [80, 20] }, properties: { mag: 5 } }),
         states: Array(n).fill([0, 0, 0, 0, 0, 80, 20, 10000, false]),
         coordinates: Array(n).fill([80, 60, 54]),
-      }) })));
+      }))));
     };
     const gl = WebGL2RenderingContext.prototype, draw = gl.drawArrays;
     gl.drawArrays = function (mode, start, count) {
@@ -70,7 +70,14 @@ try {
     window.pointCounts = [];
     const pending = window.pendingLayers.splice(0);
     pending.forEach((finish, i) => finish(101 + i * 2));
-    await new Promise(resolve => queueMicrotask(resolve));
+    if (document.querySelector('[data-layer=flights]').getAttribute('aria-pressed') === 'true') {
+      // The loader now consumes a bounded ReadableStream from an actual Response.
+      const deadline = performance.now() + 3000;
+      while (document.querySelector('#feed-notes').textContent.includes('加载')) {
+        if (performance.now() > deadline) throw Error('Feeds still loading');
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+    }
     window.drawTestFrame();
     if (!window.pointCounts.length) throw Error('No globe draw');
     return [pending.length, ...[101, 103, 105].map(n => window.pointCounts.filter(v => v === n).length)];

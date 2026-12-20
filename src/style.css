@@ -24,7 +24,7 @@ button { cursor: pointer; }
   height: 100vh;
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr) 360px;
-  grid-template-rows: 58px 38px minmax(0, 1fr) 108px;
+  grid-template-rows: 58px var(--layer-row, 38px) minmax(0, 1fr) var(--time-row, 108px);
   grid-template-areas:
     "top top top"
     "layers layers layers"
@@ -145,7 +145,7 @@ button { cursor: pointer; }
 #app.console-hide-left { grid-template-columns: 0 minmax(0, 1fr) 360px; }
 #app.console-hide-right { grid-template-columns: 300px minmax(0, 1fr) 0; }
 #app.console-hide-left.console-hide-right { grid-template-columns: 0 minmax(0, 1fr) 0; }
-#app.console-hide-time { grid-template-rows: 58px 38px minmax(0, 1fr) 0; }
+#app.console-hide-time { --time-row: 0px; }
 #app.console-hide-left #left,
 #app.console-hide-right #right,
 #app.console-hide-time #timebar { visibility: hidden; }
@@ -317,7 +317,7 @@ body.region .mode-fields label.sky-only { display: none; }
     height: auto;
     min-height: 100vh;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto 68vh auto auto auto;
+    grid-template-rows: auto auto 68vh var(--time-row, auto) auto auto;
     grid-template-areas:
       "top"
       "layers"
@@ -418,8 +418,14 @@ body.solid #city-go, body.solid .step {
 #radar-status { color: #ffdc92; }
 #radar-credit { color: #95e9ff; }
 #radar-retry { min-height: 44px; flex: none; }
+#feed-notes { display: flex; flex-wrap: wrap; gap: 4px; }
+#feed-notes > div {
+  flex: 1 1 330px; min-width: 0; padding: 6px 10px; border-radius: 10px;
+  font-size: 13px; line-height: 1.45; color: #d8e7f5; background: #0c2132;
+}
+#feed-notes .warn { color: #ffdc92; }
 @media (min-width: 1101px) {
-  #app:has(#radar-note:not([hidden])) { grid-template-rows: 58px auto minmax(0, 1fr) 108px; }
+  #app:has(#radar-note:not([hidden]), #feed-notes > :not([hidden])) { --layer-row: auto; }
 }
 #layers{display:flex;gap:6px;align-items:center;padding:6px 14px;flex-wrap:wrap}
 .layers-title{opacity:.75;font-size:12px;letter-spacing:.12em}
@@ -521,7 +527,7 @@ body.solid #city-go, body.solid .step {
 @media (max-width: 540px) {
   #app.lunar-docked {
     grid-template-areas: "top" "layers" "stage" "lunar" "time" "left" "right";
-    grid-template-rows: auto auto minmax(285px, 52svh) auto auto auto auto;
+    grid-template-rows: auto auto minmax(285px, 52svh) auto var(--time-row, auto) auto auto;
   }
   #app > #lunar-panel {
     grid-area: lunar;

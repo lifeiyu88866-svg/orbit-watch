@@ -46,13 +46,18 @@
         <span class="layers-title">图层</span>
         <button type="button" data-layer="labels" data-en="Labels B" class="layer-btn active">地名标注 B</button>
         <button type="button" data-layer="radar" aria-controls="radar-note" data-en="Radar V" class="layer-btn">天气雷达 V</button>
-        <button type="button" data-layer="quakes" data-en="Quakes E" class="layer-btn">地震 E</button>
-        <button type="button" data-layer="flights" data-en="Flights J" class="layer-btn">航班 J</button>
-        <button type="button" data-layer="aurora" data-en="Aurora U" class="layer-btn">极光 U</button>
+        <button type="button" data-layer="quakes" aria-describedby="quakes-note" data-en="Quakes E" class="layer-btn">地震 E</button>
+        <button type="button" data-layer="flights" aria-describedby="flights-note" data-en="Flights J" class="layer-btn">航班 J</button>
+        <button type="button" data-layer="aurora" aria-describedby="aurora-note" data-en="Aurora U" class="layer-btn">极光 U</button>
         <button type="button" data-layer="clouds" data-en="Clouds C" class="layer-btn active">云层 C</button>
         <button type="button" data-layer="stars" data-en="Stars S" class="layer-btn active">星空 S</button>
         <button type="button" data-layer="graticule" data-en="Grid G" class="layer-btn active">经纬网 G</button>
       </nav>
+      <div id="feed-notes">
+        <div id="quakes-note" role="status" hidden></div>
+        <div id="flights-note" role="status" hidden></div>
+        <div id="aurora-note" role="status" hidden></div>
+      </div>
       <div id="radar-note" hidden>
         <div>
           <strong id="radar-status" role="status"></strong>

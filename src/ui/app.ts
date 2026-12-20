@@ -37,6 +37,7 @@ import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } f
 import { applyLanguage, detectLanguage, translate, type Lang } from '../i18n';
 import { fetchIpLocation, type IpLocation } from '../data/ip-location';
 import { formatDuration, formatInstant, formatNumber, formatOffset , nextPassInMs, reminderDelayMs } from './format';
+import { loadFeed, type Feed } from '../data/point-feeds';
 import { loadRadar, STALE } from '../scene/radar';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
@@ -1188,9 +1189,97 @@ export async function startApp(): Promise<void> {
     document.querySelector<HTMLButtonElement>('[data-layer=radar]')!.focus({ preventScroll: true });
     syncRadar(true);
   });
-  let quakesOn = false;
-  let flightsOn = false;
-  let auroraOn = false;
+  let contextLost = false;
+  function pointFeed(key: Feed) {
+    const note = must<HTMLElement>(key + '-note');
+    let mode = '';
+    let request: AbortController | undefined;
+    let timer = 0;
+    let staleTimer = 0;
+    let failure = '';
+    let snapshot: Omit<Awaited<ReturnType<typeof loadFeed>>, 'points'> & { count: number } | undefined;
+    const paint = () => {
+      note.hidden = !mode;
+      if (!mode) { note.textContent = ''; return; }
+      const zh = lang === 'zh';
+      const title = key === 'quakes' ? (zh ? 'USGS 近7天 M4.5+' : 'USGS · 7 days M4.5+')
+        : key === 'flights' ? (zh ? 'OpenSky 空中航班' : 'OpenSky · Airborne')
+        : zh ? 'NOAA SWPC · OVATION 预报 ≥12' : 'NOAA SWPC · OVATION forecast ≥12';
+      let detail = mode === 'unsupported' ? (zh ? '需要 WebGL' : 'Requires WebGL')
+        : mode === 'globe' ? (zh ? '请切回三维地球' : 'Switch to Globe')
+        : failure ? (failure === 'unknown' ? '' : failure + ' · ')
+          + (zh ? '不可用，关闭再开启可重试' : 'Unavailable · Toggle off and on to retry')
+        : zh ? '加载中…' : 'Loading…';
+      const stale = snapshot && Date.now() >= snapshot.staleAt;
+      if (snapshot) {
+        const stamp = (ms?: number) => ms ? formatUtc(ms) : zh ? '时间未知' : 'time unknown';
+        const { time, valid, count } = snapshot;
+        detail = count ? (zh ? `已绘制 ${count} 点` : `${count} plotted`) : zh ? '本层无可绘制点' : 'No matching points';
+        if (stale) detail += zh ? ' · 已过时' : ' · Stale';
+        if (key === 'quakes') detail += (zh ? ' · 数据生成 ' : ' · Feed generated ') + stamp(time);
+        if (key === 'flights') detail += (zh ? ' · 快照 ' : ' · Snapshot ') + stamp(time)
+          + (zh ? '（位置可能更早）' : ' (positions may be older)');
+        if (key === 'aurora') detail += (zh ? ' · 输入观测 ' : ' · Input observed ') + stamp(time)
+          + (zh ? ' · 预报有效 ' : ' · Forecast valid ') + stamp(valid);
+      }
+      note.classList.toggle('warn', !!failure || !!stale);
+      note.textContent = title + ' · ' + detail;
+    };
+    const sync = (refresh = false) => {
+      const next = !feed.on ? '' : !earth || contextLost ? 'unsupported'
+        : mapOn || lunarMode() !== 'globe' ? 'globe' : 'load';
+      if (!refresh && mode === next) return;
+      // Defer polling behind opaque views. Return via the normal layer paint.
+      if (next === 'load' && (document.hidden || solarViewer.isOpen() || modelViewer.isOpen() ||
+          surfaceImagery.isOpen() || tonight.isOpen() || tonight.isStandaloneListOpen())) {
+        mode = 'paused';
+        return;
+      }
+      mode = next;
+      clearTimeout(staleTimer);
+      clearTimeout(timer);
+      request?.abort();
+      request = undefined;
+      snapshot = undefined;
+      failure = '';
+      earth?.setFeedPoints(key);
+      paint();
+      if (mode !== 'load') return;
+      const current = request = new AbortController();
+      const fail = (error?: unknown) => {
+        if (current !== request) return;
+        clearTimeout(timer);
+        request = undefined;
+        current.abort();
+        // Only expose HTTP status when the browser actually supplied one.
+        failure = error instanceof Error && /^HTTP \d{3}$/.test(error.message) ? error.message : 'unknown';
+        paint();
+      };
+      timer = window.setTimeout(fail, 15000);
+      void loadFeed(key, current.signal).then(({ points, ...times }) => {
+        // A previous on/off cycle must never write into a newer one.
+        if (current !== request) return;
+        clearTimeout(timer);
+        earth!.setFeedPoints(key, points);
+        request = undefined;
+        snapshot = { ...times, count: points.length };
+        paint();
+        const delay = times.staleAt - Date.now();
+        const interval = key === 'flights' ? 60000 : 600000;
+        if (delay > 0 && delay < interval) staleTimer = window.setTimeout(paint, delay + 50);
+        timer = window.setTimeout(() => sync(true), interval);
+      }).catch(fail);
+    };
+    const feed = { on: false, paint, sync };
+    return feed;
+  }
+  const pointLayers = {
+    quakes: pointFeed('quakes'), flights: pointFeed('flights'), aurora: pointFeed('aurora'),
+  };
+  const feedList = Object.values(pointLayers);
+  const syncFeeds = () => feedList.forEach(feed => { if (feed.on) feed.sync(); });
+  must('globe').addEventListener('webglcontextlost', () => { contextLost = true; syncFeeds(); });
+  must('globe').addEventListener('webglcontextrestored', () => { contextLost = false; syncFeeds(); });
   let graticuleOn = true;
   let starsOn = true;
   let atmosOn = true;
@@ -1242,8 +1331,8 @@ export async function startApp(): Promise<void> {
   });
   const syncLayers = () => {
     const state: Record<string, boolean> = {
-      labels: labelsOn, radar: radarOn, quakes: quakesOn, flights: flightsOn,
-      aurora: auroraOn, clouds: cloudsOn, stars: starsOn, graticule: graticuleOn,
+      labels: labelsOn, radar: radarOn, quakes: pointLayers.quakes.on, flights: pointLayers.flights.on,
+      aurora: pointLayers.aurora.on, clouds: cloudsOn, stars: starsOn, graticule: graticuleOn,
     };
     document.querySelectorAll<HTMLButtonElement>('.layer-btn[data-layer]').forEach((btn) => {
       const active = Boolean(state[btn.dataset.layer ?? '']);
@@ -1254,9 +1343,11 @@ export async function startApp(): Promise<void> {
   const toggleLayer = (name: string) => {
     if (name === 'labels') { labelsOn = !labelsOn; earth?.setLabelsVisible(labelsOn); }
     if (name === 'radar') { radarOn = !radarOn; syncRadar(); }
-    if (name === 'quakes') { quakesOn = !quakesOn; void earth?.setQuakesVisible(quakesOn); }
-    if (name === 'flights') { flightsOn = !flightsOn; void earth?.setFlightsVisible(flightsOn); }
-    if (name === 'aurora') { auroraOn = !auroraOn; void earth?.setAuroraVisible(auroraOn); }
+    if (name === 'quakes' || name === 'flights' || name === 'aurora') {
+      const feed = pointLayers[name];
+      feed.on = !feed.on;
+      feed.sync();
+    }
     if (name === 'clouds') { cloudsOn = !cloudsOn; earth?.setCloudsVisible(cloudsOn); }
     if (name === 'stars') { starsOn = !starsOn; earth?.setStarsVisible(starsOn); }
     if (name === 'graticule') { graticuleOn = !graticuleOn; earth?.setGraticuleVisible(graticuleOn); }
@@ -1266,9 +1357,6 @@ export async function startApp(): Promise<void> {
     btn.addEventListener('click', () => toggleLayer(btn.dataset.layer ?? ''));
   });
   syncLayers();
-  window.setInterval(() => { if (flightsOn) void earth?.setFlightsVisible(true); }, 60_000);
-  window.setInterval(() => { if (quakesOn) void earth?.setQuakesVisible(true); }, 600_000);
-  window.setInterval(() => { if (auroraOn) void earth?.setAuroraVisible(true); }, 600_000);
   const applyQuality = () => {
     earth?.setQuality(highQuality);
     els.qualityToggle.textContent = highQuality ? '4K ✓' : '4K';
@@ -1567,6 +1655,7 @@ export async function startApp(): Promise<void> {
     lang = els.lang.value as Lang;
     applyLanguage(lang);
     paintRadar();
+    feedList.forEach(feed => feed.paint());
     modelViewer.translate();
     surfaceImagery.localize();
     solarViewer.localize();
@@ -1869,20 +1958,12 @@ export async function startApp(): Promise<void> {
       earth?.setGraticuleVisible(graticuleOn);
       try { localStorage.setItem('orbit-watch-graticule', graticuleOn ? 'on' : 'off'); } catch { /* ignore */ }
     }
-    if (event.key === 'u' || event.key === 'U') {
-      auroraOn = !auroraOn;
-      void earth?.setAuroraVisible(auroraOn);
-    }
-    if (event.key === 'j' || event.key === 'J') {
-      flightsOn = !flightsOn;
-      void earth?.setFlightsVisible(flightsOn);
-    }
-    if (event.key === 'e' || event.key === 'E') {
-      quakesOn = !quakesOn;
-      void earth?.setQuakesVisible(quakesOn);
-    }
-    if (event.key === 'v' || event.key === 'V') {
-      if (!event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) toggleLayer('radar');
+    if (!event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const key = event.key.toLowerCase();
+      if (key === 'u') toggleLayer('aurora');
+      if (key === 'j') toggleLayer('flights');
+      if (key === 'e') toggleLayer('quakes');
+      if (key === 'v') toggleLayer('radar');
     }
     if (/^[1-9]$/.test(event.key) && earth) {
       const slot = `orbit-watch-view-${event.key}`;
@@ -2861,6 +2942,7 @@ export async function startApp(): Promise<void> {
   const shellCovered = () => starlinkIds.length > 0 && tonight.isStandaloneListOpen();
   const paintLayers = () => {
     if (radarOn) syncRadar();
+    syncFeeds();
     if (shellCovered()) return;
     const parts: string[] = [];
     if (starlinkPhase === 'loading' && starlinkStatusText) parts.push(starlinkStatusText);

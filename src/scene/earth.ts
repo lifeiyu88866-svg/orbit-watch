@@ -1,3 +1,4 @@
+import type { Feed, FeedPoint } from '../data/point-feeds';
 import type { Radar } from './radar';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -1527,111 +1528,41 @@ export class EarthView {
     if (layer) this.scene.add(layer.mesh);
   }
 
-  async setQuakesVisible(on: boolean): Promise<number> {
-    const request = ++this.quakeRevision;
-    if (this.quakePoints) {
-      this.scene.remove(this.quakePoints);
-      this.quakePoints.geometry.dispose();
-      this.quakePoints.material.dispose();
-      this.quakePoints = null;
-    }
-    if (!on) return 0;
-    try {
-      const data = await (await fetch(
-        'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson')).json();
-      if (request !== this.quakeRevision) return 0;
-      const features = data?.features ?? [];
-      const positions = new Float32Array(features.length * 3);
-      const colors = new Float32Array(features.length * 3);
-      features.forEach((f: any, i: number) => {
-        const [lon, lat] = f.geometry.coordinates;
-        const v = vec3(lat, lon, 0);
-        const len = Math.hypot(v.x, v.y, v.z) || 1;
-        positions.set([(v.x / len) * 1.008, (v.y / len) * 1.008, (v.z / len) * 1.008], i * 3);
-        const mag = f.properties.mag ?? 4.5;
-        const c = mag >= 6 ? [1, 0.15, 0.1] : mag >= 5.5 ? [1, 0.45, 0.1] : [1, 0.8, 0.25];
-        colors.set(c, i * 3);
-      });
-      const geom = new THREE.BufferGeometry();
-      geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      this.quakePoints = new THREE.Points(geom, new THREE.PointsMaterial({
-        size: 0.018, vertexColors: true, transparent: true, opacity: 0.95,
-        depthWrite: false, blending: THREE.AdditiveBlending,
-      }));
-      this.quakePoints.frustumCulled = false;
-      this.scene.add(this.quakePoints);
-      return features.length;
-    } catch { return 0; }
-  }
+  private readonly feedPoints: Partial<Record<Feed, THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>>> = {};
 
-  async setFlightsVisible(on: boolean): Promise<number> {
-    const request = ++this.flightRevision;
-    if (this.flightPoints) {
-      this.scene.remove(this.flightPoints);
-      this.flightPoints.geometry.dispose();
-      this.flightPoints.material.dispose();
-      this.flightPoints = null;
+  setFeedPoints(key: Feed, points: FeedPoint[] = []): void {
+    const old = this.feedPoints[key];
+    if (old) {
+      this.scene.remove(old);
+      old.geometry.dispose();
+      old.material.dispose();
+      delete this.feedPoints[key];
     }
-    if (!on) return 0;
-    try {
-      const data = await (await fetch('https://opensky-network.org/api/states/all')).json();
-      if (request !== this.flightRevision) return 0;
-      const states = (data?.states ?? []).filter((st: any) => st[5] != null && st[6] != null && !st[8]);
-      const positions = new Float32Array(states.length * 3);
-      states.forEach((st: any, i: number) => {
-        const v = vec3(st[6], st[5], 0);
-        const len = Math.hypot(v.x, v.y, v.z) || 1;
-        const r = 1.012 + Math.min(0.02, (st[7] ?? 0) / 600000);
-        positions.set([(v.x / len) * r, (v.y / len) * r, (v.z / len) * r], i * 3);
-      });
-      const geom = new THREE.BufferGeometry();
-      geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      this.flightPoints = new THREE.Points(geom, new THREE.PointsMaterial({
-        size: 0.008, color: 0x7fd4ff, transparent: true, opacity: 0.9,
-        depthWrite: false, blending: THREE.AdditiveBlending,
-      }));
-      this.flightPoints.frustumCulled = false;
-      this.scene.add(this.flightPoints);
-      return states.length;
-    } catch { return 0; }
-  }
-
-  async setAuroraVisible(on: boolean): Promise<number> {
-    const request = ++this.auroraRevision;
-    if (this.auroraPoints) {
-      this.scene.remove(this.auroraPoints);
-      this.auroraPoints.geometry.dispose();
-      this.auroraPoints.material.dispose();
-      this.auroraPoints = null;
-    }
-    if (!on) return 0;
-    try {
-      const data = await (await fetch(
-        'https://services.swpc.noaa.gov/json/ovation_aurora_latest.json')).json();
-      if (request !== this.auroraRevision) return 0;
-      const coords = (data?.coordinates ?? []).filter((c: number[]) => c[2] >= 12);
-      const positions = new Float32Array(coords.length * 3);
-      const colors = new Float32Array(coords.length * 3);
-      coords.forEach((c: number[], i: number) => {
-        const lon = c[0] > 180 ? c[0] - 360 : c[0];
-        const v = vec3(c[1], lon, 0);
-        const len = Math.hypot(v.x, v.y, v.z) || 1;
-        positions.set([(v.x / len) * 1.03, (v.y / len) * 1.03, (v.z / len) * 1.03], i * 3);
-        const p = Math.min(1, c[2] / 60);
+    if (!points.length) return;
+    const flight = key === 'flights', quake = key === 'quakes';
+    const positions = new Float32Array(points.length * 3);
+    const colors = flight ? null : new Float32Array(positions.length);
+    points.forEach(([lon, lat, value], i) => {
+      const r = flight ? 1.012 + Math.min(0.02, value / 600000) : quake ? 1.008 : 1.03;
+      vec3(lat, lon, 0).setLength(r).toArray(positions, i * 3);
+      if (quake) {
+        colors!.set(value >= 6 ? [1, 0.15, 0.1] : value >= 5.5 ? [1, 0.45, 0.1] : [1, 0.8, 0.25], i * 3);
+      } else if (colors) {
+        const p = Math.min(1, value / 60);
         colors.set([0.2 + 0.5 * p, 1, 0.45 + 0.4 * p], i * 3);
-      });
-      const geom = new THREE.BufferGeometry();
-      geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      this.auroraPoints = new THREE.Points(geom, new THREE.PointsMaterial({
-        size: 0.02, vertexColors: true, transparent: true, opacity: 0.55,
-        depthWrite: false, blending: THREE.AdditiveBlending,
-      }));
-      this.auroraPoints.frustumCulled = false;
-      this.scene.add(this.auroraPoints);
-      return coords.length;
-    } catch { return 0; }
+      }
+    });
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    if (colors) geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const layer = new THREE.Points(geom, new THREE.PointsMaterial({
+      size: flight ? 0.008 : quake ? 0.018 : 0.02, opacity: flight ? 0.9 : quake ? 0.95 : 0.55,
+      color: flight ? 0x7fd4ff : 0xffffff, vertexColors: !!colors, transparent: true,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    layer.frustumCulled = false;
+    this.feedPoints[key] = layer;
+    this.scene.add(layer);
   }
 
   getView(): { lat: number; lon: number; dist: number } {
@@ -1675,12 +1606,6 @@ export class EarthView {
   private flyToPos: THREE.Vector3 | null = null;
   private flyStart = 0;
   labelsOn = true;
-  private quakeRevision = 0;
-  private quakePoints: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
-  private flightRevision = 0;
-  private flightPoints: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
-  private auroraRevision = 0;
-  private auroraPoints: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
   private modelOn = true;
   private cloudsOn = true;
   private atmosOn = true;
