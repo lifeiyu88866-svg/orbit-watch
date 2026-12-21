@@ -1,8 +1,33 @@
-# 太空监控中心 · ORBIT WATCH 2.5
+# 太空监控中心 · ORBIT WATCH
 
-ORBIT WATCH is a mission-control web app that draws Earth in 3D and places satellites from published orbital elements. Positions are SGP4/SDP4 propagations of [CelesTrak](https://celestrak.org/) GP data (`satellite.js` 7.2.0). The app does not invent latitudes, longitudes, pass times, station coordinates, or catalog facts.
+在三维地球上追踪国际空间站（ISS）等卫星，查看它们下次何时飞过你的城市。
 
-The design notes are in [docs/TECHNICAL_PLAN.md](docs/TECHNICAL_PLAN.md). Version 3.9 run steps are in [docs/RUN_3.0.md](docs/RUN_3.0.md). The changelog is [CHANGELOG.md](CHANGELOG.md).
+Track satellites on a 3D globe and find the next pass of the International Space Station (ISS) over your city.
+
+## 稳定版下载 / Stable downloads
+
+[Windows (.exe) · Android (.apk)](https://github.com/lifeiyu88866-svg/orbit-watch/releases/latest)
+
+在发布页的 **Assets** 下选择 Windows 便携版或 Android 安装包。开发预览可能包含尚未发布的功能。
+
+Under **Assets**, choose the portable Windows app or the Android installer. Some preview features may not be in the stable release.
+
+## 本地开发预览 / Local development preview
+
+[开发分支源码 / Preview source](https://github.com/lifeiyu88866-svg/orbit-watch/tree/cake/earth-moon-model-atlas) · [下载源码 ZIP / Download source ZIP](https://github.com/lifeiyu88866-svg/orbit-watch/archive/refs/heads/cake/earth-moon-model-atlas.zip)
+
+推荐使用 [Node.js 24](https://nodejs.org/) 和随附的 npm。解压源码，在含有 `package.json` 的目录打开终端，依次运行以下命令。
+
+Use Node.js 24 with its bundled npm. Extract the source ZIP, open a terminal in the folder containing `package.json` and run both commands in order.
+
+```sh
+npm ci
+npm start
+```
+
+终端显示本地地址后，保持终端开启，访问 <http://127.0.0.1:4173>。首次打开默认选中国际空间站（ISS，NORAD 25544）。**内置快照** 表示当前使用随应用提供的轨道数据。
+
+When the local address appears, leave the terminal open and visit <http://127.0.0.1:4173>. The first visit opens with the ISS (NORAD 25544) selected. **BUNDLED** means the app is using the orbital data shipped with it.
 
 ## Solar system atlas / 太阳系
 
@@ -47,6 +72,8 @@ Open the gallery to rotate any of the 13 assets, choose front/top/side views, an
 
 ## Data
 
+Positions are SGP4/SDP4 propagations of [CelesTrak](https://celestrak.org/) GP data (`satellite.js` 7.2.0). The app does not invent latitudes, longitudes, pass times, station coordinates, or catalog facts.
+
 | Input | Source |
 | --- | --- |
 | Orbital elements | CelesTrak GP, `https://celestrak.org/NORAD/elements/gp.php`, OMM JSON |
@@ -63,34 +90,6 @@ On startup the app shows the bundled snapshot immediately and says so, then repl
 Each line includes the TLE epoch and how old it is. If the epoch is older than 72 hours, the banner says the elements are stale. Pass times are still computed from those elements. If a city cannot be resolved, or SGP4 cannot propagate the satellite, the panel says so and does not show times.
 
 A browser run on 12 December 2026 loaded live ISS elements with epoch `2026-12-12 10:05:20 UTC` and resolved 北京 to GeoNames 1816670 (39.90750 N, 116.39723 E, `Asia/Shanghai`). The pass list then showed upcoming ISS passes with local and UTC times. Those clock times change whenever the elements or the simulation clock change.
-
-## Install and run on Windows
-
-1. Install Node.js 20 LTS or newer from [https://nodejs.org](https://nodejs.org). The installer adds `node` and `npm` to your PATH.
-2. Unzip or clone this project.
-3. Open **Command Prompt** or **PowerShell** in the project folder.
-4. Install and start the dev server:
-
-```bat
-npm install
-npm run dev
-```
-
-5. Open Chrome or Edge at [http://127.0.0.1:5173](http://127.0.0.1:5173).
-
-If Windows Firewall asks about Node, allow it on private networks. Leave the terminal window open while you use the app.
-
-To build and serve the production files on port 4173:
-
-```bat
-npm start
-```
-
-Then open [http://127.0.0.1:4173](http://127.0.0.1:4173). `npm start` also proxies Nominatim so city names that are not in the bundled list can still be resolved.
-
-Do not open `index.html` from the File Explorer. The page needs the dev server for modules and for the data files.
-
-The same commands work on macOS and Linux.
 
 ## How to use it
 
@@ -118,8 +117,6 @@ Vitest checks:
 
 `npm run prepare-data` rebuilds the city list and downloads a CelesTrak snapshot into `public/data/`. It reuses a cached GeoNames extract if available. You do not need to run it to use the app.
 
-Screenshots from a live browser run are in `docs/screenshots/`.
-
 ## Limits
 
 - SGP4 is a propagation of a TLE, not a GPS feed from the spacecraft. Accuracy falls off after a few days, which is why the epoch age is always shown.
@@ -138,15 +135,16 @@ Screenshots from a live browser run are in `docs/screenshots/`.
 - Earth images: NASA Visible Earth (Blue Marble, Earth at Night).
 - Propagation: `satellite.js` (MIT), Vallado SGP4.
 
-## 在 Windows 上运行
+## 使用提示
 
-1. 安装 Node.js 20 或更高版本：https://nodejs.org
-2. 在项目目录打开命令提示符或 PowerShell。
-3. 执行 `npm install`，然后 `npm run dev`。
-4. 用 Chrome 或 Edge 打开 http://127.0.0.1:5173 。不要直接双击 `index.html`。
-5. 在右侧输入 `北京`、`上海` 或 `新加坡`，点“解析”。过境列表给出升起、最高点、落下、时长和最大仰角，同时显示当地时间和 UTC。倒计时旁边写明根数是实时、缓存还是内置快照，以及 TLE 历元。查不到的城市会明确提示，不会编造时间。
-6. “星链”从 CelesTrak 加载真实星链根数并分批绘制。“分布图”显示已加载卫星的经纬度。“地面站”使用 SatNOGS 站点；加载失败会写明状态，并在有快照时标明快照时间。“回放”沿 SGP4 历史轨迹播放。“卫星资料库”只显示轨道根数和 CelesTrak SATCAT 里实际有的字段，没有的字段标为未知。
+- 在右侧输入 `北京`、`上海` 或 `新加坡`，点“解析”。过境列表给出升起、最高点、落下、时长和最大仰角，同时显示当地时间和 UTC。倒计时旁边写明根数是实时、缓存还是内置快照，以及 TLE 历元。查不到的城市会明确提示，不会编造时间。
+- “星链”从 CelesTrak 加载真实星链根数并分批绘制。“分布图”显示已加载卫星的经纬度。“地面站”使用 SatNOGS 站点；加载失败会写明状态，并在有快照时标明快照时间。“回放”沿 SGP4 历史轨迹播放。“卫星资料库”只显示轨道根数和 CelesTrak SATCAT 里实际有的字段，没有的字段标为未知。
 
-## Desktop app
+## 开发说明 / Development notes
 
-Windows portable build: download `ORBIT-WATCH-<version>-windows.exe` from GitHub Releases and double-click. Desktop, Android and web share the same version number and codebase. Android: download `ORBIT-WATCH-<version>-android.apk` from GitHub Releases and install (allow installs from your browser if prompted). Build locally with `npm run dist:win`.
+- `npm start` 会构建并启动本地服务，也会转发 Nominatim 城市查询。请通过本地地址访问，勿直接打开 `index.html`。
+- `npm start` builds and serves the app locally and proxies Nominatim city lookups. Open the local URL instead of double-clicking `index.html`.
+- `npm run dev` — 开发时自动刷新 / Hot reload at `http://127.0.0.1:5173` by default.
+- `npm run dist:win` — 本地构建 Windows 便携版 / Build the portable Windows app locally.
+
+[Design notes](docs/TECHNICAL_PLAN.md) · [Earlier run notes](docs/RUN_3.0.md) · [Changelog](CHANGELOG.md)
