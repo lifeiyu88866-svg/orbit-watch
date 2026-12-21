@@ -443,6 +443,8 @@ export function mountTonight(hooks: Hooks) {
     cityResults.replaceChildren();
     targetResults.replaceChildren();
     localize();
+    // Give the native dialog the right return target even when a tap didn't focus it.
+    opener.focus({preventScroll: true});
     dialog.showModal();
     restorePlace();
     void refresh();
@@ -457,7 +459,11 @@ export function mountTonight(hooks: Hooks) {
     if (plans.isStandaloneOpen()) return;
     guide.close();
     plans.close();
-    if (!handingOff) opener.focus({preventScroll: true});
+    // Native focus restoration and the user's next Tab can both precede this event.
+    const lostFocus = () => document.activeElement === document.body || dialog.contains(document.activeElement);
+    if (handingOff || dialog.open || !lostFocus()) return;
+    opener.focus({preventScroll: true});
+    if (lostFocus()) (opener === open ? document.getElementById('observe-shortcut') : open)?.focus();
   });
   localize();
 
