@@ -211,8 +211,8 @@ button { cursor: pointer; }
 #app.console-hide-left.console-hide-right { grid-template-columns: 0 minmax(0, 1fr) 0; }
 #app.console-hide-time { --time-row: 0px; }
 #app.console-hide-left #left,
-#app.console-hide-right #right,
-#app.console-hide-time #timebar { visibility: hidden; }
+#app.console-hide-right #right { visibility: hidden; }
+#app.console-hide-time #timebar { display: none; }
 .library-body { display: grid; grid-template-columns: 140px 1fr; gap: 4px 8px; font-size: 12px; }
 .library-body dt { color: var(--muted); }
 .library-body dd { margin: 0; }
@@ -341,6 +341,7 @@ body.region .mode-fields label.sky-only { display: none; }
 #timebar {
   grid-area: time;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 0 12px;
@@ -350,6 +351,9 @@ body.region .mode-fields label.sky-only { display: none; }
 #scrub { flex: 1; accent-color: var(--cyan); min-width: 80px; }
 .spin { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
 .clock { min-width: 210px; text-align: right; }
+@media (width > 1100px) {
+  .clock { margin-inline-start: auto; }
+}
 #clock { font-size: 14px; }
 #clock-mode { font-size: 11px; letter-spacing: 0.12em; color: var(--amber); }
 #clock-mode.live { color: var(--ok); }
@@ -581,7 +585,6 @@ body.solid #city-go, body.solid .step {
 
 @media (max-width: 1100px) {
   #app > * { min-width: 0; }
-  #timebar { flex-wrap: wrap; }
 }
 
 /* On phones the Earth–Moon controls occupy their own row, not the canvas. */

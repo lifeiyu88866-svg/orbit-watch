@@ -148,8 +148,7 @@ async function run(width, height, locale, fallback = false) {
         const m = await metrics();
         console.log(w,l,m);
         if (!before) {
-          // Known timeline overflow at 1101, measured separately on the old build.
-          assert(m.inside && m.height === 44 && m.overflow <= (w === 1101 ? {zh:0,fr:42,ru:74}[l] : 0));
+          assert(m.inside && m.height === 44 && m.overflow === 0);
           await p.waitForFunction(() => {
             const b = document.querySelector('#view-track.on').getBoundingClientRect();
             return [b.x+3,b.right-3].every(x => document.elementFromPoint(x,b.y+22)?.id === 'view-track');
