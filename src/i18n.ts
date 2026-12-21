@@ -399,6 +399,14 @@ export function detectLanguage(): Lang {
 export function applyLanguage(lang: Lang): void {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
   const zh = lang === 'zh';
+  const [prev, next] = {
+    zh: ['向左查看更多视图', '向右查看更多视图'], en: ['Scroll views left', 'Scroll views right'],
+    ja: ['表示を左へ', '表示を右へ'], ko: ['보기 왼쪽으로', '보기 오른쪽으로'],
+    ru: ['Прокрутить виды влево', 'Прокрутить виды вправо'], es: ['Ver vistas anteriores', 'Ver más vistas'],
+    pt: ['Ver vistas anteriores', 'Ver mais vistas'], fr: ['Vues précédentes', 'Vues suivantes'],
+  }[lang];
+  document.getElementById('view-prev')?.setAttribute('aria-label', prev);
+  document.getElementById('view-next')?.setAttribute('aria-label', next);
   const refresh = document.getElementById('refresh');
   if (refresh) refresh.title = translate(lang, 'refresh');
   document.getElementById('scrub')?.setAttribute('aria-label', zh ? '模拟时间' : 'Simulation time');

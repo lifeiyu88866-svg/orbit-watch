@@ -128,17 +128,21 @@
         <canvas id="globe"></canvas>
         <canvas id="distro" hidden></canvas>
         <div id="labels"></div>
-        <div id="view-bar">
-          <button id="tonight-open" class="ghost tonight-open" type="button" aria-haspopup="dialog" aria-controls="tonight-dialog">Tonight’s sky</button>
-          <button id="observe-shortcut" class="ghost" type="button" aria-haspopup="dialog" aria-controls="observe-dialog">Observing list</button>
-          <button id="view-globe" class="ghost on" type="button" data-i18n="viewGlobe">Globe</button>
-          <button id="surface-open" class="ghost surface-open" type="button" aria-haspopup="dialog" aria-controls="surface-dialog">Street imagery</button>
-          <button id="solar-open" class="ghost solar-open" type="button" aria-haspopup="dialog" aria-controls="solar-dialog">Solar system</button>
-          <button id="view-distro" class="ghost" type="button" data-i18n="viewDistro">Distribution</button>
-          <button id="view-density" class="ghost" type="button" data-i18n="density">Density</button>
-          <button id="view-track" class="ghost" type="button" data-i18n="groundTrack">Ground track</button>
-          <button id="toggle-starlink" class="ghost" type="button" data-i18n="starlink">Starlink</button>
-          <button id="toggle-stations" class="ghost" type="button" data-i18n="stations">Stations</button>
+        <div id="view-strip">
+          <button id="view-prev" type="button" aria-controls="view-bar" hidden></button>
+          <div id="view-bar">
+            <button id="tonight-open" class="ghost tonight-open" type="button" aria-haspopup="dialog" aria-controls="tonight-dialog">Tonight’s sky</button>
+            <button id="observe-shortcut" class="ghost" type="button" aria-haspopup="dialog" aria-controls="observe-dialog">Observing list</button>
+            <button id="view-globe" class="ghost on" type="button" data-i18n="viewGlobe">Globe</button>
+            <button id="surface-open" class="ghost surface-open" type="button" aria-haspopup="dialog" aria-controls="surface-dialog">Street imagery</button>
+            <button id="solar-open" class="ghost solar-open" type="button" aria-haspopup="dialog" aria-controls="solar-dialog">Solar system</button>
+            <button id="view-distro" class="ghost" type="button" data-i18n="viewDistro">Distribution</button>
+            <button id="view-density" class="ghost" type="button" data-i18n="density">Density</button>
+            <button id="view-track" class="ghost" type="button" data-i18n="groundTrack">Ground track</button>
+            <button id="toggle-starlink" class="ghost" type="button" data-i18n="starlink">Starlink</button>
+            <button id="toggle-stations" class="ghost" type="button" data-i18n="stations">Stations</button>
+          </div>
+          <button id="view-next" type="button" aria-controls="view-bar" hidden></button>
         </div>
         <button id="models-open" type="button" aria-haspopup="dialog" aria-controls="models-dialog">3D model gallery</button>
         <button id="lunar-open" class="ghost" type="button" aria-controls="lunar-panel" aria-pressed="false">Earth–Moon</button>

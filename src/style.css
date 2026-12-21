@@ -116,15 +116,38 @@ button { cursor: pointer; }
 #globe { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 #distro { position: absolute; inset: 0; width: 100%; height: 100%; background: #071018; }
-#view-bar {
+#view-strip {
   position: absolute;
   top: 10px;
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 12px);
   z-index: 4;
 }
+#view-bar {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+#view-bar::-webkit-scrollbar { display: none; }
+#view-bar button { flex: none; white-space: nowrap; min-height: 44px; min-width: 44px; }
+#view-strip > button {
+  position: absolute; top: 0; z-index: 1;
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 1px solid var(--cyan); background: #092538; color: var(--cyan);
+}
+#view-prev { left: 0; }
+#view-next { right: 0; }
+#view-strip > button::before {
+  content: ""; display: block; margin: auto; width: 10px; height: 10px;
+  border: solid currentColor; border-width: 2px 2px 0 0; transform: translateX(-2px) rotate(45deg);
+}
+#view-prev::before { rotate: 180deg; }
+#view-strip #view-bar button:focus-visible, #view-strip > button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 #view-bar .on { border-color: var(--cyan); color: var(--cyan); }
 .station-card {
   position: absolute;
@@ -559,8 +582,6 @@ body.solid #city-go, body.solid .step {
 @media (max-width: 1100px) {
   #app > * { min-width: 0; }
   #timebar { flex-wrap: wrap; }
-  #view-bar { width: max-content; max-width: calc(100% - 16px); overflow-x: auto; padding-bottom: 3px; }
-  #view-bar button { flex: 0 0 auto; white-space: nowrap; }
 }
 
 /* On phones the Earth–Moon controls occupy their own row, not the canvas. */

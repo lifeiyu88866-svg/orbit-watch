@@ -68,6 +68,65 @@ function must<T extends HTMLElement>(id: string): T {
   return element as T;
 }
 
+function mountViewBar() {
+  const bar = must('view-bar');
+  const prev = must<HTMLButtonElement>('view-prev');
+  const next = must<HTMLButtonElement>('view-next');
+  const items = [...bar.querySelectorAll('button')];
+  const edge = 48; // 44px control plus a 4px gap
+  const end = (b: HTMLElement) => b.offsetLeft + b.offsetWidth;
+  const update = () => {
+    const x = Math.round(bar.scrollLeft), width = bar.clientWidth;
+    const left = x <= 0 ? 0 : edge, right = x + width >= bar.scrollWidth ? 0 : edge;
+    // Don't clip the outermost label for a fractional pixel of offsetWidth rounding.
+    const visible = items.filter(b => (!left || b.offsetLeft >= x + left) && (!right || end(b) <= x + width - right));
+    const first = visible[0], last = visible.at(-1);
+    const from = first && left ? first.offsetLeft - x : left;
+    const to = last && right ? width + x - end(last) : right;
+    prev.hidden = !left;
+    next.hidden = !right;
+    bar.style.clipPath = `inset(0 ${to}px 0 ${from}px)`;
+    return first;
+  };
+  const reveal = (item: HTMLElement) => {
+    const left = item.offsetLeft - edge;
+    const right = end(item) + edge - bar.clientWidth;
+    if (left < bar.scrollLeft) bar.scrollLeft = left;
+    else if (right > bar.scrollLeft) bar.scrollLeft = right;
+    update();
+  };
+  const page = (forward: boolean) => {
+    const x = Math.round(bar.scrollLeft);
+    const item = forward
+      ? items.find(b => end(b) > x + bar.clientWidth - edge)
+      : [...items].reverse().find(b => b.offsetLeft < x + edge);
+    if (!item) return;
+    bar.scrollLeft = forward ? item.offsetLeft - edge : end(item) + edge - bar.clientWidth;
+    update();
+    if (forward ? next.hidden : prev.hidden) item.focus({ preventScroll: true });
+  };
+  prev.onclick = () => page(false);
+  next.onclick = () => page(true);
+  bar.addEventListener('scroll', update);
+  bar.addEventListener('scrollend', () => {
+    // A swipe can stop between two long translations with neither fully visible.
+    if (update()) return;
+    const middle = items.find(b => end(b) >= bar.scrollLeft + bar.clientWidth / 2);
+    if (middle) reveal(middle);
+  });
+  for (const item of items) {
+    item.addEventListener('focus', () => reveal(item));
+    item.addEventListener('click', () => reveal(item));
+  }
+  const resize = new ResizeObserver(() => {
+    const active = bar.querySelector<HTMLElement>(':focus') ?? bar.querySelector<HTMLElement>('[id^="view-"].on');
+    if (active) reveal(active);
+    else update();
+  });
+  resize.observe(bar);
+  items.forEach(item => resize.observe(item));
+}
+
 export async function startApp(): Promise<void> {
   const els = {
     pill: must<HTMLButtonElement>('status-pill'),
@@ -196,6 +255,7 @@ export async function startApp(): Promise<void> {
     hud: must<HTMLDivElement>('hud'),
   };
 
+  mountViewBar();
   let lang = detectLanguage();
   applyLanguage(lang);
   let earth: EarthView | null = null;
