@@ -50,7 +50,7 @@ Open the gallery to rotate any of the 13 assets, choose front/top/side views, an
 | Input | Source |
 | --- | --- |
 | Orbital elements | CelesTrak GP, `https://celestrak.org/NORAD/elements/gp.php`, OMM JSON |
-| Cities | GeoNames `cities15000` (CC BY 4.0), including 北京, 上海, and 新加坡 |
+| Cities | [GeoNames `cities15000`](https://download.geonames.org/export/dump/cities15000.zip) (CC BY 4.0), including 北京, 上海, and 新加坡 |
 | Cities not in that list | OpenStreetMap Nominatim, labeled as OSM |
 | Earth imagery | NASA Blue Marble and Earth at Night |
 
@@ -116,14 +116,14 @@ Vitest checks:
 - Synthetic rise / culmination / set, a window that must not invent a rise and set, and real ISS passes over the Beijing record.
 - Live versus bundled versus missing element wording.
 
-`npm run prepare-data` downloads a fresh GeoNames extract and CelesTrak snapshot into `public/data/`. You do not need to run it to use the app.
+`npm run prepare-data` rebuilds the city list and downloads a CelesTrak snapshot into `public/data/`. It reuses a cached GeoNames extract if available. You do not need to run it to use the app.
 
 Screenshots from a live browser run are in `docs/screenshots/`.
 
 ## Limits
 
 - SGP4 is a propagation of a TLE, not a GPS feed from the spacecraft. Accuracy falls off after a few days, which is why the epoch age is always shown.
-- The bundled city list is GeoNames populated places above about 15,000 people. Smaller places go to Nominatim, which needs a network and can be rate-limited.
+- [GeoNames defines `cities15000`](https://download.geonames.org/export/dump/readme.txt) as cities with more than 15,000 residents or capitals of any size. If a name is missing from the offline index, lookup can fall back to Nominatim, which needs a network and can be rate-limited.
 - CelesTrak rejected the group name `noaa` when this snapshot was built. Weather satellites are in the `weather` group instead.
 - Starlink and the active catalog are large. The globe stays interactive, but background markers update a few times a second rather than every frame.
 - Fullscreen uses the browser Fullscreen API. The window fills the screen only when the browser is allowed to do that.
@@ -133,7 +133,7 @@ Screenshots from a live browser run are in `docs/screenshots/`.
 
 - Application code: use and modify it with this repository.
 - Orbital elements: CelesTrak.
-- Cities: GeoNames, [CC BY 4.0](https://creativecommons.org/licenses/by/1.0/).
+- The offline city list is adapted from [GeoNames](https://www.geonames.org/) `cities15000` under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Orbit Watch [selects fields, rounds coordinates and filters alternate names](docs/TECHNICAL_PLAN.md#cities).
 - Online geocoding: © OpenStreetMap contributors, via Nominatim.
 - Earth images: NASA Visible Earth (Blue Marble, Earth at Night).
 - Propagation: `satellite.js` (MIT), Vallado SGP4.
