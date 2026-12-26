@@ -67,7 +67,7 @@ try {
   await activate(routeButton);
   assert(await desktopRoute.isHidden());
   const event = p.waitForEvent('download');
-  await activate(cards.first().getByRole('button',{name:'下载日历提醒'}));
+  await activate(cards.first().getByRole('button',{name:'下载日历事件'}));
   assert.match((await event).suggestedFilename(), /^orbit-watch-25544-.*\.ics$/);
   await activate(cards.first().getByRole('button',{name:'地球仪预演'}));
   assert(await p.locator('#tonight-dialog').isHidden());

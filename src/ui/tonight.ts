@@ -161,8 +161,8 @@ export function mountTonight(hooks: Hooks) {
     });
   }
 
-  const download = (row: TonightPass, label: string) => {
-    const ics = passesToIcs({ satelliteName: row.name, noradId: row.noradId, observerLabel: label, passes: [row.pass], nowMs: Date.now() });
+  const download = (row: TonightPass, site: Site) => {
+    const ics = passesToIcs({ satelliteName: row.name, noradId: row.noradId, site, passes: [row.pass], nowMs: Date.now() });
     const href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = href;
@@ -294,7 +294,7 @@ export function mountTonight(hooks: Hooks) {
         hooks.preview(noradId, pass.culminationMs, place);
       }));
       if (pass.riseMs != null && pass.riseMs >= now && pass.setMs != null) {
-        links.append(action(t('下载日历提醒', 'Download calendar event'), () => download(row, place.label)));
+        links.append(action(t('下载日历事件', 'Download calendar event'), () => download(row, place)));
       }
       card.append(main, links, saveNote, route);
       results.append(card);

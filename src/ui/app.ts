@@ -1576,7 +1576,7 @@ export async function startApp(): Promise<void> {
     const ics = passesToIcs({
       satelliteName: entry.name,
       noradId: entry.noradId,
-      observerLabel: view.label,
+      site: view,
       passes: shown(forecast),
       nowMs: Date.now(),
     });
