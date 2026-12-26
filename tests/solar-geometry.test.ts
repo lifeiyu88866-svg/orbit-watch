@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
@@ -21,6 +22,15 @@ describe('solar geometry', () => {
     const uv = mesh.getAttribute('uv');
     expect(uv.getX(i)).toBeCloseTo(.5);
     expect(uv.getY(i)).toBeCloseTo(.75);
+  });
+
+  it('preserves the audited Miranda mosaic including every no-data gap', () => {
+    // Pin the exact file rebuilt from USGS I-1920 (docs/SOLAR_ATLAS.md).
+    // Equal pixel counts can hide swapped coverage. Registration is checked separately.
+    const webp = readFileSync(new URL('../public/textures/solar/miranda.webp', import.meta.url));
+    expect(createHash('sha256').update(webp).digest('hex')).toBe(
+      '72f2f192609e4ec94620b7884d85dbb80bff5d686e3bfcedf70fb8876881e375',
+    );
   });
 
   it('registers Mars MOLA eastward at planetocentric latitude', () => {
