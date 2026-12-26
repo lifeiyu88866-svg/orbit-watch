@@ -1,4 +1,4 @@
-import type { City, Pass } from '../types';
+import type { City, Pass, SatEntry } from '../types';
 import type { PassForecast } from '../orbit/passes';
 import { lookAt, nextPassCountdown } from '../orbit/passes';
 import { asNumber, decayRisk, meanElements, periodMinutes } from '../orbit/metrics';
@@ -8,7 +8,7 @@ import { binDensity, type DensityCell } from '../orbit/density';
 import { groundProjection } from '../orbit/groundtrack';
 import { compareLegacySets, downsampleSets, loadLegacyArchive, summarizeLegacySets, yearlyFirstSets, type TleSet } from '../orbit/legacy';
 import { sampleHistory } from '../orbit/history';
-import { runForecast, runPlan } from '../orbit/plan-run';
+import { runForecast, runPlan, type RunPlanOptions } from '../orbit/plan-run';
 import { mountTonight } from './tonight';
 import { isSunlit, sunDirectionEci } from '../orbit/visibility';
 import { sampleSkyPath, sampleSkyTrack, skyPointXY } from '../orbit/sky';
@@ -337,8 +337,17 @@ export async function startApp(): Promise<void> {
   let covered = false;
   let lastPausedSim = Number.NaN;
   let passToken = 0;
-  let lastForecast: PassForecast | null = null;
-  let lastView: PlaceView | null = null;
+  let pendingPasses = false;
+  let prediction: { entry: SatEntry; site: Observer; view: PlaceView; options: RunPlanOptions; forecast: PassForecast } | null = null;
+  const exportPasses = must<HTMLButtonElement>('pass-ics');
+  const remindPass = must<HTMLButtonElement>('pass-remind');
+  let remindTimer: number | null = null;
+  let reminderRequest = 0;
+  const cancelReminder = () => {
+    reminderRequest++;
+    if (remindTimer != null) window.clearTimeout(remindTimer);
+    remindTimer = null;
+  };
   let trackKey = '';
   let trackAt = 0;
   let groupSig = '';
@@ -536,15 +545,24 @@ export async function startApp(): Promise<void> {
       : `Sky chart (first shown pass): zenith at centre, horizon at rim, north up, east right; ${pass.visibleLikely ? 'green = likely visible' : 'blue = geometric pass'}, pink dot culmination ${formatNumber(pass.maxElevationDeg, 1)}°.`;
   };
 
+  // A forecast keeps its displayed reference time as the clock ticks. Explicit jumps reschedule it.
+  const currentPrediction = () => {
+    if (!prediction || prediction.entry !== catalog.byId.get(selectedId) || prediction.site !== observer) return null;
+    const { options } = prediction;
+    return options.mode === (els.modeRegion.checked ? 'region' : 'sky')
+      && options.minElevationDeg === Number(els.minEl.value) && options.radiusKm === Number(els.radius.value)
+      && options.windowHours === Number(els.window.value) ? prediction : null;
+  };
+  const shown = (forecast: PassForecast) => els.visibleOnly.checked
+    ? forecast.passes.filter(pass => pass.visibleLikely) : forecast.passes;
+
   const paintPassCountdown = () => {
-    if (!lastForecast?.ok) {
+    const result = currentPrediction();
+    if (!result) {
       els.passCountdown.textContent = '';
       return;
     }
-    const shown = els.visibleOnly.checked
-      ? lastForecast.passes.filter((pass) => pass.visibleLikely)
-      : lastForecast.passes;
-    const inMs = nextPassInMs(shown, Date.now());
+    const inMs = nextPassInMs(shown(result.forecast), Date.now());
     els.passCountdown.textContent = inMs == null
       ? ''
       : lang === 'zh'
@@ -553,35 +571,29 @@ export async function startApp(): Promise<void> {
   };
   window.setInterval(paintPassCountdown, 1000);
   const paintPasses = () => {
-    const view = lastView;
+    const result = currentPrediction();
+    exportPasses.disabled = remindPass.disabled = !result;
+    paintPassCountdown();
     els.passList.replaceChildren();
     els.skyChart.hidden = true;
     els.skyLegend.textContent = '';
-    if (!view) {
-      els.passMeta.textContent = translate(lang, 'noCity');
+    if (!result) {
+      els.passMeta.textContent = translate(lang, !observer ? 'noCity' : pendingPasses ? 'calculating' : 'propagationFailed');
       return;
     }
-    if (!lastForecast) return;
-    const forecast = lastForecast;
-    if (!forecast.ok) {
-      els.passMeta.textContent = translate(lang, 'propagationFailed');
-      return;
-    }
-    const entry = catalog.byId.get(selectedId);
-    const facts = elementFacts(entry ?? null, Date.now(), {
+    const { entry, view, forecast } = result;
+    const facts = elementFacts(entry, Date.now(), {
       liveError: catalog.groupErrors.length ? catalog.groupErrors.join('; ') : null,
       pendingLive: catalog.pendingLive,
     });
     const originWord =
       facts.origin === 'live' ? 'LIVE' : facts.origin === 'cached' ? 'CACHED' : facts.origin === 'bundled' ? 'BUNDLED' : 'NO ELEMENTS';
-    const head = `${entry ? entry.name : selectedId} · ${originWord} · epoch ${facts.epochMs == null ? '—' : formatUtc(facts.epochMs)} · ${translate(lang, 'passAfter')} ${formatUtc(forecast.referenceMs)} · ${forecast.windowHours} h · ${translate(lang, 'geometric')}`;
+    const head = `${entry.name} · ${originWord} · epoch ${facts.epochMs == null ? '—' : formatUtc(facts.epochMs)} · ${translate(lang, 'passAfter')} ${formatUtc(forecast.referenceMs)} · ${forecast.windowHours} h · ${translate(lang, 'geometric')}`;
     if (!forecast.passes.length) {
       els.passMeta.textContent = `${head}\n${translate(lang, 'noPass')}`;
       return;
     }
-    const shownPasses = els.visibleOnly.checked
-      ? forecast.passes.filter((pass) => pass.visibleLikely)
-      : forecast.passes;
+    const shownPasses = shown(forecast);
     els.passMeta.textContent = els.visibleOnly.checked
       ? `${head}\n${lang === 'zh' ? `只显示可能可见：${shownPasses.length}/${forecast.passes.length} 次。` : `Likely visible only: ${shownPasses.length} of ${forecast.passes.length} passes.`}`
       : head;
@@ -643,24 +655,17 @@ export async function startApp(): Promise<void> {
 
   const schedulePasses = () => {
     const token = ++passToken;
+    prediction = null;
+    cancelReminder();
+    els.countdown.textContent = '';
+    const site = observer;
+    const view = placeOf();
+    const entry = catalog.byId.get(selectedId);
+    pendingPasses = !!(site && entry && catalog.satrecFor(entry.noradId));
+    paintPasses();
+    if (!site || !view || !entry || !pendingPasses || scrubbing) return;
     window.setTimeout(() => {
       if (token !== passToken) return;
-      const view = placeOf();
-      lastView = view;
-      if (!view) {
-        lastForecast = null;
-        paintPasses();
-        return;
-      }
-      const entry = catalog.byId.get(selectedId);
-      const satrec = entry ? catalog.satrecFor(entry.noradId) : null;
-      if (!entry || !satrec) {
-        lastForecast = null;
-        els.passMeta.textContent = translate(lang, 'propagationFailed');
-        els.passList.replaceChildren();
-        return;
-      }
-      els.passMeta.textContent = translate(lang, 'calculating');
       const item = {
         noradId: entry.noradId,
         name: entry.name,
@@ -681,10 +686,12 @@ export async function startApp(): Promise<void> {
       if (!screeningClient) screeningClient = new ScreeningClient();
       screeningClient.forecast(item, options)
         .then((result) => result.forecast)
-        .catch(() => runForecast(item, options))
+        .catch(() => token === passToken ? runForecast(item, options) : null)
+        .catch(() => null)
         .then((forecast) => {
           if (token !== passToken) return;
-          lastForecast = forecast;
+          pendingPasses = false;
+          if (forecast?.ok) prediction = { entry, site, view, options, forecast };
           paintPasses();
         });
     }, 60);
@@ -1484,7 +1491,7 @@ export async function startApp(): Promise<void> {
       }
       savePrefs();
       paintList();
-      paintPasses();
+      paintResolved();
       schedulePasses();
     });
   });
@@ -1498,7 +1505,11 @@ export async function startApp(): Promise<void> {
     try {
       const count = await catalog.searchRemote(query);
       els.loadNote.textContent = count ? '' : translate(lang, 'remoteEmpty');
-      if (/^\d+$/.test(query) && catalog.byId.has(Number(query))) selectedId = Number(query);
+      if (/^\d+$/.test(query) && catalog.byId.has(Number(query)) && selectedId !== Number(query)) {
+        selectedId = Number(query);
+        paintList();
+        schedulePasses();
+      }
     } catch (error) {
       els.loadNote.textContent = `${translate(lang, 'remoteFail')}: ${error instanceof Error ? error.message : 'error'}`;
     }
@@ -1558,17 +1569,15 @@ export async function startApp(): Promise<void> {
       void commitCity(name);
     });
   });
-  must<HTMLButtonElement>('pass-ics').addEventListener('click', () => {
-    const entry = catalog.byId.get(selectedId);
-    if (!entry || !lastForecast?.ok || !lastView) return;
-    const passes = els.visibleOnly.checked
-      ? lastForecast.passes.filter((pass) => pass.visibleLikely)
-      : lastForecast.passes;
+  exportPasses.addEventListener('click', () => {
+    const result = currentPrediction();
+    if (!result) return;
+    const { entry, view, forecast } = result;
     const ics = passesToIcs({
       satelliteName: entry.name,
       noradId: entry.noradId,
-      observerLabel: lastView.label,
-      passes,
+      observerLabel: view.label,
+      passes: shown(forecast),
       nowMs: Date.now(),
     });
     const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
@@ -1579,42 +1588,48 @@ export async function startApp(): Promise<void> {
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
-  let remindTimer: number | null = null;
-  must<HTMLButtonElement>('pass-remind').addEventListener('click', async () => {
-    const entry = catalog.byId.get(selectedId);
-    if (!entry || !lastForecast?.ok) return;
-    const passes = els.visibleOnly.checked
-      ? lastForecast.passes.filter((pass) => pass.visibleLikely)
-      : lastForecast.passes;
-    const delay = reminderDelayMs(passes, Date.now());
-    if (delay == null) {
-      els.passMeta.textContent = lang === 'zh' ? '没有未来的过境可提醒。' : 'No future pass to remind about.';
+  remindPass.addEventListener('click', async () => {
+    const result = currentPrediction();
+    if (!result) return;
+    const now = Date.now();
+    const rise = shown(result.forecast).find(pass => pass.riseMs != null && pass.riseMs > now);
+    const noRise = lang === 'zh' ? '没有未来的过境可提醒。' : 'No future pass to remind about.';
+    if (!rise || rise.riseMs == null) {
+      els.passMeta.textContent = noRise;
       return;
     }
     if (!('Notification' in window)) {
       els.passMeta.textContent = lang === 'zh' ? '此浏览器不支持通知。' : 'Notifications are not supported here.';
       return;
     }
-    const permission = await Notification.requestPermission();
+    const request = ++reminderRequest;
+    const permission = await Notification.requestPermission().catch(() => 'denied');
+    if (request !== reminderRequest || result !== currentPrediction()) return;
     if (permission !== 'granted') {
       els.passMeta.textContent = lang === 'zh' ? '通知权限未授予。' : 'Notification permission not granted.';
       return;
     }
+    const delay = reminderDelayMs([rise], Date.now());
+    if (delay == null) {
+      els.passMeta.textContent = noRise;
+      return;
+    }
     if (remindTimer != null) window.clearTimeout(remindTimer);
-    const rise = passes.find((pass) => pass.riseMs != null && pass.riseMs > Date.now());
+    const riseMs = rise.riseMs;
     remindTimer = window.setTimeout(() => {
-      new Notification(`ORBIT WATCH · ${entry.name}`, {
+      if (result !== currentPrediction() || Date.now() >= riseMs) return;
+      new Notification(`ORBIT WATCH · ${result.entry.name}`, {
         body: lang === 'zh' ? '约 5 分钟后过境，抬头看。' : 'Pass in about 5 minutes. Look up.',
       });
     }, Math.min(delay, 2_147_000_000));
     els.passMeta.textContent = lang === 'zh'
-      ? `已设置提醒：${rise?.riseMs ? formatInstant(rise.riseMs, lang) : ''} 过境前 5 分钟。页面需保持打开。`
-      : `Reminder set for 5 minutes before the ${rise?.riseMs ? formatInstant(rise.riseMs, lang) : ''} pass. Keep this page open.`;
+      ? `已设置提醒：${formatUtc(riseMs)} 过境前 5 分钟。页面需保持打开。`
+      : `Reminder set for 5 minutes before the ${formatUtc(riseMs)} pass. Keep this page open.`;
   });
-  els.visibleOnly.addEventListener('change', () => { savePrefs(); paintPasses(); });
+  els.visibleOnly.addEventListener('change', () => { cancelReminder(); savePrefs(); paintPasses(); });
   const passInputs = [els.modeSky, els.modeRegion, els.minEl, els.radius, els.window];
   for (const input of passInputs) {
-    input.addEventListener('change', () => {
+    input.addEventListener('input', () => {
       paintChrome();
       paintResolved();
       schedulePasses();
@@ -1658,6 +1673,7 @@ export async function startApp(): Promise<void> {
   });
   els.play.addEventListener('click', () => {
     playing = !playing;
+    if (!playing) schedulePasses();
     speed = Number(els.speed.value) || 60;
     if (playing && speed !== 1) followNow = false;
     paintChrome();
@@ -1691,16 +1707,19 @@ export async function startApp(): Promise<void> {
     followNow = false;
     paintChrome();
   });
-  window.addEventListener('pointerup', () => {
+  const finishScrub = () => {
     if (!scrubbing) return;
     scrubbing = false;
     schedulePasses();
-  });
+  };
+  window.addEventListener('pointerup', finishScrub);
+  window.addEventListener('pointercancel', finishScrub);
   els.scrub.addEventListener('input', () => {
     playing = false;
     followNow = false;
     simMs = centerMs - spanMs + (Number(els.scrub.value) / 10000) * 2 * spanMs;
     paintChrome();
+    schedulePasses();
   });
   const more = must<HTMLDetailsElement>('top-more');
   const display = must('display-actions');
@@ -1760,6 +1779,7 @@ export async function startApp(): Promise<void> {
   });
   window.addEventListener('hashchange', () => {
     const state = parseUrlState(window.location.hash);
+    const previousId = selectedId;
     if (state.satId && state.satId !== selectedId) {
       selectedId = state.satId;
       trackKey = '';
@@ -1773,8 +1793,8 @@ export async function startApp(): Promise<void> {
       playing = false;
       ensureSpan();
       paintChrome();
-      schedulePasses();
     }
+    if (selectedId !== previousId || state.timeMs != null) schedulePasses();
     if (state.solarBody) {
       historyEnd = historyAnchor = null;
       lastHash = '';
@@ -1998,6 +2018,7 @@ export async function startApp(): Promise<void> {
     if (event.key === ' ') {
       event.preventDefault();
       playing = !playing;
+      if (!playing) schedulePasses();
       speed = Number(els.speed.value) || speed;
       if (playing && speed !== 1) followNow = false;
       paintChrome();
@@ -2924,18 +2945,18 @@ export async function startApp(): Promise<void> {
   };
 
   const paintCountdown = () => {
-    const view = placeOf();
-    if (!view) {
+    if (!observer) {
       els.countdown.textContent = translate(lang, 'countdownNeedCity');
       return;
     }
-    if (!lastForecast || !lastForecast.ok) {
-      els.countdown.textContent = translate(lang, 'propagationFailed');
+    const result = currentPrediction();
+    if (!result) {
+      els.countdown.textContent = translate(lang, pendingPasses ? 'calculating' : 'propagationFailed');
       return;
     }
-    const facts = elementFacts(catalog.byId.get(selectedId) ?? null, Date.now(), { pendingLive: catalog.pendingLive });
+    const facts = elementFacts(result.entry, Date.now(), { pendingLive: catalog.pendingLive });
     const origin = facts.origin === 'live' ? 'LIVE' : facts.origin === 'cached' ? 'CACHED' : facts.origin === 'bundled' ? 'BUNDLED' : 'NO ELEMENTS';
-    const countdown = nextPassCountdown(lastForecast.passes, simMs);
+    const countdown = nextPassCountdown(result.forecast.passes, simMs);
     const status = document.createElement('small');
     status.textContent = `${origin} · epoch ${facts.epochMs == null ? '—' : formatUtc(facts.epochMs)}`;
     els.countdown.replaceChildren();
@@ -2949,7 +2970,7 @@ export async function startApp(): Promise<void> {
     }
     const remain = Math.max(0, Math.round((countdown.targetMs - simMs) / 1000));
     const label = countdown.phase === 'upcoming' ? translate(lang, 'countdownRise') : translate(lang, 'countdownSet');
-    const when = formatInstant(countdown.targetMs, view.tz);
+    const when = formatInstant(countdown.targetMs, result.view.tz);
     const line = `${label} ${formatDuration(remain, lang)} · ${when.local ?? when.utc}`;
     els.countdown.append(document.createTextNode(line), status);
   };
@@ -3227,6 +3248,7 @@ export async function startApp(): Promise<void> {
   };
 
   paintChrome();
+  exportPasses.disabled = remindPass.disabled = true;
   els.passMeta.textContent = translate(lang, 'noCity');
   els.countdown.textContent = translate(lang, 'countdownNeedCity');
   const citiesPromise = loadCityIndex()
@@ -3316,6 +3338,7 @@ export async function startApp(): Promise<void> {
       historyAnchor = null;
       historyEnd = null;
       paintChrome();
+      schedulePasses();
     }
     if (solarViewer.isOpen()) {
       solarViewer.refresh(simMs);
