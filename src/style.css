@@ -298,6 +298,7 @@ button { cursor: pointer; }
   margin: 8px 0;
   background: rgba(6, 16, 28, 0.96);
 }
+#coord-error:not(:empty) { margin-top: 6px; color: var(--warn); font-size: 13px; }
 .city-box { position: relative; display: flex; gap: 6px; }
 #city-input { flex: 1; min-width: 0; }
 #city-suggest {

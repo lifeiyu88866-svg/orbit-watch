@@ -34,6 +34,8 @@ const en = {
   lon: 'Lon',
   height: 'Height m',
   useCoords: 'Use coordinates',
+  invalidLat: 'Enter a latitude from −90° to 90°.',
+  invalidLon: 'Enter a longitude from −180° to 180°.',
   focusCity: 'Focus city',
   play: 'Play',
   pause: 'Pause',
@@ -221,6 +223,8 @@ const zh = {
   lon: '经度',
   height: '高度 m',
   useCoords: '使用坐标',
+  invalidLat: '请输入 −90° 至 90° 之间的纬度。',
+  invalidLon: '请输入 −180° 至 180° 之间的经度。',
   focusCity: '定位城市',
   play: '播放',
   pause: '暂停',
@@ -409,6 +413,8 @@ export function applyLanguage(lang: Lang): void {
   document.getElementById('view-next')?.setAttribute('aria-label', next);
   const refresh = document.getElementById('refresh');
   if (refresh) refresh.title = translate(lang, 'refresh');
+  document.getElementById('coord-lat')?.setAttribute('aria-label', translate(lang, 'latitude'));
+  document.getElementById('coord-lon')?.setAttribute('aria-label', translate(lang, 'longitude'));
   document.getElementById('scrub')?.setAttribute('aria-label', zh ? '模拟时间' : 'Simulation time');
   document.getElementById('layers')?.setAttribute('aria-label', zh ? '图层' : 'Data layers');
   const title = document.querySelector('.layers-title');

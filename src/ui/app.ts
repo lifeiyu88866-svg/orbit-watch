@@ -191,6 +191,7 @@ export async function startApp(): Promise<void> {
     coordLon: must<HTMLInputElement>('coord-lon'),
     coordH: must<HTMLInputElement>('coord-h'),
     coordGo: must<HTMLButtonElement>('coord-go'),
+    coordError: must<HTMLDivElement>('coord-error'),
     focusCity: must<HTMLButtonElement>('focus-city'),
     look: must<HTMLDivElement>('look-now'),
     countdown: must<HTMLDivElement>('countdown'),
@@ -1661,14 +1662,38 @@ export async function startApp(): Promise<void> {
       { timeout: 10_000, maximumAge: 300_000 },
     );
   });
+  const coordFields = [els.coordLat, els.coordLon];
+  const validateCoordinates = () => {
+    // The spinner step is a convenience, not a precision limit.
+    const invalid = coordFields.filter(field => !field.value.trim() || !Number.isFinite(field.valueAsNumber)
+      || field.validity.rangeUnderflow || field.validity.rangeOverflow);
+    for (const field of coordFields) {
+      if (invalid.includes(field)) {
+        field.setAttribute('aria-invalid', 'true');
+        field.setAttribute('aria-describedby', els.coordError.id);
+      } else {
+        field.removeAttribute('aria-invalid');
+        field.removeAttribute('aria-describedby');
+      }
+    }
+    const message = invalid.map(field => translate(lang, field === els.coordLat ? 'invalidLat' : 'invalidLon')).join(' ');
+    if (els.coordError.textContent !== message) els.coordError.textContent = message;
+    return invalid[0];
+  };
+  for (const field of coordFields) {
+    field.addEventListener('input', () => {
+      if (els.coordError.textContent) validateCoordinates();
+    });
+  }
   els.coordGo.addEventListener('click', () => {
-    const lat = Number(els.coordLat.value);
-    const lon = Number(els.coordLon.value);
-    const heightM = Number(els.coordH.value);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-      els.cityNote.textContent = translate(lang, 'unresolved');
+    const invalid = validateCoordinates();
+    if (invalid) {
+      invalid.focus();
       return;
     }
+    const lat = els.coordLat.valueAsNumber;
+    const lon = els.coordLon.valueAsNumber;
+    const heightM = Number(els.coordH.value);
     const zone = timezoneFor(lat, lon);
     observer = { kind: 'coords', lat, lon, heightM: Number.isFinite(heightM) ? heightM : 0, ...zone };
     savePrefs();
@@ -1765,6 +1790,7 @@ export async function startApp(): Promise<void> {
   els.lang.addEventListener('change', () => {
     lang = els.lang.value as Lang;
     applyLanguage(lang);
+    if (els.coordError.textContent) validateCoordinates();
     applyTheme();
     paintClock();
     if (lastIp === null) els.ipInfo.textContent = translate(lang, 'ipFailed');
