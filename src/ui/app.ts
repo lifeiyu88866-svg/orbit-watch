@@ -964,7 +964,18 @@ export async function startApp(): Promise<void> {
     els.suggest.hidden = false;
   };
 
+  // Searching alone is not a selection. A GPS request or a confirmed choice
+  // supersedes both older lookups, even if a new GPS request later fails.
+  let gpsRequest = 0;
+  let cityRequest = 0;
+  const startSiteChoice = () => {
+    ++cityRequest;
+    els.cityNote.textContent = '';
+    return ++gpsRequest;
+  };
+
   const chooseSuggestion = (item: Suggestion) => {
+    startSiteChoice();
     els.suggest.hidden = true;
     if (item.kind === 'city') {
       observer = { kind: 'city', city: item.city };
@@ -1059,6 +1070,7 @@ export async function startApp(): Promise<void> {
   const commitCity = async (query: string) => {
     const trimmed = query.trim();
     if (!trimmed) return;
+    const request = ++cityRequest;
     if (!cityIndex) {
       els.cityNote.textContent = translate(lang, 'citiesFail');
       return;
@@ -1067,7 +1079,7 @@ export async function startApp(): Promise<void> {
     if (local.status === 'unique' && local.chosen) {
       observer = { kind: 'city', city: local.chosen };
       els.suggest.hidden = true;
-      els.cityNote.textContent = '';
+      startSiteChoice();
       paintResolved();
       schedulePasses();
       return;
@@ -1081,7 +1093,7 @@ export async function startApp(): Promise<void> {
     if (localSuggestions.length === 1) {
       observer = { kind: 'city', city: localSuggestions[0] };
       els.suggest.hidden = true;
-      els.cityNote.textContent = '';
+      startSiteChoice();
       paintResolved();
       schedulePasses();
       return;
@@ -1093,6 +1105,7 @@ export async function startApp(): Promise<void> {
     }
     try {
       const places = await searchNominatim(trimmed);
+      if (request !== cityRequest) return;
       if (!places.length) {
         els.cityNote.textContent = observer
           ? `${translate(lang, 'unresolved')} ${translate(lang, 'keptPrevious')}`
@@ -1102,12 +1115,12 @@ export async function startApp(): Promise<void> {
       }
       if (places.length === 1) {
         chooseSuggestion({ kind: 'osm', place: places[0] });
-        els.cityNote.textContent = '';
         return;
       }
       showSuggestions(places.map((place) => ({ kind: 'osm', place })));
       els.cityNote.textContent = translate(lang, 'ambiguous');
     } catch (error) {
+      if (request !== cityRequest) return;
       els.cityNote.textContent = `${translate(lang, 'onlineFail')}: ${error instanceof Error ? error.message : 'error'}. ${translate(lang, 'unresolved')}`;
     }
   };
@@ -1489,6 +1502,7 @@ export async function startApp(): Promise<void> {
       theme = prefs.theme;
       applyTheme();
       if (prefs.coords) {
+        startSiteChoice();
         els.coordLat.value = String(prefs.coords.lat);
         els.coordLon.value = String(prefs.coords.lon);
         els.coordH.value = String(prefs.coords.heightM);
@@ -1642,25 +1656,28 @@ export async function startApp(): Promise<void> {
     });
   }
   must<HTMLButtonElement>('geo-go').addEventListener('click', () => {
-    if (!navigator.geolocation) {
-      els.cityNote.textContent = translate(lang, 'locationFailed');
-      return;
-    }
+    const request = startSiteChoice();
+    const failed = () => {
+      if (request === gpsRequest) els.cityNote.textContent = translate(lang, 'locationFailed');
+    };
+    if (!navigator.geolocation) return failed();
     els.cityNote.textContent = translate(lang, 'locating');
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        els.coordLat.value = position.coords.latitude.toFixed(4);
-        els.coordLon.value = position.coords.longitude.toFixed(4);
-        if (position.coords.altitude != null && Number.isFinite(position.coords.altitude)) {
-          els.coordH.value = String(Math.round(position.coords.altitude));
-        }
-        els.coordGo.click();
-      },
-      () => {
-        els.cityNote.textContent = translate(lang, 'locationFailed');
-      },
-      { timeout: 10_000, maximumAge: 300_000 },
-    );
+    const located = ({ coords }: GeolocationPosition) => {
+      if (request !== gpsRequest) return;
+      const { latitude, longitude, altitude } = coords;
+      // Check the original fix before rounding or touching any of the fields.
+      if (!Number.isFinite(latitude) || Math.abs(latitude) > 90
+        || !Number.isFinite(longitude) || Math.abs(longitude) > 180) return failed();
+      els.coordLat.value = latitude.toFixed(4);
+      els.coordLon.value = longitude.toFixed(4);
+      els.coordH.value = String(Number.isFinite(altitude) ? altitude : 0);
+      applyCoordinates('gps');
+    };
+    try {
+      navigator.geolocation.getCurrentPosition(located, failed, { timeout: 10_000, maximumAge: 300_000 });
+    } catch {
+      failed();
+    }
   });
   const coordFields = [els.coordLat, els.coordLon];
   const validateCoordinates = () => {
@@ -1685,12 +1702,13 @@ export async function startApp(): Promise<void> {
       if (els.coordError.textContent) validateCoordinates();
     });
   }
-  els.coordGo.addEventListener('click', () => {
+  const applyCoordinates = (source: 'manual' | 'gps') => {
     const invalid = validateCoordinates();
     if (invalid) {
       invalid.focus();
       return;
     }
+    if (source === 'manual') startSiteChoice();
     const lat = els.coordLat.valueAsNumber;
     const lon = els.coordLon.valueAsNumber;
     const heightM = Number(els.coordH.value);
@@ -1700,7 +1718,8 @@ export async function startApp(): Promise<void> {
     els.cityNote.textContent = '';
     paintResolved();
     schedulePasses();
-  });
+  };
+  els.coordGo.addEventListener('click', () => applyCoordinates('manual'));
   els.play.addEventListener('click', () => {
     playing = !playing;
     if (!playing) schedulePasses();
