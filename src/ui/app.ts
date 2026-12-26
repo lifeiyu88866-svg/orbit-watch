@@ -47,6 +47,7 @@ import { mountSurfaceImagery } from './surface-imagery';
 import { mountSolarView } from './solar-view';
 
 interface PlaceView {
+  kind: Observer['kind'];
   lat: number;
   lon: number;
   heightKm: number;
@@ -413,6 +414,7 @@ export async function startApp(): Promise<void> {
     if (observer.kind === 'city') {
       const city = observer.city;
       return {
+        kind: observer.kind,
         lat: city.lat,
         lon: city.lon,
         heightKm: (city.elev || 0) / 1000,
@@ -423,6 +425,7 @@ export async function startApp(): Promise<void> {
     }
     if (observer.kind === 'osm') {
       return {
+        kind: observer.kind,
         lat: observer.lat,
         lon: observer.lon,
         heightKm: 0,
@@ -432,6 +435,7 @@ export async function startApp(): Promise<void> {
       };
     }
     return {
+      kind: observer.kind,
       lat: observer.lat,
       lon: observer.lon,
       heightKm: observer.heightM / 1000,
@@ -1577,6 +1581,7 @@ export async function startApp(): Promise<void> {
       satelliteName: entry.name,
       noradId: entry.noradId,
       site: view,
+      lang,
       passes: shown(forecast),
       nowMs: Date.now(),
     });

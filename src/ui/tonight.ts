@@ -2,7 +2,7 @@ import type { City } from '../types';
 import type { Lang } from '../i18n';
 import type { PlanInputItem, RunPlanOptions } from '../orbit/plan-run';
 import type { PassForecast } from '../orbit/passes';
-import { passesToIcs } from '../orbit/ics';
+import { passesToIcs, type CalendarSite } from '../orbit/ics';
 import { compassIndex, matchTonightTargets, tonightRows, tonightWindow, type TonightPass } from '../orbit/tonight';
 import type { SkyTrack } from '../orbit/sky';
 import type { SkyTrackPoint } from '../orbit/sky';
@@ -12,7 +12,7 @@ import { mountObservingList } from './observing-list';
 import { matchRefreshedPass, savedCheckWindow, type SavedPlace } from '../orbit/observing-list';
 import { skyRouteFigure } from './tonight-sky';
 
-interface Site { lat: number; lon: number; heightKm: number; tz: string | null; label: string }
+interface Site extends CalendarSite { tz: string | null }
 interface Hooks {
   language(): Lang;
   place(): Site | null;
@@ -162,7 +162,7 @@ export function mountTonight(hooks: Hooks) {
   }
 
   const download = (row: TonightPass, site: Site) => {
-    const ics = passesToIcs({ satelliteName: row.name, noradId: row.noradId, site, passes: [row.pass], nowMs: Date.now() });
+    const ics = passesToIcs({ satelliteName: row.name, noradId: row.noradId, site, lang: hooks.language(), passes: [row.pass], nowMs: Date.now() });
     const href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = href;

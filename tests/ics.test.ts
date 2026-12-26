@@ -27,7 +27,7 @@ describe('passesToIcs', () => {
     const ics = passesToIcs({
       satelliteName: 'ISS (ZARYA)',
       noradId: 25544,
-      site: { lat: 39.9075, lon: 116.39723, heightKm: 0.049, label: 'Beijing, China' },
+      site: { kind: 'city', lat: 39.9075, lon: 116.39723, heightKm: 0.049, label: 'Beijing, China' },
       passes: [pass({}), pass({ riseMs: null })],
       nowMs: Date.parse('2026-12-13T00:00:00Z'),
     });
@@ -41,7 +41,7 @@ describe('passesToIcs', () => {
   });
 });
 
-const site = { lat: 1.28967, lon: 103.85007, heightKm: 0.023, label: 'Singapore · SG' };
+const site = { kind: 'city' as const, lat: 1.28967, lon: 103.85007, heightKm: 0.023, label: 'Singapore · SG' };
 const riseMs = Date.parse('2026-12-26T10:00Z');
 const event = pass({ riseMs, culminationMs: riseMs + 240000, setMs: riseMs + 480000, durationSec: 480 });
 const args = { site, satelliteName: 'ISS', noradId: 25544, passes: [event], nowMs: riseMs - 7200000 };
@@ -79,4 +79,16 @@ it('folds escaped UTF-8 text on code point boundaries and counts the continuatio
   const logical = text.replaceAll('\r\n ', '').split('\r\n');
   expect(logical).toContain('SUMMARY:' + name + ' pass over ' + label + '\\,\\;\\\\\\n一\\n二\\n三');
   expect(logical).toContain('DESCRIPTION:Max elevation 62.3 deg at azimuth 123 deg. Visibility: likely visible (estimate). Estimate only\\; weather excluded.');
+});
+
+it('exports a name only for catalog cities, without changing site identity or the snapshot', () => {
+  for (const kind of ['coords', 'osm', undefined] as const) {
+    const custom = Object.freeze({ ...site, kind }); // Same spelling and coordinates as a public city.
+    for (const lang of ['zh', 'en'] as const) {
+      const ics = passesToIcs({ ...args, site: custom, lang }).replaceAll('\r\n ', '');
+      expect(ics).not.toContain('Singapore');
+      expect(ics).toContain(lang === 'zh' ? '自定义观测地点' : 'Custom observing site');
+      expect(ics).toContain('UID:' + ids({})[0] + '\r\n');
+    }
+  }
 });

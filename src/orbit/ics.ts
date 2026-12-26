@@ -1,3 +1,4 @@
+import type { Lang } from '../i18n';
 import type { Pass } from '../types';
 
 function stamp(ms: number): string {
@@ -8,7 +9,13 @@ function escapeText(text: string): string {
   return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n?|\n/g, '\\n');
 }
 
-interface CalendarSite { lat: number; lon: number; heightKm: number; label: string }
+export interface CalendarSite {
+  lat: number;
+  lon: number;
+  heightKm: number;
+  label: string;
+  kind?: 'city' | 'coords' | 'osm';
+}
 
 // Identify the exported interval at the actual prediction site, independent of display names.
 // FNV-1a 128 keeps coordinates out of the UID, but does not anonymize the event.
@@ -43,6 +50,7 @@ export function passesToIcs(args: {
   satelliteName: string;
   noradId: number;
   site: CalendarSite;
+  lang?: Lang;
   passes: Pass[];
   nowMs: number;
 }): string {
@@ -52,6 +60,9 @@ export function passesToIcs(args: {
     'PRODID:-//ORBIT WATCH//passes//EN',
     'CALSCALE:GREGORIAN',
   ];
+  // Only a catalog city has a public label. Unknown sources stay private too.
+  const label = args.site.kind === 'city' ? args.site.label
+    : args.lang === 'zh' ? '自定义观测地点' : 'Custom observing site';
   const seen = new Set<string>();
   for (const pass of args.passes) {
     if (pass.riseMs == null || pass.setMs == null || !Number.isFinite(pass.riseMs) || !Number.isFinite(pass.setMs)) continue;
@@ -72,7 +83,7 @@ export function passesToIcs(args: {
       `DTSTAMP:${stamp(args.nowMs)}`,
       `DTSTART:${start}`,
       `DTEND:${end}`,
-      `SUMMARY:${escapeText(`${args.satelliteName} pass over ${args.site.label}`)}`,
+      `SUMMARY:${escapeText(`${args.satelliteName} pass over ${label}`)}`,
       `DESCRIPTION:${escapeText(
         `Max elevation ${pass.maxElevationDeg.toFixed(1)} deg at azimuth ${pass.azimuthDeg.toFixed(0)} deg. Visibility: ${visibility}. Estimate only; weather excluded.`,
       )}`,
