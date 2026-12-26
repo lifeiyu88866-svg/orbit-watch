@@ -33,6 +33,18 @@ describe('solar geometry', () => {
     );
   });
 
+  // Pin the rebuilt USGS/IAU files documented in docs/SOLAR_ATLAS.md.
+  // File identity complements the separate landmark and projection checks.
+  it.each([
+    ['io', '9f7fe9e9e48bbc3ca1a695e3c904d5cd4e46d1824783217702dd805161a345f8'],
+    ['europa', '3232b78eaab666dc3d247e7412672881aabb63fe635eb94f719c96327c08c091'],
+    ['ganymede', '02a8a4e2c27a3ef0871c5a4d25ff0726516afa7c3c3e17848b69f2bf7b361e49'],
+    ['callisto', '4e9b78fade25e29038b41b2e307e8fb4ce949a63572881e91d37f0a107277ae4'],
+  ])('preserves the archived %s mosaic', (moon, sha256) => {
+    const file = new URL(`../public/textures/solar/${moon}.webp`, import.meta.url);
+    expect(createHash('sha256').update(readFileSync(file)).digest('hex')).toBe(sha256);
+  });
+
   it('registers Mars MOLA eastward at planetocentric latitude', () => {
     const mars = SOLAR_BODIES.find(b => b.id === 'mars')!;
     const mesh = makeSolarBodyGeometry(mars, 256);
