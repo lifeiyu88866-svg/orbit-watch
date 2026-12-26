@@ -23,7 +23,7 @@ ORBIT WATCH is a mission-control web app that shows Earth and satellites in 3D. 
 | 3D | Three.js `0.187` (`WebGLRenderer`, `OrbitControls`, `CSS2DRenderer`) |
 | Propagator | `satellite.js` `7.2.0` JavaScript SGP4/SDP4 via `json2satrec` and `propagate`. The optional WASM runtime is not used. |
 | Tests | Vitest |
-| Runtime | Node.js 20+ and a current Chrome or Edge on Windows |
+| Local development | Node.js 24+ with npm and a current Chrome or Edge on Windows |
 
 `satellite.js` `json2satrec` accepts CelesTrak OMM JSON. It treats `EPOCH` as UTC (it appends `Z` when the timestamp has no zone). Propagation uses that element set; nothing in the app substitutes a hand-written orbit.
 
@@ -210,7 +210,7 @@ tests/*.test.ts
 Development (Vite, also proxies Nominatim so the server can send a User-Agent):
 
 ```
-npm install
+npm ci
 npm run dev
 ```
 
@@ -226,7 +226,7 @@ Open `http://127.0.0.1:4173`.
 
 Do not open `index.html` from the filesystem; module scripts and the network feeds will fail.
 
-Windows: install Node.js 20 LTS, open Command Prompt or PowerShell in the project directory, run the same commands. If Windows Firewall asks about Node, allow private network access. The app is only a local web page.
+To run from source on Windows, install Node.js 24 or later and run the same commands in Command Prompt or PowerShell from the project directory. If Windows Firewall asks about Node, allow private network access. The app is only a local web page.
 
 `npm test` runs the Vitest suite. `npm run prepare-data` refreshes the bundled GeoNames extract and the CelesTrak snapshot when those upstream files should be updated.
 

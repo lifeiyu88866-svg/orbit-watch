@@ -16,9 +16,15 @@ Under **Assets**, choose the portable Windows app or the Android installer. Some
 
 [开发分支源码 / Preview source](https://github.com/lifeiyu88866-svg/orbit-watch/tree/cake/earth-moon-model-atlas) · [下载源码 ZIP / Download source ZIP](https://github.com/lifeiyu88866-svg/orbit-watch/archive/refs/heads/cake/earth-moon-model-atlas.zip)
 
-推荐使用 [Node.js 24](https://nodejs.org/) 和随附的 npm。解压源码，在含有 `package.json` 的目录打开终端，依次运行以下命令。
+从源码运行本分支，请安装 [Node.js 24 或更高版本](https://nodejs.org/) 和随附的 npm。最低版本由 `@capacitor/cli` 决定，即使只在浏览器中预览，`npm ci` 也会安装它。使用上方的 Windows 或 Android 安装包无需另装 Node.js。
 
-Use Node.js 24 with its bundled npm. Extract the source ZIP, open a terminal in the folder containing `package.json` and run both commands in order.
+To run this branch from source, install Node.js 24 or later with its bundled npm. The minimum comes from `@capacitor/cli`, which `npm ci` installs even for browser previews. The Windows and Android downloads above need no separate Node.js installation.
+
+**开发环境实测 / Tested development environment** — Node.js 24.22.3 · npm 11.19.1
+
+解压源码，在含有 `package.json` 的目录打开终端，依次运行以下命令。
+
+Extract the source ZIP, open a terminal in the folder containing `package.json` and run both commands in order.
 
 ```sh
 npm ci

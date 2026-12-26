@@ -326,7 +326,7 @@ The close-up uses the [NASA PDS Rings Node Voyager 2 PPS profile](https://pds-ri
 - The strip averages normal opacity `1 − exp(−τ)` from 5 km samples into 2,048 radial bins (about 36 km each). Only the C through A region is shown. Faint D and F rings are omitted. Narrow gaps can disappear with viewing angle or display resolution.
 - This repeats a single ultraviolet scan around the planet. It ignores azimuthal variation, viewing path length and scattering. The fixed illustrative tint comes from the bright B ring in Solar System Scope / INOVE's CC BY 4.0 strip. Optical depth supplies only transparency. No cloud detail or live observations are inferred.
 - Only opening Saturn's close-up loads the bundled 2,228-byte PNG. If unavailable, the original WebP supplies both rings and shadow.
-- To regenerate, download [PS1P01.TAB](https://pds-rings.seti.org/holdings/volumes/VG_28xx/VG_2801/EASYDATA/KM005/PS1P01.TAB) unchanged. Run `node scripts/build-saturn-rings.mjs PS1P01.TAB` with Node 22.2+ and the locked dependencies. The script checks the source SHA-256 before writing.
+- To regenerate, download [PS1P01.TAB](https://pds-rings.seti.org/holdings/volumes/VG_28xx/VG_2801/EASYDATA/KM005/PS1P01.TAB) unchanged. After installing the locked dependencies with `npm ci` on Node.js 24+, run `node scripts/build-saturn-rings.mjs PS1P01.TAB`. The script checks the source SHA-256 before writing.
 
 ## Mars elevation colors
 

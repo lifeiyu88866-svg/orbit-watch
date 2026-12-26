@@ -5,7 +5,7 @@
   "type": "module",
   "description": "3D satellite tracking with SGP4 propagation of CelesTrak orbital elements.",
   "engines": {
-    "node": ">=20"
+    "node": ">=24.0.0"
   },
   "scripts": {
     "dev": "vite",
