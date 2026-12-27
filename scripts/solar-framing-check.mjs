@@ -1216,6 +1216,20 @@ async function outerMoon(mobile, id) {
     assert(pixels[0] > pixels[1] + 30 && pixels[2] > pixels[3] + 30, JSON.stringify(pixels));
     assert.deepEqual(pixels.slice(4), [40, 56, 72, 255]);
   } else assert(pixels[0] + 30 < pixels[1], JSON.stringify(pixels));
+  if (id === 'triton') {
+    await go('#solar-focus');
+    await frame();
+    const note = p.locator('#solar-mode-note');
+    assert.match(await note.innerText(), mobile ? /蓝灰色.*无影像/ : /Blue-gray.*no image/);
+    const key = await note.boundingBox();
+    assert(key.x + key.width < (await p.locator('#solar-zoom').boundingBox()).x);
+    const canvas = p.locator('#solar-viewport canvas');
+    assert.match(await canvas.getAttribute('aria-describedby'), /\bsolar-caption\b/);
+    assert.match(await p.locator('#solar-caption').textContent(), mobile ? /北极/ : /north pole/i);
+    if (mobile) await go('#solar-focus');
+    else await p.keyboard.press('Escape');
+    same(await frame(), view);
+  }
   await go('#solar-jupiter-back');
   await ready();
   same(await frame(), initial);

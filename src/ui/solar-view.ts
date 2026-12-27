@@ -174,8 +174,10 @@ export function mountSolarView(hooks: Hooks) {
   }
   get('cancel').addEventListener('click', cancelJump);
   const focusView = get<HTMLButtonElement>('focus');
+  const tritonKey = document.createElement('span');
   let savedScroll = 0;
   function setFocusView(active: boolean) {
+    tritonKey.hidden = !active;
     focusView.textContent = active ? t('退出专注', 'Exit focus') : t('专注近景', 'Focus view');
     if (active === dialog.hasAttribute('data-focus')) return;
     if (active) savedScroll = dialog.scrollTop;
@@ -602,7 +604,6 @@ export function mountSolarView(hooks: Hooks) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.14;
     renderer.domElement.setAttribute('role', 'application');
-    renderer.domElement.setAttribute('aria-describedby', 'solar-camera-keys');
     renderer.domElement.addEventListener('keydown', cameraKey);
     renderer.domElement.addEventListener('webglcontextlost', onContextChange);
     renderer.domElement.addEventListener('webglcontextrestored', onContextChange);
@@ -1062,6 +1063,8 @@ export function mountSolarView(hooks: Hooks) {
     starsControl.hidden = !drawSky || viewError || !!archive;
     if (starsControl.hidden) sky.hidden = true;
     const model = mode === 'inspect' && !archive && !viewError;
+    const tritonReady = model && subject.id === 'triton' && viewport.dataset.texture === 'ready';
+    canvas?.setAttribute('aria-describedby', tritonReady ? 'solar-camera-keys solar-caption' : 'solar-camera-keys');
     get('focus-name').textContent = label(subject);
     syncFocusView();
     copy.hidden = !model || mosaic; // View links only support SOLAR_BODIES.
@@ -1296,6 +1299,11 @@ export function mountSolarView(hooks: Hooks) {
       : scale === 'distance'
         ? t('线性距离 · 天体标记放大', 'Linear distance · enlarged markers')
         : t('压缩距离 · 天体标记放大', 'Compressed distance · enlarged markers');
+    // The caption is out of sight in Focus view. Keep the map key beside the credit.
+    if (tritonReady) {
+      tritonKey.replaceChildren(document.createElement('br'), t('蓝灰色表示无影像', 'Blue-gray means no image'));
+      get('mode-note').append(tritonKey);
+    }
     get('caption').textContent = sunReplay
       ? t('历史观测加速回放。切换 304 Å / 171 Å 保留进度，档案时间不随模拟日期改变。',
         'Historical time-lapse. Switching 304 Å / 171 Å preserves the replay position; the simulation clock does not change the archive.')
@@ -1313,9 +1321,9 @@ export function mountSolarView(hooks: Hooks) {
         : subject.id === 'miranda' && viewport.dataset.texture === 'ready'
           ? t('南半球影像，清晰度不一。蓝灰色为无数据区（含北半球和原图标注处）。贴图 2048×1024，光影固定，无地形起伏。',
             'Southern mosaic, variable detail. Blue-gray marks gaps including the north and masked map labels. Texture 2048×1024. Fixed lighting, no relief.')
-        : subject.id === 'triton' && viewport.dataset.texture === 'ready'
-          ? t('原图采样 600 米/像素，局部清晰度不一。贴图 4096×2048，蓝灰色为缺测区。固定光影，无地形起伏。',
-            'Source grid 600 m/pixel. Detail varies. Texture 4096×2048. Blue-gray marks missing coverage. Fixed lighting, no relief.')
+        : tritonReady
+          ? t('拼图未覆盖北极。蓝灰色表示影像缺口或已遮罩的近黑像素。原图采样 600 米/像素，各区清晰度不一。贴图 4096×2048，固定光影，无地形起伏。',
+            'This mosaic excludes the north pole. Blue-gray marks gaps and masked near-black pixels. Source grid 600 m/pixel. Detail varies. Texture 4096×2048. Fixed lighting, no relief.')
         : subject.id === 'io' && viewport.dataset.texture === 'ready'
           ? t('保留拼图原色，各区清晰度不一。光影固定，无地形起伏。',
             'Original mosaic colors. Detail varies by region. Fixed lighting, no terrain relief.')
