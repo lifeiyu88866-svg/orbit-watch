@@ -587,6 +587,14 @@ export function mountSolarView(hooks: Hooks) {
     event.preventDefault();
   }
 
+  function onContextChange(event: Event) {
+    // Closing deliberately loses the old canvas, possibly after a new one opens.
+    if (!dialog.open || event.target !== renderer?.domElement) return;
+    paintText();
+    // Three has rebuilt its resources, but this viewer only draws on demand.
+    if (event.type === 'webglcontextrestored') render();
+  }
+
   function ensureRenderer() {
     if (renderer) return;
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
@@ -596,8 +604,8 @@ export function mountSolarView(hooks: Hooks) {
     renderer.domElement.setAttribute('role', 'application');
     renderer.domElement.setAttribute('aria-describedby', 'solar-camera-keys');
     renderer.domElement.addEventListener('keydown', cameraKey);
-    renderer.domElement.addEventListener('webglcontextlost', syncFocusView);
-    renderer.domElement.addEventListener('webglcontextrestored', syncFocusView);
+    renderer.domElement.addEventListener('webglcontextlost', onContextChange);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextChange);
     // OrbitControls owns the drag. Chromium can otherwise suppress the
     // next button click after a quick swipe, even with touch-action: none.
     renderer.domElement.addEventListener('touchmove', event => {
@@ -1015,9 +1023,13 @@ export function mountSolarView(hooks: Hooks) {
     const archive = observation.frame();
     const sunReplay = observation.isReplay();
     const canvas = renderer?.domElement;
+    const interrupted = !archive && renderer?.getContext().isContextLost();
+    get('context').textContent = interrupted
+      ? t('三维视图中断。如未恢复，请关闭并重新打开太阳系。', '3D view interrupted. If it does not recover, close and reopen Solar system.')
+      : '';
     if (canvas && cameraActive()) {
       canvas.removeAttribute('aria-hidden');
-      canvas.tabIndex = 0;
+      canvas.tabIndex = interrupted ? -1 : 0;
       canvas.setAttribute('aria-label', t(`${subject.zh}三维近景`, `${subject.en} 3D close-up`));
       get('camera-keys').textContent = t('方向键旋转 · + / − 缩放 · Home 重置视角',
         'Arrow keys rotate · + / − zoom · Home resets the view');
@@ -1076,7 +1088,7 @@ export function mountSolarView(hooks: Hooks) {
       : preview ? t('仅显示地球预览。', 'Earth preview only.')
       : t('部分贴图未加载。', 'Some textures are unavailable.');
     get('transparent-label').textContent = t('透明背景', 'Transparent background');
-    png.disabled = viewport.dataset.texture === 'loading' || (mosaic && viewport.dataset.texture !== 'ready');
+    png.disabled = interrupted || viewport.dataset.texture === 'loading' || (mosaic && viewport.dataset.texture !== 'ready');
     png.textContent = t('保存 PNG', 'Save PNG');
     if (!model) clearLink();
     get('phase-label').textContent = t('光照角度', 'Lighting angle');
@@ -1127,7 +1139,7 @@ export function mountSolarView(hooks: Hooks) {
       }
       landmarks.hidden = false;
     } else landmarks.hidden = true;
-    get('zoom').hidden = mode !== 'inspect' || (viewError && !archive);
+    get('zoom').hidden = interrupted || mode !== 'inspect' || (viewError && !archive);
     get('zoom-in').setAttribute('aria-label', t('放大近景', 'Zoom in'));
     get('zoom-out').setAttribute('aria-label', t('缩小近景', 'Zoom out'));
     get('now').textContent = t('回到现在', 'Back to now');

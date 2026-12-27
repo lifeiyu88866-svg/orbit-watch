@@ -1125,6 +1125,29 @@ async function moonSurface(mobile, id) {
   const changed = await frame();
   near(changed.d, start.d * .8);
   assert(Math.abs(changed.axis[0] - start.axis[0]) > .01);
+  if (callisto) {
+    // Capture the rotated model during a real draw. A second Save would mask a missing redraw.
+    await p.evaluate(() => { window.record = true; });
+    await save(id);
+    await canvas.evaluate(c => {
+      window.loss = c.getContext('webgl2').getExtension('WEBGL_lose_context');
+      window.beforeLoss = window.reference;
+      window.reference = null;
+      c.addEventListener('webglcontextlost', () => { window.lost = true; }, { once: true });
+      c.addEventListener('webglcontextrestored', () => { window.restored = true; }, { once: true });
+      window.loss.loseContext();
+    });
+    await wait(() => window.lost);
+    const blocked = await at('png').isDisabled() && await at('context').isVisible()
+      && (await at('context').innerText()).includes(mobile ? '重新打开' : 'reopen');
+    await p.evaluate(() => window.loss.restoreContext());
+    await wait(() => window.restored);
+    assert(await p.evaluate(() => !!window.reference && window.reference === window.beforeLoss),
+      'Restore must redraw the same surface without user input');
+    await p.evaluate(() => { window.record = false; });
+    same(await frame(), changed);
+    assert(blocked && await at('context').isHidden() && await at('png').isEnabled());
+  }
   await go(back);
   await ready();
   assert(await p.locator(entry).evaluate(el => document.activeElement === el));
