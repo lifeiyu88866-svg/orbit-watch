@@ -1010,6 +1010,17 @@ async function moonPicker(touch) {
   await visit('europa-direct');
   await visit('europa-surface', true);
   assert.deepEqual(maps, ['europa']);
+
+  // A subsequent Tab can land before the dialog's queued close event.
+  await p.evaluate(() => {
+    document.querySelector('#solar-dialog').addEventListener('close', () => {
+      window.focusAtClose = document.activeElement.id;
+    }, { once: true, capture: true });
+  });
+  await Promise.all([p.keyboard.press('Escape'), p.keyboard.press(touch ? 'Shift+Tab' : 'Tab')]);
+  await wait(() => window.focusAtClose !== undefined);
+  const focus = await p.evaluate(() => [window.focusAtClose, document.activeElement.id]);
+  assert.equal(focus[1], touch ? 'surface-open' : 'view-distro', 'Focus at close and after: ' + focus);
   await p.close();
 }
 

@@ -1464,7 +1464,11 @@ export function mountSolarView(hooks: Hooks) {
     refresh(hooks.time(), true);
     home();
   }
-  open.addEventListener('click', () => show());
+  open.addEventListener('click', () => {
+    // Give showModal a return target even when a tap didn't focus the button.
+    open.focus({ preventScroll: true });
+    show();
+  });
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
@@ -1483,7 +1487,9 @@ export function mountSolarView(hooks: Hooks) {
     renderer = null;
     sky.width = sky.height = 0;
     pointer = null;
-    if (!handingOff) open.focus();
+    // Native focus restoration and the user's next Tab can precede this event.
+    const active = document.activeElement;
+    if (!handingOff && (active === document.body || dialog.contains(active))) open.focus();
   });
   orbitButton.addEventListener('click', () => setMode('orbit'));
   inspectButton.addEventListener('click', () => setMode('inspect', moon));
