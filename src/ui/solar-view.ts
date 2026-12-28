@@ -1065,7 +1065,9 @@ export function mountSolarView(hooks: Hooks) {
     const model = mode === 'inspect' && !archive && !viewError;
     const mapReady = model && viewport.dataset.texture === 'ready';
     const tritonReady = mapReady && subject.id === 'triton';
+    const mirandaReady = mapReady && subject.id === 'miranda';
     const coverage = tritonReady ? t('蓝灰色表示无影像', 'Blue-gray means no image')
+      : mirandaReady ? t('蓝灰色：影像缺口或遮罩区', 'Blue-gray: image gaps or masked areas')
       : mapReady && (subject.id === 'pluto' || subject.id === 'charon')
         ? t('蓝灰色：拼图无可用影像', 'Blue-gray: no usable imagery in this mosaic') : '';
     canvas?.setAttribute('aria-describedby', coverage ? 'solar-camera-keys solar-caption' : 'solar-camera-keys');
@@ -1322,7 +1324,7 @@ export function mountSolarView(hooks: Hooks) {
         : elevation
           ? t('高程以颜色表示，无光照或地形起伏。图例各段的高差不同。',
             'Color encodes elevation without lighting or relief. Height intervals vary along the scale.')
-        : subject.id === 'miranda' && viewport.dataset.texture === 'ready'
+        : mirandaReady
           ? t('南半球影像，清晰度不一。蓝灰色为无数据区（含北半球和原图标注处）。贴图 2048×1024，光影固定，无地形起伏。',
             'Southern mosaic, variable detail. Blue-gray marks gaps including the north and masked map labels. Texture 2048×1024. Fixed lighting, no relief.')
         : tritonReady

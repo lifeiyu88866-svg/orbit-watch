@@ -1202,6 +1202,9 @@ async function outerMoon(mobile, id) {
   await go(entry);
   await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'fallback');
   assert(await p.locator('#solar-png').isDisabled());
+  const note = p.locator('#solar-mode-note');
+  assert(await p.locator('#solar-focus').isHidden());
+  assert.doesNotMatch(await note.textContent(), /蓝灰色|Blue-gray/);
   await go('#solar-retry');
   await ready();
   assert.equal(await p.locator('#solar-selected').innerText(),
@@ -1236,23 +1239,34 @@ async function outerMoon(mobile, id) {
     assert(pixels[0] > pixels[1] + 30 && pixels[2] > pixels[3] + 30, JSON.stringify(pixels));
     assert.deepEqual(pixels.slice(4), [40, 56, 72, 255]);
   } else assert(pixels[0] + 30 < pixels[1], JSON.stringify(pixels));
-  if (id === 'triton') {
-    await go('#solar-focus');
-    await frame();
-    const note = p.locator('#solar-mode-note');
-    assert.match(await note.innerText(), mobile ? /蓝灰色.*无影像/ : /Blue-gray.*no image/);
-    const key = await note.boundingBox();
-    assert(key.x + key.width < (await p.locator('#solar-zoom').boundingBox()).x);
-    const canvas = p.locator('#solar-viewport canvas');
-    assert.match(await canvas.getAttribute('aria-describedby'), /\bsolar-caption\b/);
-    assert.match(await p.locator('#solar-caption').textContent(), mobile ? /北极/ : /north pole/i);
-    if (mobile) await go('#solar-focus');
-    else await p.keyboard.press('Escape');
-    same(await frame(), view);
-  }
+
+  const caption = p.locator('#solar-caption');
+  const detail = await caption.innerText();
+  assert.match(detail, miranda ? (mobile ? /北半球.*标注/ : /north.*masked map labels/)
+    : (mobile ? /北极/ : /north pole/i));
+  await go('#solar-focus');
+  await frame();
+  assert(await caption.isHidden());
+  assert.match(await note.innerText(), miranda ? (mobile ? /蓝灰色.*影像缺口.*遮罩/ : /Blue-gray.*image gaps or masked areas/)
+    : (mobile ? /蓝灰色.*无影像/ : /Blue-gray.*no image/));
+  const key = await note.boundingBox();
+  assert(key.x + key.width < (await p.locator('#solar-zoom').boundingBox()).x);
+  const canvas = p.locator('#solar-viewport canvas');
+  assert.match(await canvas.getAttribute('aria-describedby'), /\bsolar-caption\b/);
+  const name = await canvas.getAttribute('aria-label');
+  const cdp = await p.context().newCDPSession(p);
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  const viewer = nodes.find(n => n.role.value === 'application' && n.name?.value === name);
+  assert(viewer?.description?.value.includes(detail), 'Canvas description must retain the hidden caption');
+  if (mobile) await go('#solar-focus');
+  else await p.keyboard.press('Escape');
+  same(await frame(), view);
+  assert.doesNotMatch(await note.innerText(), /蓝灰色|Blue-gray/);
   await go('#solar-jupiter-back');
   await ready();
   same(await frame(), initial);
+  assert.doesNotMatch(await note.textContent(), /蓝灰色|Blue-gray/);
+  assert.equal(await canvas.getAttribute('aria-describedby'), 'solar-camera-keys');
   assert(await p.locator(entry).evaluate(el => document.activeElement === el));
   assert.equal(maps.filter(name => name === id).length, 2);
   await p.close();
