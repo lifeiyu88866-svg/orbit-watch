@@ -34,6 +34,8 @@ export function replayTimeTAI(start: number, seconds: number): string {
 
 export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, onChange: () => void) {
   const stage = viewport.querySelector<HTMLElement>('#solar-observation')!;
+  const keys = viewport.querySelector<HTMLElement>('#solar-camera-keys')!;
+  stage.setAttribute('role', 'group');
   const status = stage.querySelector<HTMLElement>('#solar-observation-status')!;
   const photo = stage.querySelector<HTMLElement>('#solar-observation-image')!;
   const panel = document.querySelector<HTMLElement>('#solar-replay-panel')!;
@@ -88,6 +90,20 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     stage.hidden = !item || !visible;
     viewport.dataset.sunView = stage.hidden ? 'model' : 'archive';
     stage.dataset.state = loadState;
+    if (visible && item && loadState === 'ready') {
+      stage.tabIndex = 0;
+      stage.setAttribute('aria-label', moving ? t('太阳耀斑回放', 'Solar flare replay') : t('太阳档案静图', 'Solar archive image'));
+      stage.setAttribute('aria-describedby', keys.id);
+      keys.textContent = t('方向键平移影像 · + / − 缩放 · Home 重置', 'Arrows move image · + / − zoom · Home resets');
+    } else {
+      if (document.activeElement === stage) {
+        const target = !visible ? document.getElementById('solar-close') : moving ? replayButton : buttons[index];
+        target?.focus();
+      }
+      stage.removeAttribute('tabindex');
+      stage.removeAttribute('aria-label');
+      stage.removeAttribute('aria-describedby');
+    }
     status.hidden = !item || loadState === 'ready';
     status.textContent = loadState === 'error' ? moving
       ? t('回放未加载，仍可返回静图。', 'The replay could not load. The still image is still available.')
@@ -240,6 +256,25 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     scale = Math.max(1, Math.min(4, scale * factor));
     updateTransform();
   }
+
+  stage.addEventListener('keydown', (event) => {
+    if (stage.hidden || loadState !== 'ready' || event.target !== stage || document.activeElement !== stage
+      || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey
+      || (event.shiftKey && event.key !== '+')) return;
+    const step = Math.min(stage.clientWidth, stage.clientHeight) / 8;
+    switch (event.key) {
+      case 'ArrowLeft': x -= step; break;
+      case 'ArrowRight': x += step; break;
+      case 'ArrowUp': y -= step; break;
+      case 'ArrowDown': y += step; break;
+      case '+': event.preventDefault(); return zoom(1.25);
+      case '-': event.preventDefault(); return zoom(.8);
+      case 'Home': event.preventDefault(); return reset();
+      default: return;
+    }
+    event.preventDefault();
+    updateTransform();
+  });
 
   stage.addEventListener('wheel', (event) => {
     if (loadState !== 'ready') return;
