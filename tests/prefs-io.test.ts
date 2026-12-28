@@ -12,6 +12,15 @@ describe('prefs export/import', () => {
       coords: { lat: 39.9, lon: 116.4, heightM: 44 }, visibleOnly: true, theme: 'solid',
     });
   });
+  it('accepts a legacy file with no version and still sanitizes it', () => {
+    const legacy = { app: 'orbit-watch', watchlist: [7, 7, -1], pinned: [1, 2, 3, 4, 5], theme: 'solid' };
+    expect(parsePrefs(JSON.stringify(legacy))).toEqual({
+      ...legacy, version: 1, watchlist: [7], pinned: [2, 3, 4, 5], coords: null, visibleOnly: false,
+    });
+  });
+  it.each([2, 0, -1, 1.5, null, '1', true, {}, [1]])('rejects explicit version %j', version => {
+    expect(parsePrefs(JSON.stringify({ app: 'orbit-watch', version }))).toBeNull();
+  });
   it('rejects foreign or broken files and bad coords', () => {
     expect(parsePrefs('{"app":"other"}')).toBeNull();
     expect(parsePrefs('not json')).toBeNull();

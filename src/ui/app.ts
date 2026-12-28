@@ -1491,11 +1491,12 @@ export async function startApp(): Promise<void> {
     els.prefsFile.value = '';
     if (!file) return;
     void file.text().then((text) => {
-      const prefs = parsePrefs(text);
-      if (!prefs) {
-        els.listMeta.textContent = lang === 'zh' ? '导入失败：不是 ORBIT WATCH 设置文件。' : 'Import failed: not an ORBIT WATCH settings file.';
-        return;
-      }
+      const prefs = parsePrefs(text, reason => {
+        els.listMeta.textContent = reason === 'version'
+          ? (lang === 'zh' ? '导入失败：设置文件版本无效或不受支持。' : 'Import failed: invalid or unsupported settings version.')
+          : (lang === 'zh' ? '导入失败：不是 ORBIT WATCH 设置文件。' : 'Import failed: not an ORBIT WATCH settings file.');
+      });
+      if (!prefs) return;
       watchlist = prefs.watchlist;
       pinned = prefs.pinned;
       els.visibleOnly.checked = prefs.visibleOnly;
