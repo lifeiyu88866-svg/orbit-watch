@@ -55,6 +55,8 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
   let position = 0;
   let scale = 1;
   let x = 0, y = 0;
+  // Keep the user's offset as a fraction of the square image, before any temporary resize clamp.
+  let offsetX = 0, offsetY = 0;
   const pointers = new Map<number, { x: number; y: number }>();
   const t = (zh: string, en: string) => lang === 'zh' ? zh : en;
   const frame = () => {
@@ -142,16 +144,34 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     seek.setAttribute('aria-valuetext', clock);
   }
 
-  function updateTransform() {
-    const size = Math.min(stage.clientWidth, stage.clientHeight);
-    const boundX = Math.max(0, (size * scale - stage.clientWidth) / 2);
-    const boundY = Math.max(0, (size * scale - stage.clientHeight) / 2);
-    x = Math.max(-boundX, Math.min(boundX, x));
-    y = Math.max(-boundY, Math.min(boundY, y));
+  function updateTransform(reframe = false) {
+    const width = stage.clientWidth, height = stage.clientHeight;
+    const side = Math.min(width, height) * scale;
+    if (!side) return;
+    const boundX = Math.max(0, (side - width) / 2);
+    const boundY = Math.max(0, (side - height) / 2);
+    x = Math.max(-boundX, Math.min(boundX, reframe ? offsetX * side : x));
+    y = Math.max(-boundY, Math.min(boundY, reframe ? offsetY * side : y));
+    if (!reframe) {
+      offsetX = x / side;
+      offsetY = y / side;
+    }
     photo.style.transform = `translate(${x}px,${y}px) scale(${scale})`;
   }
 
-  function reset() { scale = 1; x = 0; y = 0; pointers.clear(); updateTransform(); }
+  function endGesture() {
+    for (const id of pointers.keys()) {
+      if (stage.hasPointerCapture(id)) stage.releasePointerCapture(id);
+    }
+    pointers.clear();
+  }
+
+  function reset() {
+    scale = 1;
+    x = y = offsetX = offsetY = 0;
+    endGesture();
+    updateTransform();
+  }
 
   function loadFrame(preserveView = false) {
     const oldVideo = video;
@@ -164,7 +184,8 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
       oldVideo.load();
     }
     photo.replaceChildren();
-    if (!preserveView) reset();
+    if (preserveView) endGesture();
+    else reset();
     if (!replaySource()) { replay = false; position = 0; }
     if (!item) { loadState = 'idle'; return; }
     loadState = 'loading';
@@ -185,7 +206,7 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
       media.addEventListener('loadeddata', () => {
         if (current !== token) return;
         loadState = 'ready';
-        updateTransform();
+        updateTransform(true);
         paint();
       });
       for (const name of ['play', 'pause', 'timeupdate', 'seeked', 'ended'] as const) {
@@ -207,7 +228,7 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
       if (current !== token) return;
       loadState = 'ready';
       photo.replaceChildren(img);
-      updateTransform();
+      updateTransform(true);
       paint();
     };
     img.onerror = () => {
@@ -304,7 +325,10 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
     stage.addEventListener(name, (event) => pointers.delete(event.pointerId));
   }
-  new ResizeObserver(updateTransform).observe(stage);
+  new ResizeObserver(() => {
+    endGesture();
+    updateTransform(true);
+  }).observe(stage);
 
   return {
     frame,

@@ -11,7 +11,10 @@ async function check(mobile) {
     locale: mobile ? 'zh-CN' : 'en-US', viewport: mobile ? {width:320,height:740} : {width:1280,height:900} });
   await p.route('**/*', r => new URL(r.request().url()).origin === url.origin ? r.continue() : r.abort());
   // Pause the background globe as in solar-atlas-check. Decode the shipped media normally.
-  await p.addInitScript(() => { window.requestAnimationFrame = () => 0; });
+  await p.addInitScript(() => {
+    window.nextFrame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = () => 0;
+  });
   await p.goto(url.href, { waitUntil: 'domcontentloaded' });
   const key = k => p.keyboard.press(k);
   const focused = s => p.evaluate(s => document.activeElement.matches(s), s);
@@ -31,6 +34,34 @@ async function check(mobile) {
     const m = new DOMMatrix(getComputedStyle(el).transform);
     return [m.a, m.e, m.f];
   });
+  const original = p.viewportSize();
+  const resized = mobile ? {width:740,height:320} : {width:900,height:600};
+  const framing = () => p.locator(stage).evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const media = el.querySelector('img,video');
+    const r = media.getBoundingClientRect();
+    // Both decoded sources are square and use object-fit: contain.
+    return { w:box.width, h:box.height, side:Math.min(r.width,r.height),
+      x:r.x + r.width/2 - box.x - box.width/2, y:r.y + r.height/2 - box.y - box.height/2 };
+  });
+  async function roundTrip() {
+    const start = await framing();
+    const [zoom] = await pose();
+    assert(start.x < -30 && start.y < -30 && zoom > 2);
+    for (const size of [resized, original, resized, original]) {
+      await p.setViewportSize(size);
+      await p.evaluate(() => new Promise(done => window.nextFrame(() => window.nextFrame(done))));
+      const f = await framing();
+      assert.equal((await pose())[0], zoom);
+      assert(Math.abs(f.side - zoom * Math.min(f.w, f.h)) < .01);
+      for (const [axis, span] of [['x', f.w], ['y', f.h]]) {
+        const limit = Math.max(0, (f.side - span) / 2);
+        const requested = start[axis] * f.side / start.side;
+        const expected = Math.max(-limit, Math.min(limit, requested));
+        assert(Math.abs(f[axis] - expected) < .5, axis + ' expected ' + expected + ', got ' + f[axis]);
+      }
+    }
+  }
   await p.waitForSelector('#solar-bodies button', { state: 'attached' });
   if (mobile) await choose('#solar-open');
   else {
@@ -85,6 +116,23 @@ async function check(mobile) {
     await key('Home');
     assert.deepEqual(await pose(), [1, 0, 0]);
     if (replay) assert.equal(await p.locator('#solar-seek').inputValue(), '1');
+
+    await choose('#solar-replay-focus', true);
+    if (replay) await p.waitForFunction(() => {
+      const v = document.querySelector('#solar-observation video');
+      return v.readyState >= 2 && !v.seeking && v.paused && Math.abs(v.currentTime - 6) < .01;
+    }, null, { polling: 50 });
+    await roundTrip();
+    await tabTo(stage);
+    await key('+');
+    await key('ArrowRight');
+    await key('ArrowUp');
+    await roundTrip();
+    if (replay) {
+      assert.equal(await p.locator('#solar-replay-time').innerText(), '06:59:29 TAI');
+      assert(await p.locator(stage + ' video').evaluate(v => v.paused && Math.abs(v.currentTime - 6) < .01));
+    }
+    await key('Home');
   }
   await key('Escape');
   await p.waitForSelector('#solar-dialog', { state: 'hidden' });
