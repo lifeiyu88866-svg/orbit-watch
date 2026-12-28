@@ -1485,12 +1485,15 @@ export async function startApp(): Promise<void> {
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
+  let prefsImportToken = 0;
   els.prefsImport.addEventListener('click', () => els.prefsFile.click());
   els.prefsFile.addEventListener('change', () => {
     const file = els.prefsFile.files?.[0];
     els.prefsFile.value = '';
     if (!file) return;
+    const token = ++prefsImportToken;
     void file.text().then((text) => {
+      if (token !== prefsImportToken) return;
       const prefs = parsePrefs(text, reason => {
         els.listMeta.textContent = reason === 'version'
           ? (lang === 'zh' ? '导入失败：设置文件版本无效或不受支持。' : 'Import failed: invalid or unsupported settings version.')
@@ -1513,6 +1516,9 @@ export async function startApp(): Promise<void> {
       paintList();
       paintResolved();
       schedulePasses();
+    }, () => {
+      if (token !== prefsImportToken) return;
+      els.listMeta.textContent = lang === 'zh' ? '导入失败：无法读取设置文件。' : 'Import failed: could not read the settings file.';
     });
   });
   for (const input of [els.altMin, els.altMax, els.incMin, els.incMax]) {
