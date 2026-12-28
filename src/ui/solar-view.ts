@@ -1066,7 +1066,7 @@ export function mountSolarView(hooks: Hooks) {
     const mapReady = model && viewport.dataset.texture === 'ready';
     const tritonReady = mapReady && subject.id === 'triton';
     const coverage = tritonReady ? t('蓝灰色表示无影像', 'Blue-gray means no image')
-      : mapReady && subject.id === 'charon'
+      : mapReady && (subject.id === 'pluto' || subject.id === 'charon')
         ? t('蓝灰色：拼图无可用影像', 'Blue-gray: no usable imagery in this mosaic') : '';
     canvas?.setAttribute('aria-describedby', coverage ? 'solar-camera-keys solar-caption' : 'solar-camera-keys');
     get('focus-name').textContent = label(subject);
