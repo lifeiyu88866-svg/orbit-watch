@@ -35,15 +35,21 @@ function text(value: unknown): string | null {
 }
 
 function num(value: unknown): number | null {
-  const n = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(n) ? n : null;
+  if (typeof value === 'string') {
+    const raw = value.trim();
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) return null;
+    value = Number(raw);
+  }
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 export function satcatFromJson(row: unknown): SatcatRecord | null {
   if (!row || typeof row !== 'object') return null;
   const record = row as Record<string, unknown>;
-  const noradId = num(record.NORAD_CAT_ID);
-  if (noradId == null) return null;
+  const id = record.NORAD_CAT_ID;
+  if (typeof id === 'string' && !/^\d+$/.test(id.trim())) return null;
+  const noradId = num(id);
+  if (noradId == null || !Number.isSafeInteger(noradId) || noradId <= 0) return null;
   return {
     objectName: text(record.OBJECT_NAME),
     objectId: text(record.OBJECT_ID),
@@ -72,7 +78,9 @@ export async function fetchSatcat(noradId: number): Promise<LibraryStatus> {
     const data: unknown = await response.json();
     const row = Array.isArray(data) ? data[0] : data;
     const record = satcatFromJson(row);
-    if (!record) return { state: 'unavailable', error: 'SATCAT returned no record', record: null };
+    if (!record || record.noradId !== noradId) {
+      return { state: 'unavailable', error: 'SATCAT returned no matching record.', record: null };
+    }
     return { state: 'live', error: null, record };
   } catch (error) {
     return { state: 'unavailable', error: error instanceof Error ? error.message : 'SATCAT request failed', record: null };

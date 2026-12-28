@@ -1,0 +1,38 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { fetchSatcat, satcatFromJson } from '../src/data/library';
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('keeps missing and nonnumeric SATCAT measurements unknown', () => {
+  const unknown = { periodMin: null, inclinationDeg: null, apogeeKm: null, perigeeKm: null, rcsM2: null };
+  expect(satcatFromJson({ NORAD_CAT_ID: 42 })).toMatchObject(unknown);
+  for (const value of [null, '', ' \t ', false, true, [], [0], {}, NaN, Infinity, '1e999', '0x10', '12 km']) {
+    expect(satcatFromJson({ NORAD_CAT_ID: 42, PERIOD: value, INCLINATION: value,
+      APOGEE: value, PERIGEE: value, RCS: value }), JSON.stringify(value)).toMatchObject(unknown);
+  }
+});
+
+it('reads finite numbers and decimal strings including explicit zeros', () => {
+  expect(satcatFromJson({ NORAD_CAT_ID: ' 00042 ', OWNER: ' DEMO ', PERIOD: ' 60.5 ', INCLINATION: 12.5,
+    APOGEE: '0', PERIGEE: 0, RCS: '2.5e-2' })).toMatchObject({
+    noradId: 42, owner: 'DEMO', periodMin: 60.5, inclinationDeg: 12.5, apogeeKm: 0, perigeeKm: 0, rcsM2: 0.025,
+  });
+});
+
+it('requires a positive safe integer ID or its digit string', () => {
+  for (const id of [undefined, null, 0, -1, 1.5, 2 ** 53, '', ' ', '0', '1.5', '1e2', '0x2a', true, [42], {}]) {
+    expect(satcatFromJson({ NORAD_CAT_ID: id }), JSON.stringify(id)).toBeNull();
+  }
+});
+
+it('only displays metadata for the requested ID', async () => {
+  const row = { NORAD_CAT_ID: '42', OWNER: 'DEMO', RCS: 0 };
+  const request = vi.fn();
+  vi.stubGlobal('fetch', request);
+  for (const data of [row, [row]]) {
+    request.mockResolvedValueOnce(Response.json(data));
+    expect(await fetchSatcat(42)).toMatchObject({ state: 'live', record: { noradId: 42, owner: 'DEMO', rcsM2: 0 } });
+    request.mockResolvedValueOnce(Response.json(data));
+    expect(await fetchSatcat(43)).toMatchObject({ state: 'unavailable', record: null });
+  }
+});
