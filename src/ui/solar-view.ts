@@ -174,10 +174,10 @@ export function mountSolarView(hooks: Hooks) {
   }
   get('cancel').addEventListener('click', cancelJump);
   const focusView = get<HTMLButtonElement>('focus');
-  const tritonKey = document.createElement('span');
+  const coverageKey = document.createElement('span');
   let savedScroll = 0;
   function setFocusView(active: boolean) {
-    tritonKey.hidden = !active;
+    coverageKey.hidden = !active;
     focusView.textContent = active ? t('退出专注', 'Exit focus') : t('专注近景', 'Focus view');
     if (active === dialog.hasAttribute('data-focus')) return;
     if (active) savedScroll = dialog.scrollTop;
@@ -1063,8 +1063,12 @@ export function mountSolarView(hooks: Hooks) {
     starsControl.hidden = !drawSky || viewError || !!archive;
     if (starsControl.hidden) sky.hidden = true;
     const model = mode === 'inspect' && !archive && !viewError;
-    const tritonReady = model && subject.id === 'triton' && viewport.dataset.texture === 'ready';
-    canvas?.setAttribute('aria-describedby', tritonReady ? 'solar-camera-keys solar-caption' : 'solar-camera-keys');
+    const mapReady = model && viewport.dataset.texture === 'ready';
+    const tritonReady = mapReady && subject.id === 'triton';
+    const coverage = tritonReady ? t('蓝灰色表示无影像', 'Blue-gray means no image')
+      : mapReady && subject.id === 'charon'
+        ? t('蓝灰色：拼图无可用影像', 'Blue-gray: no usable imagery in this mosaic') : '';
+    canvas?.setAttribute('aria-describedby', coverage ? 'solar-camera-keys solar-caption' : 'solar-camera-keys');
     get('focus-name').textContent = label(subject);
     syncFocusView();
     copy.hidden = !model || mosaic; // View links only support SOLAR_BODIES.
@@ -1300,9 +1304,9 @@ export function mountSolarView(hooks: Hooks) {
         ? t('线性距离 · 天体标记放大', 'Linear distance · enlarged markers')
         : t('压缩距离 · 天体标记放大', 'Compressed distance · enlarged markers');
     // The caption is out of sight in Focus view. Keep the map key beside the credit.
-    if (tritonReady) {
-      tritonKey.replaceChildren(document.createElement('br'), t('蓝灰色表示无影像', 'Blue-gray means no image'));
-      get('mode-note').append(tritonKey);
+    if (coverage) {
+      coverageKey.replaceChildren(document.createElement('br'), coverage);
+      get('mode-note').append(coverageKey);
     }
     get('caption').textContent = sunReplay
       ? t('历史观测加速回放。切换 304 Å / 171 Å 保留进度，档案时间不随模拟日期改变。',
