@@ -89,6 +89,55 @@ async function check(locale, mobile, fallback = false) {
   assert.equal(await query.inputValue(), '');
   assert.equal(await el('selected').innerText(), zh ? '火星' : 'Mars');
   assert.deepEqual(await visible(), initial);
+  const results = p.locator('.solar-bar button[aria-controls]:visible');
+  const maps = [];
+  p.on('request', r => {
+    const match = /\/(io|europa|ganymede|callisto|miranda|triton|charon)\.webp$/.exec(r.url());
+    if (match) maps.push(match[1]);
+  });
+  const names = [['木卫二', 'europa'], ['  cHaRoN ', 'charon'], ['冥卫一', 'charon'], ['卡戎', 'charon'],
+    ['米兰达', 'miranda'], ['天卫五', 'miranda'], ['Triton', 'triton'], ['Io', 'io'],
+    ['木卫三', 'ganymede'], ['Callisto', 'callisto']];
+  for (const [term, id] of names) {
+    await query.fill(term);
+    assert.equal(await results.count(), fallback ? 0 : 1, term);
+    assert.equal(await el('empty').innerText() !== '', fallback);
+    if (!fallback) assert.equal(await results.getAttribute('aria-controls'),
+      'solar-' + id + (id === 'europa' ? '-direct' : '-surface'));
+  }
+  await query.fill('木卫');
+  assert.equal(await results.count(), fallback ? 0 : 4);
+  await query.press('Escape');
+  assert.equal(await results.count(), 0);
+  assert.deepEqual(await visible(), initial);
+  assert.equal(await el('selected').innerText(), zh ? '火星' : 'Mars');
+  assert.deepEqual(maps, []);
+  if (!fallback) {
+    const [term, id, parent] = zh ? ['冥卫一', 'charon', '冥王星'] : ['木卫二', 'europa', 'Jupiter'];
+    await query.fill(term);
+    const opener = (await results.getAttribute('aria-controls')).slice(6);
+    assert((await results.innerText()).includes(parent));
+    assert((await results.boundingBox()).height >= 44);
+    assert(await el('dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
+    if (mobile) await results.tap();
+    else {
+      await p.keyboard.press('Tab');
+      await p.keyboard.press('Tab');
+      assert(await results.evaluate(e => e === document.activeElement));
+      await p.keyboard.press('Enter');
+    }
+    assert(await focused(opener));
+    assert.deepEqual(maps, []);
+    if (mobile) await press(opener);
+    else await p.keyboard.press('Enter');
+    await p.locator('#solar-viewport[data-texture=ready]').waitFor({ state: 'attached' });
+    assert.deepEqual(maps, [id]);
+    await press('jupiter-back');
+    assert(await focused(opener));
+    const box = await el(opener).boundingBox();
+    assert(box.y >= 0 && box.y + box.height <= p.viewportSize().height);
+    assert.equal(await query.inputValue(), '');
+  }
   assert.deepEqual(errors, []);
   console.log('PASS', browser.version(), locale, mobile ? '320px touch' : 'desktop keyboard', fallback ? 'fallback' : 'WebGL');
   await p.close();

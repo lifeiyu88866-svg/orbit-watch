@@ -353,6 +353,16 @@ export function mountSolarView(hooks: Hooks) {
         .some(name => name?.toLowerCase().includes(term));
       if (!chip.hidden) matches++;
     }
+    // These results lead to existing controls, never to new orbit objects.
+    const searchable = term.length >= 2 && !viewError && renderer && !renderer.getContext().isContextLost();
+    for (const { body, parent, result } of moonPaths) {
+      const zh = body === CHARON ? '卡戎（冥卫一）' : body.zh;
+      result.hidden = !searchable || (parent === PLUTO && mode !== 'orbit' && minor !== PLUTO)
+        || !(zh.includes(term) || body.en.toLowerCase().includes(term));
+      if (result.hidden) continue;
+      result.textContent = t(parent.zh + ' · 显示' + zh + '近景入口', parent.en + ' · Show ' + body.en + ' close-up button');
+      matches++;
+    }
     clear.hidden = !query.value;
     const message = term && !matches ? t('当前视图中没有匹配的天体。', 'No matching bodies in this view.') : '';
     if (empty.textContent !== message) empty.textContent = message;
@@ -917,9 +927,29 @@ export function mountSolarView(hooks: Hooks) {
   const mirandaSurface = get<HTMLButtonElement>('miranda-surface');
   const tritonSurface = get<HTMLButtonElement>('triton-surface');
   const moonBack = get<HTMLButtonElement>('jupiter-back');
+  function moonParent(body: Moon) {
+    return body === CHARON ? 'pluto' : body === TRITON ? 'neptune' : body === MIRANDA ? 'uranus' : 'jupiter';
+  }
+  const moonPaths = [...moonButtons, { body: MIRANDA, button: mirandaSurface },
+    { body: TRITON, button: tritonSurface }, { body: CHARON, button: charonSurface }].map(({ body, button }) => {
+    const parent = bodies.find(b => b.id === moonParent(body))!;
+    const result = document.createElement('button');
+    result.type = 'button';
+    result.className = 'ghost';
+    result.style.minHeight = '44px';
+    result.setAttribute('aria-controls', button.id);
+    result.addEventListener('click', () => {
+      if (moon || (minor ?? selected) !== parent) choose(parent);
+      if (body === CHARON) charon.open = true;
+      button.focus();
+      button.scrollIntoView({ block: 'center' });
+    });
+    return { body, parent, result };
+  });
+  get('filter').after(...moonPaths.map(path => path.result));
+
   function exploreMoon(body: Moon, opener: HTMLButtonElement) {
-    const parent = body === CHARON ? 'pluto' : body === TRITON ? 'neptune' : body === MIRANDA ? 'uranus' : 'jupiter';
-    if (viewError || moon || (minor ?? selected).id !== parent) return;
+    if (viewError || moon || (minor ?? selected).id !== moonParent(body)) return;
     clearLink();
     setMode('inspect', { body, from: mode, opener });
     // Center the grid so the guide below the canvas stays in reach on short phones.
