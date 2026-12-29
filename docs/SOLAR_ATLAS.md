@@ -343,6 +343,32 @@ gdal_translate -q -of PNM -r average -outsize 4096 2048 "$tmp/wrap.img" "$tmp/ma
 magick "$tmp/map.pgm" -strip -quality 94 -define webp:method=6 public/textures/solar/vesta.webp
 ```
 
+### Octavia · 2D detail
+
+[PIA15866, original pair](https://science.nasa.gov/photojournal/hamo-and-lamo-images-of-octavia-crater/) · Dawn Framing Camera, clear filter · NASA/JPL-Caltech/UCLA/MPS/DLR/IDA. [JPL release](https://www.jpl.nasa.gov/images/pia15866-hamo-and-lamo-images-of-octavia-crater/) and [use policy](https://www.jpl.nasa.gov/jpl-image-use-policy/). Credit required, no endorsement implied.
+
+The left HAMO exposure (2011-10-14, about 63 m/source pixel) outlines the right LAMO view (2011-12-29, about 19 m/source pixel) in Vesta’s Marcia quadrangle. The crop sits inside the tilted right panel, clear of borders, connector lines and scales. The rounded toe of the slump is on the left and the head is on the right. Preserve the published orientation and samples. Screen zoom changes display size only. No globe registration, terrain model or simulated lighting.
+
+Reproduce from NASA’s original JPEG on Linux x86-64 with Python 3.12.14, Pillow 13.0.0, libjpeg-turbo 3.2.0 and libwebp 1.6.0. The [JPL original JPEG](https://d2pn8kiwq2w21t.cloudfront.net/original_images/jpegPIA15866.jpg) decodes to the same grayscale pixels. Run `node scripts/solar-occator-check.mjs --octavia` against the production server for Vesta.
+
+```sh
+curl -fsSL https://images-assets.nasa.gov/image/PIA15866/PIA15866~orig.jpg -o PIA15866.jpg
+python3 - <<'PY'
+from pathlib import Path
+from hashlib import sha256
+from PIL import Image
+src = Path('PIA15866.jpg')
+assert src.stat().st_size == 284931 and sha256(src.read_bytes()).hexdigest() == '63c077311b0b373273f7037e1f71cc781291299445c7243e5f222d37af265cbe'
+im = Image.open(src)
+assert im.mode == 'L' and im.size == (2230, 1200)
+crop = im.crop((1188, 144, 2108, 1064))
+out = Path('public/textures/solar/octavia.webp')
+crop.save(out, lossless=True, method=6)
+assert Image.open(out).convert('L').tobytes() == crop.tobytes()
+assert out.stat().st_size == 414336 and sha256(out.read_bytes()).hexdigest() == '09ca0c1c36e60f533e04be6d8d97d6da5add2b47352391a54d511d43410b4fc6'
+PY
+```
+
 ## Saturn ring opacity
 
 The close-up uses the [NASA PDS Rings Node Voyager 2 PPS profile](https://pds-rings.seti.org/voyager/pps/profiles.html) of the August 1981 Delta Scorpii stellar occultation (VG_2801, KM005, [data label](https://pds-rings.seti.org/holdings/volumes/VG_28xx/VG_2801/EASYDATA/KM005/PS1P01.LBL)). The rings and their shadow sample the same radial strip. Compare the [PDS ring tables](https://pds-rings.seti.org/saturn/saturn_tables.html) for the Cassini Division between B and A (roughly 117,500–122,050 km from Saturn's center) and the narrow Encke Gap within A. The division contains material and the B edge varies.

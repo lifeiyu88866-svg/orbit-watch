@@ -1123,9 +1123,10 @@ export function mountSolarView(hooks: Hooks) {
     const current = minor ?? selected;
     const subject = moon?.body ?? current;
     const mosaic = !!moon || current.id === 'ceres' || current.id === 'vesta' || current.id === 'pluto';
-    const ceresReady = current.id === 'ceres' && !viewError && viewport.dataset.texture === 'ready';
-    observation.sync(mode === 'inspect' && (current.id === 'sun' ? 'sun' : ceresReady && 'ceres'), hooks.language());
+    const dawn = (current.id === 'ceres' || current.id === 'vesta') && !viewError && viewport.dataset.texture === 'ready';
+    observation.sync(mode === 'inspect' && (current.id === 'sun' ? 'sun' : dawn && current.id), hooks.language());
     const archive = observation.frame();
+    const dawnImage = archive?.id === 'occator' || archive?.id === 'octavia';
     const sunReplay = observation.isReplay();
     const canvas = renderer?.domElement;
     const interrupted = !archive && renderer?.getContext().isContextLost();
@@ -1322,12 +1323,12 @@ export function mountSolarView(hooks: Hooks) {
     earthMoon.hidden = current.id !== 'earth';
     earthMoon.textContent = t('打开地月系统', 'Open Earth–Moon');
     get('selected').textContent = label(subject);
-    get('metrics').hidden = !!moon || archive?.id === 'occator';
+    get('metrics').hidden = !!moon || dawnImage;
     compareDiameter();
     get('selected').classList.toggle('solar-comet', current === COMET);
     const entry = positions.get(current.id);
     const epoch = get('epoch');
-    epoch.hidden = !minor || !!moon || archive?.id === 'occator';
+    epoch.hidden = !minor || !!moon || dawnImage;
     if (current === COMET) {
       epoch.textContent = 'NASA/JPL Horizons · 2024–2030 UTC · '
         + t('日心 J2000 黄道', 'Heliocentric J2000 ecliptic')
@@ -1372,13 +1373,17 @@ export function mountSolarView(hooks: Hooks) {
         + ('i' in minor ? t(' · 倾角 ', ' · Inclination ') + number(minor.i, 2) + '°' : '')
       : t(selected.noteZh, selected.noteEn);
     get('observation-details').hidden = !archive;
-    if (archive?.id === 'occator') {
+    if (dawnImage) {
+      const vesta = archive.id === 'octavia';
       get('observation-instrument').textContent = archive.instrument;
-      get('observation-date').textContent = t('2018-07-16 发布 · 7500×8673 原图，中央裁切缩至 2048×2048',
-        'Released 2018-07-16 · 7500×8673 original, center crop reduced to 2048×2048');
+      get('observation-date').textContent = vesta
+        ? t('2011-12-29 拍摄 · LAMO 原图约 19 米/像素 · 右图裁切 920×920 像素',
+          'Captured 2011-12-29 · LAMO ≈19 m/source pixel · 920×920 px crop of right panel')
+        : t('2018-07-16 发布 · 7500×8673 原图，中央裁切缩至 2048×2048',
+          'Released 2018-07-16 · 7500×8673 original, center crop reduced to 2048×2048');
       const credit = get<HTMLAnchorElement>('observation-credit');
       credit.href = archive.source;
-      credit.textContent = 'NASA/JPL-Caltech/UCLA/MPS/DLR/IDA/PSI';
+      credit.textContent = 'NASA/JPL-Caltech/UCLA/MPS/DLR/IDA' + (vesta ? '' : '/PSI');
     } else if (archive) {
       get('observation-instrument').textContent = archive.instrument;
       const date = sunReplay ? '2024-05-10 · 06:23–08:29 TAI'
@@ -1397,7 +1402,8 @@ export function mountSolarView(hooks: Hooks) {
     get('period').textContent = !current.days ? '—'
       : current.days > 366 ? t(`${number(current.days / 365.256, 2)} 年`, `${number(current.days / 365.256, 2)} yr`)
         : t(`${number(current.days, 2)} 天`, `${number(current.days, 2)} d`);
-    get('mode-note').textContent = archive?.id === 'occator' ? 'Dawn · 2D · PIA21924' : sunReplay
+    get('mode-note').textContent = archive?.id === 'octavia' ? 'Dawn · 2D · PIA15866'
+      : archive?.id === 'occator' ? 'Dawn · 2D · PIA21924' : sunReplay
       ? t('NASA/SDO 耀斑回放 · 加速', 'NASA/SDO flare replay · time-lapse')
       : archive
       ? t('NASA/SDO 档案 · 2024-05-10', 'NASA/SDO archive · 2024-05-10')
@@ -1428,7 +1434,10 @@ export function mountSolarView(hooks: Hooks) {
       coverageKey.replaceChildren(document.createElement('br'), coverage);
       get('mode-note').append(coverageKey);
     }
-    get('caption').textContent = archive?.id === 'occator'
+    get('caption').textContent = archive?.id === 'octavia'
+      ? t('这是独立档案图。点击来源对比左图（HAMO，约 63 米/像素）和右图（LAMO，约 19 米/像素）。',
+        'Separate archive image. Open the source to compare HAMO (left, ≈63 m/pixel) with LAMO (right, ≈19 m/pixel).')
+      : archive?.id === 'occator'
       ? t('曙光号拍摄细节时距表面最近约 34 公里。覆盖缺口显示约 385 公里高度拍摄的较粗影像。可缩放、拖动查看。',
         'Dawn imaged details from as low as 34 km. Gaps show coarser imagery taken from about 385 km altitude. Zoom and drag to explore.')
       : sunReplay
@@ -1623,7 +1632,7 @@ export function mountSolarView(hooks: Hooks) {
     closeJump();
     clearLink();
     observation.pause();
-    if (observation.frame()?.id === 'occator') observation.sync(false, hooks.language());
+    if (minor && observation.isArchive()) observation.sync(false, hooks.language());
     loadToken += 1;
     observer.disconnect();
     clearDetail();
