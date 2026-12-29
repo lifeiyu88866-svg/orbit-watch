@@ -994,6 +994,50 @@ async function marsElevation(mobile) {
   console.log('PASS Mars MOLA', mobile ? 'zh touch' : 'en keyboard');
 }
 
+async function polarKeys(mobile, locale) {
+  const { p, press, frame, wait } = await open(mobile ? { width: 320, height: 568 } : { width: 1280, height: 900 },
+    mobile, false, locale);
+  const go = mobile ? press : selector => p.locator(selector).press('Enter');
+  const cdp = await p.context().newCDPSession(p);
+  const note = p.locator('#solar-mode-note'), caption = p.locator('#solar-caption');
+  const canvas = p.locator('#solar-viewport canvas');
+  await go('button[data-body=jupiter]');
+  for (const id of ['ganymede', 'callisto', 'europa', 'io']) {
+    const entry = '#solar-' + id + (id === 'europa' ? '-direct' : '-surface');
+    await go(entry);
+    await wait(() => document.querySelector('#solar-viewport').dataset.texture === 'ready');
+    const detail = await caption.innerText(), credit = await note.innerText(), start = await frame();
+    await go('#solar-focus');
+    await frame();
+    assert(await caption.isHidden());
+    const focused = await note.innerText();
+    if (id === 'io') {
+      assert.equal(focused, credit);
+      assert.equal(await canvas.getAttribute('aria-describedby'), 'solar-camera-keys');
+    } else {
+      const black = id === 'ganymede';
+      assert.match(focused, locale === 'zh-CN' ? (black ? /极区.*黑.*影像缺口/ : /极区.*灰.*影像缺口/)
+        : (black ? /Polar image gaps: black/ : /Polar image gaps: flat gray/));
+      assert(focused.includes(credit) && credit.includes('USGS'));
+      const box = await note.boundingBox();
+      assert(box.x >= 0 && box.x + box.width < (await p.locator('#solar-zoom').boundingBox()).x);
+      const name = await canvas.getAttribute('aria-label');
+      const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+      const viewer = nodes.find(n => n.role.value === 'application' && n.name?.value === name);
+      assert(detail && viewer?.description?.value.includes(detail), id + ' caption missing from focused viewer');
+    }
+    if (mobile) await go('#solar-focus');
+    else await p.keyboard.press('Escape');
+    same(await frame(), start);
+    assert.equal(await note.innerText(), credit);
+    assert.equal(await caption.innerText(), detail);
+    await go('#solar-jupiter-back');
+    assert(await p.locator(entry).evaluate(el => el === document.activeElement));
+  }
+  await p.close();
+  console.log('PASS polar keys', locale, { mobile });
+}
+
 async function moonPicker(touch) {
   const { p, press, maps, wait } = await open({ width: 320, height: 568 }, touch, false, touch ? 'zh-CN' : 'en-US');
   const at = id => p.locator('#solar-' + id);
@@ -1274,6 +1318,8 @@ async function outerMoon(mobile, id) {
 }
 
 try {
+  await polarKeys(true, 'zh-CN');
+  await polarKeys(false, 'en-US');
   for (const id of ['miranda', 'triton']) {
     await outerMoon(true, id);
     await outerMoon(false, id);

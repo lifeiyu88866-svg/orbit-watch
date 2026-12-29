@@ -1068,6 +1068,10 @@ export function mountSolarView(hooks: Hooks) {
     const mirandaReady = mapReady && subject.id === 'miranda';
     const coverage = tritonReady ? t('蓝灰色表示无影像', 'Blue-gray means no image')
       : mirandaReady ? t('蓝灰色：影像缺口或遮罩区', 'Blue-gray: image gaps or masked areas')
+      : mapReady && subject.id === 'ganymede'
+        ? t('极区黑块为影像缺口', 'Polar image gaps: black patches')
+      : mapReady && (subject.id === 'callisto' || subject.id === 'europa')
+        ? t('极区平滑灰斑为影像缺口', 'Polar image gaps: flat gray patches')
       : mapReady && (subject.id === 'pluto' || subject.id === 'charon')
         ? t('蓝灰色：拼图无可用影像', 'Blue-gray: no usable imagery in this mosaic') : '';
     canvas?.setAttribute('aria-describedby', coverage ? 'solar-camera-keys solar-caption' : 'solar-camera-keys');
