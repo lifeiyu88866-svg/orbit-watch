@@ -228,43 +228,84 @@ export function mountSolarView(hooks: Hooks) {
     jump.focus();
   });
 
-  const charonCopy = get<HTMLButtonElement>('charon-copy');
-  const charonStatus = get('charon-status');
-  const charonText = get<HTMLTextAreaElement>('charon-text');
+  const imageCopy = get<HTMLButtonElement>('image-copy');
+  const imageStatus = get('image-status');
+  const imageText = get<HTMLTextAreaElement>('image-text');
   let copyAttempt = 0;
   function clearLink() {
     copyAttempt++;
     copyStatus.textContent = '';
     link.hidden = true;
     link.value = '';
-    charonStatus.textContent = '';
-    charonText.hidden = true;
-    charonText.value = '';
+    imageStatus.textContent = '';
+    imageText.hidden = true;
+    imageText.value = '';
   }
 
-  charonCopy.addEventListener('click', async () => {
-    if (charonCopy.hidden || !dialog.open) return;
-    clearLink();
-    const attempt = copyAttempt;
-    const current = () => attempt === copyAttempt && dialog.open && !charonCopy.hidden && !dialog.hasAttribute('data-focus');
-    const credit = [
+  function imageCredit(body: Moon) {
+    const url = get(body.id + '-credit').querySelector('a')!.href;
+    const utc = t('PNG 文件名中的 UTC 为模拟时间。', ' The PNG filename uses simulated UTC.');
+    if (body.id === 'charon') return [
       t('卡戎（冥卫一）· 新视野号 New Horizons LORRI/MVIC · 2015 年 7 月观测',
         'Charon · New Horizons LORRI/MVIC observations from July 2015'),
       t('2017 年发布的灰度底图 · PIA21860 图 1', 'Grayscale basemap released in 2017 · PIA21860 Fig. 1') + ' · NASA/JHUAPL/SwRI',
-      t('蓝灰色表示该拼图无可用影像。PNG 文件名中的 UTC 为模拟时间。',
-        'Blue-gray marks areas with no usable imagery in this mosaic. The PNG filename uses simulated UTC.'),
-      get('charon-credit').querySelector('a')!.href,
+      t('蓝灰色表示该拼图无可用影像。', 'Blue-gray marks areas with no usable imagery in this mosaic.') + utc,
+      url,
     ].join('\n');
+    if (body.id === 'miranda') return [
+      label(body) + ' · USGS I-1920 · The Southern Hemisphere of Miranda',
+      t('左幅摄影拼图 · NASA/JPL 旅行者 2 号窄角相机，1986 年 1 月 24 日拍摄',
+        'Left photomosaic · NASA/JPL Voyager 2 narrow-angle camera, 24 January 1986'),
+      t('南半球影像，清晰度不一。蓝灰色表示影像缺口或已遮罩的地图标注。',
+        'Southern mosaic with variable detail. Blue-gray marks gaps or masked map markings.') + utc,
+      url,
+    ].join('\n');
+    if (body.id === 'triton') return [
+      label(body) + ' · Map of Triton · PIA18668 (2014) · Paul Schenk · NASA/JPL-Caltech/Lunar & Planetary Institute',
+      t('旅行者 2 号窄角相机，1989 年拍摄。色彩对比度经增强，清晰度不一。',
+        'Voyager 2 narrow-angle camera, 1989. Enhanced color contrast, variable detail.'),
+      t('拼图未覆盖北极。蓝灰色表示影像缺口或已遮罩的近黑像素。',
+        'The north pole is outside the mosaic. Blue-gray marks gaps or masked near-black pixels.') + utc,
+      url,
+    ].join('\n');
+
+    // Credit the actual Gazetteer sheets, not similarly named mission products.
+    const [title, file, coverage] = {
+      io: ['Controlled Photomosaic Map of Io', 'io_comp_color.pdf',
+        t('保留原图配色，不保证为自然色。', 'Original mosaic colors, not necessarily natural color.')],
+      europa: ['Europa', 'europa_comp.pdf',
+        t('灰度拼图，极区平滑灰斑为影像缺口。', 'Grayscale mosaic. Flat gray polar patches mark gaps.')],
+      ganymede: ['Ganymede', 'gany_15ppi.pdf',
+        t('灰度拼图，极区黑块为影像缺口。', 'Grayscale mosaic. Black polar patches mark gaps.')],
+      callisto: ['Controlled Photomosaic Map of Callisto', 'callisto_comp.pdf',
+        t('灰度拼图，极区平滑灰斑为影像缺口，南极区尤为明显。',
+          'Grayscale mosaic. Smooth gray polar patches mark gaps, especially in the south.')],
+    }[body.id];
+    return [
+      t(body.zh + ' · ', '') + title + ' · USGS Astrogeology / IAU Gazetteer of Planetary Nomenclature',
+      t('图幅未注明供图任务或相机。各区清晰度不一。', 'The sheet does not identify contributing missions or cameras. Detail varies by region.'),
+      coverage + utc,
+      'https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/' + file,
+    ].join('\n');
+  }
+
+  imageCopy.addEventListener('click', async () => {
+    const view = moon;
+    if (!view || imageCopy.hidden || !dialog.open) return;
+    clearLink();
+    const attempt = copyAttempt;
+    const current = () => attempt === copyAttempt && moon === view && dialog.open && !imageCopy.hidden && !dialog.hasAttribute('data-focus');
+    const credit = imageCredit(view.body);
     try {
       await navigator.clipboard.writeText(credit);
-      if (current()) charonStatus.textContent = t('影像来源已复制', 'Image credit copied');
+      if (current()) imageStatus.textContent = t('影像来源已复制', 'Image credit copied');
     } catch {
       if (!current()) return;
-      charonStatus.textContent = t('请手动复制下方影像来源。', 'Copy the image credit below manually.');
-      charonText.value = credit;
-      charonText.hidden = false;
-      charonText.focus();
-      charonText.select();
+      imageStatus.textContent = t('请手动复制下方影像来源。', 'Copy the image credit below manually.');
+      imageText.value = credit;
+      imageText.hidden = false;
+      imageText.focus();
+      imageText.select();
     }
   });
 
@@ -1148,9 +1189,9 @@ export function mountSolarView(hooks: Hooks) {
     get('miranda-credit').hidden = subject.id !== 'miranda';
     get('triton-credit').hidden = subject.id !== 'triton';
     get('charon-credit').hidden = subject.id !== 'charon';
-    charonCopy.hidden = subject.id !== 'charon' || !mapReady || !!interrupted;
-    charonCopy.textContent = t('复制影像来源', 'Copy image credit');
-    charonText.setAttribute('aria-label', t('影像来源', 'Image credit'));
+    imageCopy.hidden = !moon || !mapReady || !!interrupted;
+    imageCopy.textContent = t('复制影像来源', 'Copy image credit');
+    imageText.setAttribute('aria-label', t('影像来源', 'Image credit'));
     get('pluto-credit').hidden = !model || subject.id !== 'pluto';
     get('vesta-credit').hidden = !model || current.id !== 'vesta';
     copy.textContent = localLink
@@ -1168,7 +1209,7 @@ export function mountSolarView(hooks: Hooks) {
     get('transparent-label').textContent = t('透明背景', 'Transparent background');
     png.disabled = interrupted || viewport.dataset.texture === 'loading' || (mosaic && viewport.dataset.texture !== 'ready');
     png.textContent = t('保存 PNG', 'Save PNG');
-    if (!model || (subject.id === 'charon' && interrupted)) clearLink();
+    if (!model || (moon && interrupted)) clearLink();
     get('phase-label').textContent = t('光照角度', 'Lighting angle');
     const elevation = !!restoreMars;
     mola.hidden = !model || subject.id !== 'mars' || viewport.dataset.texture !== 'ready';

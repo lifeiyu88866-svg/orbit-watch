@@ -21,30 +21,90 @@ async function check(locale, mobile) {
   const at = id => p.locator('#solar-' + id);
   const go = el => mobile ? el.tap() : el.press('Enter');
   const state = s => p.locator('#solar-viewport[data-texture=' + s + ']').waitFor({ state: 'attached' });
-  const copy = at('charon-copy'), status = at('charon-status'), manual = at('charon-text');
+  const copy = at('image-copy'), status = at('image-status'), manual = at('image-text');
   const fits = () => at('dialog').evaluate(d => d.scrollWidth <= d.clientWidth);
   async function png() {
     const [file] = await Promise.all([p.waitForEvent('download'), go(at('png'))]);
     assert.equal(file.suggestedFilename(), 'orbit-watch-charon-2026-12-14T09-02-00.000Z.png');
     return readFile(await file.path());
   }
+  async function retry(id) {
+    const url = '**/textures/solar/' + id + '.webp';
+    let fail;
+    const hold = new Promise(resolve => { fail = resolve; });
+    await p.route(url, async r => { await hold; await r.abort(); }, { times: 1 });
+    await Promise.all([p.waitForRequest(url), go(at(id + '-surface'))]);
+    await state('loading');
+    assert(await copy.isHidden());
+    fail();
+    await state('fallback');
+    assert(await copy.isHidden() && await at('png').isDisabled());
+    await go(at('retry'));
+    await state('ready');
+  }
   await at('bodies').locator('button').first().waitFor({ state: 'attached' });
   await go(at('open'));
+  const sheets = 'https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/';
+  for (const [id, parent, source, title, coverage] of [
+    ['io', 'jupiter', sheets + 'io_comp_color.pdf', 'Controlled Photomosaic Map of Io', zh ? '原图配色' : 'Original mosaic colors'],
+    ['europa', 'jupiter', sheets + 'europa_comp.pdf', 'Europa', zh ? '平滑灰斑' : 'Flat gray polar'],
+    ['ganymede', 'jupiter', sheets + 'gany_15ppi.pdf', 'Ganymede', zh ? '极区黑块' : 'Black polar'],
+    ['callisto', 'jupiter', sheets + 'callisto_comp.pdf', 'Controlled Photomosaic Map of Callisto', zh ? '南极区' : 'in the south'],
+    ['miranda', 'uranus', sheets + 'miranda_I-1920_300dpi.pdf', 'USGS I-1920', zh ? '地图标注' : 'map markings'],
+    ['triton', 'neptune', 'https://science.nasa.gov/photojournal/map-of-triton/', 'PIA18668', zh ? '近黑像素' : 'near-black pixels'],
+  ]) {
+    await go(p.locator('.solar-chip[data-body=' + parent + ']'));
+    assert(await copy.isHidden());
+    const opener = at(id === 'europa' ? 'europa-direct' : id + '-surface');
+    if (id === 'io') await retry(id);
+    else { await go(opener); await state('ready'); }
+    assert(await copy.isVisible(), id + ' needs a ready image credit');
+    assert.equal(await copy.innerText(), zh ? '复制影像来源' : 'Copy image credit');
+    assert((await copy.boundingBox()).height >= 44 && await fits());
+    await go(copy);
+    await status.waitFor();
+    const credit = await p.evaluate(() => navigator.clipboard.readText());
+    assert(credit.endsWith('\n' + source) && credit.includes(title) && credit.includes(coverage), credit);
+    assert(credit.includes(zh ? '模拟时间' : 'simulated UTC') && !credit.includes('2026'));
+    if (parent === 'jupiter') {
+      assert(credit.includes('USGS Astrogeology / IAU Gazetteer'));
+      assert(credit.includes(zh ? '未注明供图任务或相机' : 'does not identify contributing missions or cameras'));
+      assert.doesNotMatch(credit, /Voyager|Galileo|旅行者|伽利略|19\d\d|20\d\d/);
+    } else {
+      assert(credit.includes(zh ? '旅行者 2 号窄角相机' : 'Voyager 2 narrow-angle camera'));
+      assert(credit.includes(id === 'miranda' ? '1986' : '1989') && credit.includes('NASA/JPL'));
+    }
+    // Finish the preceding moon's write after this copy has already succeeded.
+    if (id !== 'io') await p.evaluate(() => window.rejectOldCredit());
+    assert.equal(await status.innerText(), zh ? '影像来源已复制' : 'Image credit copied');
+    assert(await manual.isHidden());
+    await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async () => { throw new DOMException('Blocked', 'NotAllowedError'); },
+    } }));
+    await go(copy);
+    await manual.waitFor();
+    assert.equal(await manual.inputValue(), credit);
+    assert.match(await status.innerText(), zh ? /手动复制/ : /manually/);
+    assert(await fits() && await manual.evaluate(e => e.readOnly && e.scrollWidth <= e.clientWidth
+      && document.activeElement === e && e.selectionEnd === e.value.length && !e.selectionStart));
+    await p.evaluate(() => {
+      navigator.clipboard.writeText = () => new Promise((_, reject) => { window.rejectOldCredit = reject; });
+    });
+    await go(copy);
+    assert(await manual.isHidden() && !await status.textContent());
+    await p.evaluate(() => { delete navigator.clipboard; });
+    await go(at('jupiter-back'));
+    assert(await opener.evaluate(e => e === document.activeElement));
+    assert(await copy.isHidden() && await manual.isHidden() && !await status.textContent());
+  }
+  await go(at('close'));
+  await go(at('open'));
+  await p.evaluate(() => window.rejectOldCredit());
+  assert(await copy.isHidden() && await manual.isHidden() && !await status.textContent());
   await go(p.locator('.solar-chip[data-body=pluto]'));
   await go(at('charon-title'));
   assert(await copy.isHidden());
-  const url = '**/textures/solar/charon.webp';
-  let fail;
-  const hold = new Promise(resolve => { fail = resolve; });
-  await p.route(url, async r => { await hold; await r.abort(); }, { times: 1 });
-  await Promise.all([p.waitForRequest(url), go(at('charon-surface'))]);
-  await state('loading');
-  assert(await copy.isHidden());
-  fail();
-  await state('fallback');
-  assert(await copy.isHidden() && await at('png').isDisabled());
-  await go(at('retry'));
-  await state('ready');
+  await retry('charon');
   assert(await copy.isVisible(), 'Ready Charon needs a copyable image credit');
   assert.equal(await copy.innerText(), zh ? '复制影像来源' : 'Copy image credit');
   assert((await copy.boundingBox()).height >= 44 && await fits());
@@ -82,6 +142,18 @@ async function check(locale, mobile) {
   await go(at('inspect'));
   await state('ready');
   assert(await copy.isHidden() && await at('pluto-credit').isVisible());
+  await p.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      return type.startsWith('webgl') ? null : get.call(this, type, ...args);
+    };
+  });
+  await p.reload({ waitUntil: 'domcontentloaded' });
+  await at('bodies').locator('button').first().waitFor({ state: 'attached' });
+  await go(at('open'));
+  await go(p.locator('.solar-chip[data-body=jupiter]'));
+  assert.match(await at('caption').innerText(), /WebGL/);
+  assert(await copy.isHidden() && await manual.isHidden() && await at('io-surface').isHidden());
   assert.deepEqual(errors, []);
   console.log('PASS', browser.version(), locale, mobile ? 'touch' : 'keyboard', text);
   await p.close();
