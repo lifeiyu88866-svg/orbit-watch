@@ -228,13 +228,45 @@ export function mountSolarView(hooks: Hooks) {
     jump.focus();
   });
 
+  const charonCopy = get<HTMLButtonElement>('charon-copy');
+  const charonStatus = get('charon-status');
+  const charonText = get<HTMLTextAreaElement>('charon-text');
   let copyAttempt = 0;
   function clearLink() {
     copyAttempt++;
     copyStatus.textContent = '';
     link.hidden = true;
     link.value = '';
+    charonStatus.textContent = '';
+    charonText.hidden = true;
+    charonText.value = '';
   }
+
+  charonCopy.addEventListener('click', async () => {
+    if (charonCopy.hidden || !dialog.open) return;
+    clearLink();
+    const attempt = copyAttempt;
+    const current = () => attempt === copyAttempt && dialog.open && !charonCopy.hidden && !dialog.hasAttribute('data-focus');
+    const credit = [
+      t('卡戎（冥卫一）· 新视野号 New Horizons LORRI/MVIC · 2015 年 7 月观测',
+        'Charon · New Horizons LORRI/MVIC observations from July 2015'),
+      t('2017 年发布的灰度底图 · PIA21860 图 1', 'Grayscale basemap released in 2017 · PIA21860 Fig. 1') + ' · NASA/JHUAPL/SwRI',
+      t('蓝灰色表示该拼图无可用影像。PNG 文件名中的 UTC 为模拟时间。',
+        'Blue-gray marks areas with no usable imagery in this mosaic. The PNG filename uses simulated UTC.'),
+      get('charon-credit').querySelector('a')!.href,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(credit);
+      if (current()) charonStatus.textContent = t('影像来源已复制', 'Image credit copied');
+    } catch {
+      if (!current()) return;
+      charonStatus.textContent = t('请手动复制下方影像来源。', 'Copy the image credit below manually.');
+      charonText.value = credit;
+      charonText.hidden = false;
+      charonText.focus();
+      charonText.select();
+    }
+  });
 
   copy.addEventListener('click', async () => {
     clearLink();
@@ -1116,6 +1148,9 @@ export function mountSolarView(hooks: Hooks) {
     get('miranda-credit').hidden = subject.id !== 'miranda';
     get('triton-credit').hidden = subject.id !== 'triton';
     get('charon-credit').hidden = subject.id !== 'charon';
+    charonCopy.hidden = subject.id !== 'charon' || !mapReady || !!interrupted;
+    charonCopy.textContent = t('复制影像来源', 'Copy image credit');
+    charonText.setAttribute('aria-label', t('影像来源', 'Image credit'));
     get('pluto-credit').hidden = !model || subject.id !== 'pluto';
     get('vesta-credit').hidden = !model || current.id !== 'vesta';
     copy.textContent = localLink
@@ -1133,7 +1168,7 @@ export function mountSolarView(hooks: Hooks) {
     get('transparent-label').textContent = t('透明背景', 'Transparent background');
     png.disabled = interrupted || viewport.dataset.texture === 'loading' || (mosaic && viewport.dataset.texture !== 'ready');
     png.textContent = t('保存 PNG', 'Save PNG');
-    if (!model) clearLink();
+    if (!model || (subject.id === 'charon' && interrupted)) clearLink();
     get('phase-label').textContent = t('光照角度', 'Lighting angle');
     const elevation = !!restoreMars;
     mola.hidden = !model || subject.id !== 'mars' || viewport.dataset.texture !== 'ready';
