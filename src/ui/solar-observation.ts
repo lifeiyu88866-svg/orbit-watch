@@ -21,6 +21,14 @@ export const SUN_OPTIONS = [
     source: 'https://svs.gsfc.nasa.gov/5286/' },
 ] as const;
 
+// Separate archival crop, never a texture on the Ceres model.
+const OCCATOR = {
+  id: 'occator', file: 'occator.webp', instrument: 'Dawn · Framing Camera · PIA21924',
+  zhNote: 'Occator 坑内的 Cerealia Facula 亮斑。拼图各处清晰度不一。',
+  enNote: 'Cerealia Facula, the bright deposit in Occator crater. Image resolution varies.',
+  source: 'https://science.nasa.gov/photojournal/mosaic-of-cerealia-facula-in-occator-crater/',
+} as const;
+
 export const SUN_REPLAY_FOCUS = 6;
 const REPLAY_FPS = 15;
 const OBSERVATION_STEP_SECONDS = 24;
@@ -46,6 +54,8 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
   const seek = panel.querySelector<HTMLInputElement>('#solar-seek')!;
   const timestamp = panel.querySelector<HTMLOutputElement>('#solar-replay-time')!;
   let lang: Lang = 'en';
+  const occator = document.querySelector<HTMLButtonElement>('#solar-occator')!;
+  let occatorOpen = false;
   let visible = false;
   let index = 0;
   let token = 0;
@@ -60,6 +70,7 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
   const pointers = new Map<number, { x: number; y: number }>();
   const t = (zh: string, en: string) => lang === 'zh' ? zh : en;
   const frame = () => {
+    if (occatorOpen) return OCCATOR;
     const item = SUN_OPTIONS[index];
     return item.id === 'model' ? null : item;
   };
@@ -84,17 +95,28 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     return button;
   });
 
+  occator.addEventListener('click', () => {
+    occatorOpen = !occatorOpen;
+    loadFrame();
+    if (occatorOpen) scale = 1.8; // Frame the deposit. Reset shows the entire crop.
+    onChange();
+    viewport.scrollIntoView({ block: 'nearest' });
+  });
+
   function paint() {
     const item = frame();
     const moving = replay && !!replaySource();
-    tabs.hidden = !visible;
+    tabs.hidden = !visible || !occator.hidden;
+    if (!occator.hidden) occator.textContent = occatorOpen
+      ? t('返回三维模型', 'Back to 3D') : t('Occator · 二维特写', 'Occator · 2D detail');
     tabs.setAttribute('aria-label', t('太阳观察方式', 'Solar viewing modes'));
     stage.hidden = !item || !visible;
     viewport.dataset.sunView = stage.hidden ? 'model' : 'archive';
     stage.dataset.state = loadState;
     if (visible && item && loadState === 'ready') {
       stage.tabIndex = 0;
-      stage.setAttribute('aria-label', moving ? t('太阳耀斑回放', 'Solar flare replay') : t('太阳档案静图', 'Solar archive image'));
+      stage.setAttribute('aria-label', occatorOpen ? t('Occator 亮斑档案图', 'Occator bright spot archive image')
+        : moving ? t('太阳耀斑回放', 'Solar flare replay') : t('太阳档案静图', 'Solar archive image'));
       stage.setAttribute('aria-describedby', keys.id);
       keys.textContent = t('方向键平移影像 · + / − 缩放 · Home 重置', 'Arrows move image · + / − zoom · Home resets');
     } else {
@@ -230,6 +252,7 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
       photo.replaceChildren(img);
       updateTransform(true);
       paint();
+      if (occatorOpen && occator.matches(':focus-visible')) stage.focus({ preventScroll: true });
     };
     img.onerror = () => {
       if (current !== token) return;
@@ -302,6 +325,10 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     event.preventDefault();
     zoom(Math.exp(-event.deltaY * .0025));
   }, { passive: false });
+  // As on the 3D canvas, keep a quick pan from suppressing the next tap on Back.
+  stage.addEventListener('touchmove', event => {
+    if (occatorOpen && loadState === 'ready' && event.cancelable) event.preventDefault();
+  }, { passive: false });
   stage.addEventListener('pointerdown', (event) => {
     if (loadState !== 'ready' || event.button !== 0) return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -337,10 +364,15 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     pause: () => video?.pause(),
     reset,
     zoom,
-    sync(active: boolean, language: Lang) {
+    sync(active: 'sun' | 'ceres' | false, language: Lang) {
       lang = language;
-      visible = active;
-      if (!active && index > 0) { index = 0; loadFrame(); }
+      visible = !!active;
+      occator.hidden = active !== 'ceres';
+      if ((active !== 'sun' && index > 0) || (occator.hidden && occatorOpen)) {
+        index = 0;
+        occatorOpen = false;
+        loadFrame();
+      }
       paint();
     },
   };

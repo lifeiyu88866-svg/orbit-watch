@@ -291,6 +291,30 @@ tail -c +63280 "$src" | magick -limit memory 3GiB -size 21093x10546 -depth 8 gra
   -strip -quality 84 -define webp:method=6 public/textures/solar/ceres.webp
 ```
 
+### Occator · 2D detail
+
+The optional still shows Cerealia Facula (about 19.7°N, 239.6°E) inside Occator. [NASA PIA21924](https://science.nasa.gov/photojournal/mosaic-of-cerealia-facula-in-occator-crater/), [JPL release, 16 July 2018](https://www.jpl.nasa.gov/images/pia21924-mosaic-of-cerealia-facula-in-occator-crater/). Dawn Framing Camera, NASA/JPL-Caltech/UCLA/MPS/DLR/IDA/PSI. [JPL use policy](https://www.jpl.nasa.gov/jpl-image-use-policy/). Credit required, no endorsement implied.
+
+The released mosaic overlays extended-mission imagery from as low as 34 km above Ceres on coarser LAMO imagery from about 385 km. Softer patches are part of the source. These are altitudes. The release gives no uniform ground resolution, geographic transform or per-frame mask. Keep the original orientation and tones. The central deposit, detached bright patch below left and fractures below agree visually with the center of [PIA21906](https://science.nasa.gov/photojournal/high-resolution-ceres-view/), a separate orthographic view. No geographic overlay, terrain or simulated illumination. Return to 3D for the original HAMO globe and PNG.
+
+Reproduce on Linux x86-64, Python 3.12.14, Pillow 13.0.0, libtiff 4.7.2, libwebp 1.6.0. Use the middle 7500 rows of the grayscale TIFF, dropping 586 above and 587 below. Average to 2048 square without sharpening.
+
+```sh
+curl -fsSL https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia21/pia21924/PIA21924.tif -o PIA21924.tif
+python3 - <<'PY'
+from pathlib import Path
+from hashlib import sha256
+from PIL import Image
+src = Path('PIA21924.tif')
+assert src.stat().st_size == 24542154 and sha256(src.read_bytes()).hexdigest() == '78bd17b9c172abedb08e7de7f7410db666aa977af7bfd5c8a65027158167536a'
+im = Image.open(src)
+assert im.mode == 'L' and im.size == (7500, 8673)
+out = Path('public/textures/solar/occator.webp')
+im.crop((0, 586, 7500, 8086)).resize((2048, 2048), Image.Resampling.BOX).save(out, quality=92, method=6)
+assert out.stat().st_size == 273396 and sha256(out.read_bytes()).hexdigest() == '09d3554ebc2566df17f218bb5d39f6048faf8ba5e2386ad7556fd04781d6ea57'
+PY
+```
+
 ## Vesta
 
 **Vesta → Close-up** uses Roatsch et al. (2015), DLR, NASA PDS [DAWN-A-FC2-5-MOSAIC-V1.0](https://data.nasa.gov/dataset/dawn-fc2-derived-vesta-global-mosaics-v1-0-53c09) (US public domain). [DWNVFC2_2 original](https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/DATA/HAMO_CLEAR/VE_HAMO_00N_330E_CYL_CLEAR.IMG), FC2 clear, 2011–12, 60 m/pixel before reduction. Lighting and mosaic joins are fixed.

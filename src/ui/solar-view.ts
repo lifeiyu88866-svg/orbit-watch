@@ -1123,7 +1123,8 @@ export function mountSolarView(hooks: Hooks) {
     const current = minor ?? selected;
     const subject = moon?.body ?? current;
     const mosaic = !!moon || current.id === 'ceres' || current.id === 'vesta' || current.id === 'pluto';
-    observation.sync(mode === 'inspect' && current.id === 'sun', hooks.language());
+    const ceresReady = current.id === 'ceres' && !viewError && viewport.dataset.texture === 'ready';
+    observation.sync(mode === 'inspect' && (current.id === 'sun' ? 'sun' : ceresReady && 'ceres'), hooks.language());
     const archive = observation.frame();
     const sunReplay = observation.isReplay();
     const canvas = renderer?.domElement;
@@ -1321,12 +1322,12 @@ export function mountSolarView(hooks: Hooks) {
     earthMoon.hidden = current.id !== 'earth';
     earthMoon.textContent = t('打开地月系统', 'Open Earth–Moon');
     get('selected').textContent = label(subject);
-    get('metrics').hidden = !!moon;
+    get('metrics').hidden = !!moon || archive?.id === 'occator';
     compareDiameter();
     get('selected').classList.toggle('solar-comet', current === COMET);
     const entry = positions.get(current.id);
     const epoch = get('epoch');
-    epoch.hidden = !minor || !!moon;
+    epoch.hidden = !minor || !!moon || archive?.id === 'occator';
     if (current === COMET) {
       epoch.textContent = 'NASA/JPL Horizons · 2024–2030 UTC · '
         + t('日心 J2000 黄道', 'Heliocentric J2000 ecliptic')
@@ -1371,7 +1372,14 @@ export function mountSolarView(hooks: Hooks) {
         + ('i' in minor ? t(' · 倾角 ', ' · Inclination ') + number(minor.i, 2) + '°' : '')
       : t(selected.noteZh, selected.noteEn);
     get('observation-details').hidden = !archive;
-    if (archive) {
+    if (archive?.id === 'occator') {
+      get('observation-instrument').textContent = archive.instrument;
+      get('observation-date').textContent = t('2018-07-16 发布 · 7500×8673 原图，中央裁切缩至 2048×2048',
+        'Released 2018-07-16 · 7500×8673 original, center crop reduced to 2048×2048');
+      const credit = get<HTMLAnchorElement>('observation-credit');
+      credit.href = archive.source;
+      credit.textContent = 'NASA/JPL-Caltech/UCLA/MPS/DLR/IDA/PSI';
+    } else if (archive) {
       get('observation-instrument').textContent = archive.instrument;
       const date = sunReplay ? '2024-05-10 · 06:23–08:29 TAI'
         : archive.timestamp ? '2024-05-10 ' + archive.timestamp : '2024-05-10';
@@ -1389,7 +1397,7 @@ export function mountSolarView(hooks: Hooks) {
     get('period').textContent = !current.days ? '—'
       : current.days > 366 ? t(`${number(current.days / 365.256, 2)} 年`, `${number(current.days / 365.256, 2)} yr`)
         : t(`${number(current.days, 2)} 天`, `${number(current.days, 2)} d`);
-    get('mode-note').textContent = sunReplay
+    get('mode-note').textContent = archive?.id === 'occator' ? 'Dawn · 2D · PIA21924' : sunReplay
       ? t('NASA/SDO 耀斑回放 · 加速', 'NASA/SDO flare replay · time-lapse')
       : archive
       ? t('NASA/SDO 档案 · 2024-05-10', 'NASA/SDO archive · 2024-05-10')
@@ -1420,7 +1428,10 @@ export function mountSolarView(hooks: Hooks) {
       coverageKey.replaceChildren(document.createElement('br'), coverage);
       get('mode-note').append(coverageKey);
     }
-    get('caption').textContent = sunReplay
+    get('caption').textContent = archive?.id === 'occator'
+      ? t('曙光号拍摄细节时距表面最近约 34 公里。覆盖缺口显示约 385 公里高度拍摄的较粗影像。可缩放、拖动查看。',
+        'Dawn imaged details from as low as 34 km. Gaps show coarser imagery taken from about 385 km altitude. Zoom and drag to explore.')
+      : sunReplay
       ? t('历史观测加速回放。切换 304 Å / 171 Å 保留进度，档案时间不随模拟日期改变。',
         'Historical time-lapse. Switching 304 Å / 171 Å preserves the replay position; the simulation clock does not change the archive.')
       : archive
@@ -1612,6 +1623,7 @@ export function mountSolarView(hooks: Hooks) {
     closeJump();
     clearLink();
     observation.pause();
+    if (observation.frame()?.id === 'occator') observation.sync(false, hooks.language());
     loadToken += 1;
     observer.disconnect();
     clearDetail();
