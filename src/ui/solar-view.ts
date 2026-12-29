@@ -349,7 +349,7 @@ export function mountSolarView(hooks: Hooks) {
       const { chip } = bodyNodes.get(body.id)!;
       const available = 'a' in body ? mode === 'orbit' && (dust.checked || viewError)
         : body === COMET || body === PLUTO ? mode === 'orbit' : true;
-      chip.hidden = !available || !!term && ![chip.textContent, label(body), body.en]
+      chip.hidden = !available || !!term && ![chip.textContent, body.zh, body.en]
         .some(name => name?.toLowerCase().includes(term));
       if (!chip.hidden) matches++;
     }
