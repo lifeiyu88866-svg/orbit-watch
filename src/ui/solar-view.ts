@@ -1123,10 +1123,12 @@ export function mountSolarView(hooks: Hooks) {
     const current = minor ?? selected;
     const subject = moon?.body ?? current;
     const mosaic = !!moon || current.id === 'ceres' || current.id === 'vesta' || current.id === 'pluto';
-    const hasDetail = (current.id === 'ceres' || current.id === 'vesta' || current.id === 'mercury' || current.id === 'mars')
+    const hasDetail = (current.id === 'ceres' || current.id === 'vesta' || current.id === 'mercury'
+      || current.id === 'venus' || current.id === 'mars')
       && !viewError && viewport.dataset.texture === 'ready';
     observation.sync(mode === 'inspect' && (current.id === 'sun' ? 'sun' : hasDetail && current.id), hooks.language());
     const archive = observation.frame();
+    const ushas = archive?.id === 'ushas';
     const hollows = archive?.id === 'hollows';
     const hirise = archive?.id === 'hirise' || archive?.id === 'ejecta';
     const dawnImage = archive?.id === 'occator' || archive?.id === 'octavia';
@@ -1326,8 +1328,8 @@ export function mountSolarView(hooks: Hooks) {
     earthMoon.hidden = current.id !== 'earth';
     earthMoon.textContent = t('打开地月系统', 'Open Earth–Moon');
     get('selected').textContent = label(subject);
-    get('metrics').hidden = !!moon || dawnImage || hirise || hollows;
-    if (hirise || hollows) compare.hidden = true;
+    get('metrics').hidden = !!moon || dawnImage || hirise || hollows || ushas;
+    if (hirise || hollows || ushas) compare.hidden = true;
     else compareDiameter();
     get('selected').classList.toggle('solar-comet', current === COMET);
     const entry = positions.get(current.id);
@@ -1377,7 +1379,14 @@ export function mountSolarView(hooks: Hooks) {
         + ('i' in minor ? t(' · 倾角 ', ' · Inclination ') + number(minor.i, 2) + '°' : '')
       : t(selected.noteZh, selected.noteEn);
     get('observation-details').hidden = !archive;
-    if (hollows) {
+    if (ushas) {
+      get('observation-instrument').textContent = archive.instrument;
+      get('observation-date').textContent = t('1996-02-01 发布 · 约 40 × 112 公里 · 北朝上',
+        'Released 1996-02-01 · ≈40 × 112 km · North up');
+      const credit = get<HTMLAnchorElement>('observation-credit');
+      credit.href = archive.source;
+      credit.textContent = 'NASA/JPL';
+    } else if (hollows) {
       get('observation-instrument').textContent = archive.instrument;
       get('observation-date').textContent = t('2014-03-07 拍摄 · 2014-03-12 发布 · 完整影像 1020×1024 像素',
         'Captured 2014-03-07 · Released 2014-03-12 · Full frame 1020×1024 px');
@@ -1421,7 +1430,8 @@ export function mountSolarView(hooks: Hooks) {
     get('period').textContent = !current.days ? '—'
       : current.days > 366 ? t(`${number(current.days / 365.256, 2)} 年`, `${number(current.days / 365.256, 2)} yr`)
         : t(`${number(current.days, 2)} 天`, `${number(current.days, 2)} d`);
-    get('mode-note').textContent = hollows ? 'MDIS · 2D · PIA18117'
+    get('mode-note').textContent = ushas ? 'SAR · 2D'
+      : hollows ? 'MDIS · 2D · PIA18117'
       : hirise ? 'HiRISE · 2D · PIA21758'
       : archive?.id === 'octavia' ? 'Dawn · 2D · PIA15866'
       : archive?.id === 'occator' ? 'Dawn · 2D · PIA21924' : sunReplay
@@ -1455,7 +1465,10 @@ export function mountSolarView(hooks: Hooks) {
       coverageKey.replaceChildren(document.createElement('br'), coverage);
       get('mode-note').append(coverageKey);
     }
-    get('caption').textContent = hollows
+    get('caption').textContent = ushas
+      ? t('亮度表示合成孔径雷达回波强弱，并非可见光颜色或地形高度。图中最小可辨物体约 120 米。',
+        'Brightness shows synthetic aperture radar echoes, not visible light or elevation. The smallest visible objects are about 120 m across.')
+      : hollows
       ? t('图幅宽约 8 公里，原图每像素 7.9 米。保留发布时的方向，缩放仅改变显示比例。',
         'About 8 km across at 7.9 m per source pixel. Original published orientation. Zoom changes display scale only.')
       : hirise
@@ -1659,7 +1672,8 @@ export function mountSolarView(hooks: Hooks) {
     closeJump();
     clearLink();
     observation.pause();
-    if ((minor || selected.id === 'mars' || selected.id === 'mercury') && observation.isArchive()) observation.sync(false, hooks.language());
+    if ((minor || selected.id === 'mars' || selected.id === 'mercury' || selected.id === 'venus')
+      && observation.isArchive()) observation.sync(false, hooks.language());
     loadToken += 1;
     observer.disconnect();
     clearDetail();

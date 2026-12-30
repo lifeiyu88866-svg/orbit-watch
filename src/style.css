@@ -789,7 +789,7 @@ body.solid #city-go, body.solid .step {
 #solar-moons-title { grid-column: 1 / -1; color: #b6ccdd; font-size: 13px; }
 #solar-moons button { min-width: 44px; padding-inline: 4px; overflow-wrap: anywhere; }
 .solar-heading:has(#solar-hirise:not([hidden])) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-#solar-hollows, #solar-hirise, #solar-hirise-wide,
+#solar-ushas, #solar-hollows, #solar-hirise, #solar-hirise-wide,
 #solar-moons button, #solar-occator, #solar-octavia, #solar-mola, #solar-miranda-surface, #solar-triton-surface { min-height: 44px; color: #9bfaf0; font-size: 14px; }
 #solar-mola-key {
   width: min(214px, 100% - 117px); text-align: center; font-variant-numeric: tabular-nums;
@@ -878,6 +878,11 @@ body.solid #city-go, body.solid .step {
 #solar-observation-image, #solar-observation-status { position: absolute; inset: 0; }
 #solar-observation-image { pointer-events: none; }
 #solar-observation-image img { width: 100%; height: 100%; object-fit: contain; user-select: none; }
+/* The radar strip is centered at column 624 of the untrimmed 1500 px plate. */
+#solar-observation.ushas { background: black; }
+#solar-observation.ushas img { position: absolute; left: 50%; top: 50%; width: auto; transform: translate(-41.6%, -50%); }
+#solar-observation.ushas ~ #solar-zoom { flex-direction: column-reverse; }
+#solar-observation.ushas:focus-visible ~ #solar-camera-keys { max-width: clamp(62px, 50% - 120px, 225px); overflow-wrap: anywhere; }
 #solar-observation-status {
   display: grid; place-items: center; margin: 0; padding: 10px; color: #c4d4e2; text-align: center;
 }

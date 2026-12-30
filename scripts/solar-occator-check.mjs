@@ -10,8 +10,9 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 const vesta = process.argv.includes('--octavia');
 const mars = process.argv.includes('--hirise');
 const mercury = process.argv.includes('--hollows');
-const body = mercury ? 'mercury' : mars ? 'mars' : vesta ? 'vesta' : 'ceres';
-const detail = mercury ? 'hollows' : mars ? 'hirise' : vesta ? 'octavia' : 'occator';
+const venus = process.argv.includes('--ushas');
+const body = venus ? 'venus' : mercury ? 'mercury' : mars ? 'mars' : vesta ? 'vesta' : 'ceres';
+const detail = venus ? 'ushas' : mercury ? 'hollows' : mars ? 'hirise' : vesta ? 'octavia' : 'occator';
 
 async function check(locale, mobile) {
   const zh = locale === 'zh-CN';
@@ -31,7 +32,7 @@ async function check(locale, mobile) {
     return r.continue();
   });
   await p.clock.setFixedTime(new Date('2026-12-14T09:02:00Z'));
-  await p.addInitScript(() => { window.requestAnimationFrame = () => 0; });
+  if (!venus) await p.addInitScript(() => { window.requestAnimationFrame = () => 0; });
   const at = id => p.locator('#solar-' + id);
   const go = el => mobile ? el.tap() : el.press('Enter');
   const chip = name => p.locator('.solar-chip[data-body=' + name + ']');
@@ -44,7 +45,8 @@ async function check(locale, mobile) {
     await go(chip(body));
     assert(await toggle.isHidden());
     await go(at('inspect'));
-    await at('landmarks').locator('button').first().waitFor();
+    if (venus) await p.locator('#solar-viewport[data-texture=ready]').waitFor();
+    else await at('landmarks').locator('button').first().waitFor();
     assert(await toggle.isVisible() && (await toggle.boundingBox()).height >= 44);
   }
   async function png() {
@@ -55,7 +57,10 @@ async function check(locale, mobile) {
   await p.goto(base.href);
   await p.waitForFunction(() => navigator.serviceWorker.controller, null, { polling: 50 });
   await enter();
-  await go(at('landmarks').locator('button').first());
+  if (venus) {
+    await go(at('reset-view'));
+    await go(at('zoom-in'));
+  } else await go(at('landmarks').locator('button').first());
   const before = await png();
   assert.equal(requests, 0);
   const wide = at('hirise-wide');
@@ -72,8 +77,11 @@ async function check(locale, mobile) {
   assert.equal(requests, 2);
   assert.equal(await toggle.innerText(), zh ? '返回三维模型' : 'Back to 3D');
   assert(await at('export').isHidden() && await at('landmarks').isHidden() && await at('spectrum').isHidden());
-  assert.match(await at('caption').innerText(), mercury ? /8.*7\.9/ : mars ? /24\.8.*25.*49\.6/ : vesta ? /63.*19/ : /34.*385/);
-  assert.match(await at('observation-details').innerText(), mercury
+  assert.match(await at('caption').innerText(), venus ? /(?:雷达.*可见光.*高度|radar.*visible light.*elevation).*120/
+    : mercury ? /8.*7\.9/ : mars ? /24\.8.*25.*49\.6/ : vesta ? /63.*19/ : /34.*385/);
+  assert.match(await at('observation-details').innerText(), venus
+    ? /Magellan.*SAR.*PIA00213.*1996-02-01.*40 × 112.*(?:北朝上|North up).*NASA\/JPL$/s
+    : mercury
     ? /MESSENGER.*MDIS NAC.*PIA18117.*2014-03-07.*2014-03-12.*1020×1024.*NASA\/Johns Hopkins University Applied Physics Laboratory\/Carnegie Institution of Washington$/s
     : mars
     ? /PIA21758.*2017-06-13.*1200×1200.*NASA\/JPL-Caltech\/Univ\. of Arizona$/s : vesta
@@ -88,6 +96,8 @@ async function check(locale, mobile) {
     c.drawImage(im, 0, 0);
     const mean = (x, y) => c.getImageData(x, y, 12, 12).data.filter((_, i) => i % 4 === 0)
       .reduce((a, b) => a + b) / 144;
+    if (im.naturalWidth === 1500) return [1500, im.naturalHeight, mean(695, 720), mean(758, 722),
+      mean(350, 25), mean(350, 1400), mean(900, 50), mean(900, 1440)];
     if (im.naturalWidth === 1020) return [1020, im.naturalHeight, mean(212, 95), mean(615, 210)];
     if (im.naturalWidth === 1200) return [1200, im.naturalHeight, mean(850, 145), mean(80, 210)];
     if (im.naturalWidth === 704) return [704, im.naturalHeight, mean(600, 120), mean(496, 312)];
@@ -95,8 +105,16 @@ async function check(locale, mobile) {
     return [im.naturalWidth, im.naturalHeight, mean(814, 934), mean(814, 1094)];
   });
   const sample = await pixels();
-  assert.deepEqual(sample.slice(0, 2), mercury ? [1020, 1024] : mars ? [1200, 1200] : vesta ? [920, 920] : [2048, 2048]);
-  assert(sample[2] > (mars ? 110 : vesta ? 185 : 240) && sample[3] < 40);
+  if (venus) {
+    assert.deepEqual(sample.map(Math.round), [1500, 1500, 181, 69, 111, 0, 0, 78]);
+    assert.match(await stage.getAttribute('aria-label'), zh ? /雷达/ : /radar/);
+    assert.match(await at('description').innerText(), /Ushas Mons.*(?:可能|may be)/);
+    assert.equal(await at('observation-credit').getAttribute('href'),
+      'https://science.nasa.gov/photojournal/venus-ushas-mons/');
+  } else {
+    assert.deepEqual(sample.slice(0, 2), mercury ? [1020, 1024] : mars ? [1200, 1200] : vesta ? [920, 920] : [2048, 2048]);
+    assert(sample[2] > (mars ? 110 : vesta ? 185 : 240) && sample[3] < 40);
+  }
   if (mercury) {
     assert.match(await stage.getAttribute('aria-label'), zh ? /浅洼地/ : /hollows/);
     assert.match(await at('description').innerText(), /Sholem Aleichem/);
@@ -123,8 +141,44 @@ async function check(locale, mobile) {
     assert.deepEqual(await pixels(), sample);
   }
   const start = await scale();
-  if (vesta || mars || mercury) assert.equal(start, 1);
-  if (mobile) await go(at('zoom-in'));
+  if (vesta || mars || mercury || venus) assert.equal(start, 1);
+  if (venus) {
+    // Measure the issued plate and actual strip, independently of the transform string.
+    const bounds = () => stage.evaluate(e => {
+      const b = e.getBoundingClientRect(), i = e.querySelector('img').getBoundingClientRect();
+      return { left: i.left + i.width * 321 / 1500 - b.left, right: b.right - i.left - i.width * 927 / 1500,
+        y: (i.top + i.height / 2 - b.top - b.height / 2) / i.height,
+        size: i.height / b.height, skew: Math.abs(i.width - i.height) };
+    });
+    const fit = await bounds();
+    assert(fit.left > 0 && Math.abs(fit.left - fit.right) < 1 && Math.abs(fit.y) < .001);
+    assert(Math.abs(fit.size - 1) < .005 && fit.skew < .001);
+    if (!mobile) assert(await stage.evaluate(e => e === document.activeElement));
+    for (let i = 0; i < 7; i++) await (mobile ? go(at('zoom-in')) : p.keyboard.press('+'));
+    assert.equal(await scale(), 4);
+    if (mobile) {
+      await stage.evaluate(e => e.scrollIntoView({ block: 'center' }));
+      const b = await stage.boundingBox(), cdp = await p.context().newCDPSession(p);
+      for (const [type, d] of [['touchStart', 0], ['touchMove', 25], ['touchMove', 120], ['touchEnd', 120]]) {
+        await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? []
+          : [{ x: b.x + 60 + d, y: b.y + 80 + d / 2 }] });
+      }
+    } else {
+      await p.keyboard.press('ArrowRight');
+      await p.keyboard.press('ArrowDown');
+    }
+    const edge = await bounds(), initial = p.viewportSize();
+    console.log('PIA00213 fit / pan', fit, edge);
+    assert(Math.abs(edge.left) < 1 && edge.right < -10 && edge.y > .01);
+    for (const size of [mobile ? { width: 568, height: 320 } : { width: 1280, height: 620 }, initial]) {
+      await p.setViewportSize(size);
+      await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const b = await bounds();
+      assert(Math.abs(b.size - 4) < .01 && b.skew < .001 && Math.abs(b.y - edge.y) < .001);
+      if (size === initial) assert(Math.abs(b.left - edge.left) < 1);
+      else assert(b.left > 0 && Math.abs(b.left - b.right) < 1);
+    }
+  } else if (mobile) await go(at('zoom-in'));
   else {
     assert(await stage.evaluate(e => e === document.activeElement));
     await p.keyboard.press('+');
@@ -141,9 +195,10 @@ async function check(locale, mobile) {
     }
   }
   assert(await scale() > start);
-  await go(at('reset-view'));
+  if (venus && !mobile) await p.keyboard.press('Home');
+  else await go(at('reset-view'));
   assert.equal(await scale(), 1);
-  if (mobile) {
+  if (mobile && !venus) {
     await go(at('zoom-in'));
     await stage.evaluate(e => e.scrollIntoView({ block: 'center' }));
     const b = await stage.boundingBox(), cdp = await p.context().newCDPSession(p);
@@ -183,12 +238,12 @@ async function check(locale, mobile) {
     await ready();
     await p.waitForFunction(async url => !!await caches.match(url), widePath, { polling: 50 });
   }
-  if (mercury) {
+  if (mercury || venus) {
     await go(toggle);
     await ready();
   }
   await go(chip(mars ? 'venus' : 'mars'));
-  if (mercury) await at('hirise').waitFor();
+  if (mercury || venus) await at('hirise').waitFor();
   assert(await wide.isHidden());
   assert(await toggle.isHidden() && await stage.isHidden());
   await p.waitForFunction(async url => !!await caches.match(url), path, { polling: 50 });

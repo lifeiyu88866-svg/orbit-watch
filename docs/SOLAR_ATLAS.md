@@ -378,6 +378,43 @@ The close-up uses the [NASA PDS Rings Node Voyager 2 PPS profile](https://pds-ri
 - Only opening Saturn's close-up loads the bundled 2,228-byte PNG. If unavailable, the original WebP supplies both rings and shadow.
 - To regenerate, download [PS1P01.TAB](https://pds-rings.seti.org/holdings/volumes/VG_28xx/VG_2801/EASYDATA/KM005/PS1P01.TAB) unchanged. After installing the locked dependencies with `npm ci` on Node.js 24+, run `node scripts/build-saturn-rings.mjs PS1P01.TAB`. The script checks the source SHA-256 before writing.
 
+## Venus · Magellan 2D radar
+
+[NASA/JPL PIA00213](https://science.nasa.gov/photojournal/venus-ushas-mons/),
+[released 1996-02-01](https://www.jpl.nasa.gov/images/pia00213-venus-ushas-mons/).
+Credit NASA/JPL per the [JPL image policy](https://www.jpl.nasa.gov/jpl-image-use-policy/).
+No endorsement implied. The date is the archive release date.
+
+North is up. The ≈40 × 112 km scene northeast of Ushas Mons shows radar
+backscatter from the surface. The bright deposit spreading from a ≈1 km
+crater may indicate explosive volcanism. The ≈120 m figure describes the
+smallest visible objects. It gives neither pixel spacing nor elevation.
+This independent view leaves the illustrative globe unchanged.
+
+The TIFF and companion JPEG both show a slanted strip on a square plate.
+Keep every pixel. Center and limit pan to the nonzero bounding box
+(x = 321…926 inclusive, full height) without straightening or stretching it.
+Rebuild from the repository root on Linux x86-64 with Python 3.12.14,
+Pillow 13.0.0, libtiff 4.7.2 and libwebp 1.6.0.
+
+```sh
+curl -fLsS https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia00/pia00213/PIA00213.tif -o PIA00213.tif
+python3 - <<'PY'
+from hashlib import sha256
+from pathlib import Path
+from PIL import Image
+
+src = Path('PIA00213.tif')
+assert src.stat().st_size == 792911 and sha256(src.read_bytes()).hexdigest() == '7eba2aedd70d90e529adb3474244a07bfec3b022193e4d1debdf836e33311046'
+im = Image.open(src)
+assert im.mode == 'L' and im.size == (1500, 1500) and im.getbbox() == (321, 0, 927, 1500)
+out = Path('public/textures/solar/ushas.webp')
+im.save(out, lossless=True, method=6)
+assert Image.open(out).convert('L').tobytes() == im.tobytes()
+assert out.stat().st_size == 592954 and sha256(out.read_bytes()).hexdigest() == '31d22095b3f495a573c85812d2378ffcdf8409bc6973ab1341ceb93f32f470a0'
+PY
+```
+
 ## Mercury · Hollows 2D detail
 
 [NASA PIA18117](https://science.nasa.gov/photojournal/high-resolution-hollows/) and

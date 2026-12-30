@@ -36,6 +36,13 @@ const OCTAVIA = {
   source: 'https://science.nasa.gov/photojournal/hamo-and-lamo-images-of-octavia-crater/',
 } as const;
 
+const USHAS = {
+  id: 'ushas', file: 'ushas.webp', instrument: 'Magellan · SAR · PIA00213',
+  zhNote: '乌沙斯山（Ushas Mons）东北方，一片亮色沉积物从直径约 1 公里的坑向外展宽，可能与爆炸式火山活动有关。',
+  enNote: 'Northeast of Ushas Mons, a bright deposit fans out from a crater about 1 km across. It may be evidence of explosive volcanism.',
+  source: 'https://science.nasa.gov/photojournal/venus-ushas-mons/',
+} as const;
+
 const HOLLOWS = {
   id: 'hollows', file: 'hollows.webp', instrument: 'MESSENGER · MDIS NAC · PIA18117',
   zhNote: '图中形状不规则的浅洼地位于 Sholem Aleichem 撞击坑的坑壁上。',
@@ -83,10 +90,12 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
   let lang: Lang = 'en';
   const occator = document.querySelector<HTMLButtonElement>('#solar-occator')!;
   const octavia = document.querySelector<HTMLButtonElement>('#solar-octavia')!;
+  const ushas = document.querySelector<HTMLButtonElement>('#solar-ushas')!;
   const hollows = document.querySelector<HTMLButtonElement>('#solar-hollows')!;
   const hirise = document.querySelector<HTMLButtonElement>('#solar-hirise')!;
   const wide = document.querySelector<HTMLButtonElement>('#solar-hirise-wide')!;
-  const crops = [[occator, OCCATOR], [octavia, OCTAVIA], [hollows, HOLLOWS], [hirise, HIRISE], [wide, EJECTA]] as const;
+  const crops = [[occator, OCCATOR], [octavia, OCTAVIA], [hollows, HOLLOWS],
+    [ushas, USHAS], [hirise, HIRISE], [wide, EJECTA]] as const;
   let detail: typeof crops[number][1] | null = null;
   let visible = false;
   let index = 0;
@@ -141,10 +150,12 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
   function paint() {
     const item = frame();
     const moving = replay && !!replaySource();
-    tabs.hidden = !visible || !occator.hidden || !octavia.hidden || !hollows.hidden || !hirise.hidden;
+    tabs.hidden = !visible || !occator.hidden || !octavia.hidden || !hollows.hidden || !ushas.hidden || !hirise.hidden;
     const back = t('返回三维模型', 'Back to 3D');
     if (!occator.hidden) occator.textContent = detail ? back : t('Occator · 二维特写', 'Occator · 2D detail');
     if (!octavia.hidden) octavia.textContent = detail ? back : t('Octavia · 二维特写', 'Octavia · 2D detail');
+    if (!ushas.hidden) ushas.textContent = detail ? back : t('麦哲伦号 · 二维雷达图', 'Magellan · 2D radar');
+    stage.classList.toggle('ushas', detail === USHAS);
     if (!hollows.hidden) hollows.textContent = detail ? back : t('浅洼地 · 二维特写', 'Hollows · 2D detail');
     if (!hirise.hidden) hirise.textContent = detail ? back : t('HiRISE · 二维特写', 'HiRISE · 2D detail');
     wide.hidden = detail !== HIRISE && detail !== EJECTA;
@@ -157,6 +168,7 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
       stage.tabIndex = 0;
       stage.setAttribute('aria-label', detail === OCTAVIA ? t('Octavia 滑坡档案图', 'Octavia landslide archive image')
         : detail === OCCATOR ? t('Occator 亮斑档案图', 'Occator bright spot archive image')
+        : detail === USHAS ? t('金星乌沙斯山东北方雷达档案图', 'Venus radar archive northeast of Ushas Mons')
         : detail === HOLLOWS ? t('水星坑壁浅洼地档案图', 'Mercury crater wall hollows archive image')
         : detail === HIRISE ? t('HiRISE 火星坑缘特写', 'HiRISE Mars crater rim detail')
         : detail === EJECTA ? t('HiRISE 火星撞击坑与喷出物', 'HiRISE Mars crater and ejecta')
@@ -212,10 +224,14 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
 
   function updateTransform(reframe = false) {
     const width = stage.clientWidth, height = stage.clientHeight;
-    // PIA18117 retains the full non-square frame. Match object-fit: contain.
-    const ratio = detail === HOLLOWS ? 1020 / 1024 : 1;
-    const imageHeight = Math.min(width / ratio, height) * scale;
-    if (!imageHeight) return;
+    // Fit and pan PIA00213 by columns [321, 927), excluding only solid black margins.
+    const ratio = detail === USHAS ? 606 / 1500 : detail === HOLLOWS ? 1020 / 1024 : 1;
+    const fit = Math.min(width / ratio, height);
+    if (!fit) return;
+    if (detail === USHAS && reframe && photo.firstElementChild instanceof HTMLImageElement) {
+      photo.firstElementChild.style.height = fit + 'px';
+    }
+    const imageHeight = fit * scale;
     const boundX = Math.max(0, (imageHeight * ratio - width) / 2);
     const boundY = Math.max(0, (imageHeight - height) / 2);
     x = Math.max(-boundX, Math.min(boundX, reframe ? offsetX * imageHeight : x));
@@ -411,16 +427,17 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     pause: () => video?.pause(),
     reset,
     zoom,
-    sync(active: 'sun' | 'ceres' | 'vesta' | 'mercury' | 'mars' | false, language: Lang) {
+    sync(active: 'sun' | 'ceres' | 'vesta' | 'mercury' | 'venus' | 'mars' | false, language: Lang) {
       lang = language;
       visible = !!active;
       occator.hidden = active !== 'ceres';
       octavia.hidden = active !== 'vesta';
+      ushas.hidden = active !== 'venus';
       hollows.hidden = active !== 'mercury';
       hirise.hidden = active !== 'mars';
       if ((active !== 'sun' && index > 0) || (detail === OCCATOR && occator.hidden)
         || (detail === OCTAVIA && octavia.hidden) || (detail === HOLLOWS && hollows.hidden)
-        || ((detail === HIRISE || detail === EJECTA) && hirise.hidden)) {
+        || (detail === USHAS && ushas.hidden) || ((detail === HIRISE || detail === EJECTA) && hirise.hidden)) {
         index = 0;
         detail = null;
         loadFrame();
