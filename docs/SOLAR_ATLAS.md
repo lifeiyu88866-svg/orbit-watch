@@ -378,6 +378,41 @@ The close-up uses the [NASA PDS Rings Node Voyager 2 PPS profile](https://pds-ri
 - Only opening Saturn's close-up loads the bundled 2,228-byte PNG. If unavailable, the original WebP supplies both rings and shadow.
 - To regenerate, download [PS1P01.TAB](https://pds-rings.seti.org/holdings/volumes/VG_28xx/VG_2801/EASYDATA/KM005/PS1P01.TAB) unchanged. After installing the locked dependencies with `npm ci` on Node.js 24+, run `node scripts/build-saturn-rings.mjs PS1P01.TAB`. The script checks the source SHA-256 before writing.
 
+## Mercury · Hollows 2D detail
+
+[NASA PIA18117](https://science.nasa.gov/photojournal/high-resolution-hollows/) and
+[MESSENGER image 5891638](https://messenger.jhuapl.edu/Explore/Science-Images-Database/gallery-image-1349.html)
+show hollows on the wall of Sholem Aleichem crater. MDIS Narrow Angle Camera,
+acquired 2014-03-07, released 2014-03-12. Center 51.90° N, 267.53° E.
+The 7.9 m/source pixel and ≈8 km span apply only to this photograph.
+Keep the published orientation (north direction unspecified) and full grayscale frame.
+No crop, resize, sharpening or mapping onto the globe.
+
+Credit NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie Institution of Washington.
+The [mission policy](https://messenger.jhuapl.edu/Explore/Usage-Statement.html) allows
+credited non-commercial educational and public information use without endorsement.
+
+Rebuild from the repository root on Linux x86-64, Python 3.12.14, Pillow 13.0.0,
+libtiff 4.7.2, libwebp 1.6.0.
+
+```sh
+curl -fLsS https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia18/pia18117/PIA18117.tif -o PIA18117.tif
+python3 - <<'PY'
+from hashlib import sha256
+from pathlib import Path
+from PIL import Image
+
+src = Path('PIA18117.tif')
+assert src.stat().st_size == 1045722 and sha256(src.read_bytes()).hexdigest() == '9df9f00843bd1920b9d4babfda6b8458f0bf6e69293847be46fd2aaeeabc35fb'
+im = Image.open(src)
+assert im.mode == 'L' and im.size == (1020, 1024)
+out = Path('public/textures/solar/hollows.webp')
+im.save(out, lossless=True, method=6)
+assert Image.open(out).convert('L').tobytes() == im.tobytes()
+assert out.stat().st_size == 734360 and sha256(out.read_bytes()).hexdigest() == 'fd757358f584c7664fa6bc67f523e0d87108adaa9f78be7d96803ebed4bbe484'
+PY
+```
+
 ## Mars · HiRISE 2D detail
 
 [A Crater on a Crater Wall, PIA21758](https://science.nasa.gov/photojournal/a-crater-on-a-crater-wall/)

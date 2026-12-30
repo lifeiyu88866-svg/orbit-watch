@@ -9,8 +9,9 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 
 const vesta = process.argv.includes('--octavia');
 const mars = process.argv.includes('--hirise');
-const body = mars ? 'mars' : vesta ? 'vesta' : 'ceres';
-const detail = mars ? 'hirise' : vesta ? 'octavia' : 'occator';
+const mercury = process.argv.includes('--hollows');
+const body = mercury ? 'mercury' : mars ? 'mars' : vesta ? 'vesta' : 'ceres';
+const detail = mercury ? 'hollows' : mars ? 'hirise' : vesta ? 'octavia' : 'occator';
 
 async function check(locale, mobile) {
   const zh = locale === 'zh-CN';
@@ -71,8 +72,10 @@ async function check(locale, mobile) {
   assert.equal(requests, 2);
   assert.equal(await toggle.innerText(), zh ? '返回三维模型' : 'Back to 3D');
   assert(await at('export').isHidden() && await at('landmarks').isHidden() && await at('spectrum').isHidden());
-  assert.match(await at('caption').innerText(), mars ? /24\.8.*25.*49\.6/ : vesta ? /63.*19/ : /34.*385/);
-  assert.match(await at('observation-details').innerText(), mars
+  assert.match(await at('caption').innerText(), mercury ? /8.*7\.9/ : mars ? /24\.8.*25.*49\.6/ : vesta ? /63.*19/ : /34.*385/);
+  assert.match(await at('observation-details').innerText(), mercury
+    ? /MESSENGER.*MDIS NAC.*PIA18117.*2014-03-07.*2014-03-12.*1020×1024.*NASA\/Johns Hopkins University Applied Physics Laboratory\/Carnegie Institution of Washington$/s
+    : mars
     ? /PIA21758.*2017-06-13.*1200×1200.*NASA\/JPL-Caltech\/Univ\. of Arizona$/s : vesta
     ? /PIA15866.*2011-12-29.*19.*920×920.*NASA\/JPL-Caltech\/UCLA\/MPS\/DLR\/IDA$/s
     : /PIA21924.*2048×2048.*NASA\/JPL/s);
@@ -85,14 +88,22 @@ async function check(locale, mobile) {
     c.drawImage(im, 0, 0);
     const mean = (x, y) => c.getImageData(x, y, 12, 12).data.filter((_, i) => i % 4 === 0)
       .reduce((a, b) => a + b) / 144;
+    if (im.naturalWidth === 1020) return [1020, im.naturalHeight, mean(212, 95), mean(615, 210)];
     if (im.naturalWidth === 1200) return [1200, im.naturalHeight, mean(850, 145), mean(80, 210)];
     if (im.naturalWidth === 704) return [704, im.naturalHeight, mean(600, 120), mean(496, 312)];
     if (im.naturalWidth === 920) return [im.naturalWidth, im.naturalHeight, mean(50, 320), mean(790, 210)];
     return [im.naturalWidth, im.naturalHeight, mean(814, 934), mean(814, 1094)];
   });
   const sample = await pixels();
-  assert.deepEqual(sample.slice(0, 2), mars ? [1200, 1200] : vesta ? [920, 920] : [2048, 2048]);
+  assert.deepEqual(sample.slice(0, 2), mercury ? [1020, 1024] : mars ? [1200, 1200] : vesta ? [920, 920] : [2048, 2048]);
   assert(sample[2] > (mars ? 110 : vesta ? 185 : 240) && sample[3] < 40);
+  if (mercury) {
+    assert.match(await stage.getAttribute('aria-label'), zh ? /浅洼地/ : /hollows/);
+    assert.match(await at('description').innerText(), /Sholem Aleichem/);
+    assert.equal(await at('observation-credit').getAttribute('href'),
+      'https://science.nasa.gov/photojournal/high-resolution-hollows/');
+    assert(await at('terrain-field').isHidden() && await at('hirise').isHidden());
+  }
   if (mars) {
     assert.equal(overviews, 0);
     assert.equal(await at('observation-credit').getAttribute('href'),
@@ -112,14 +123,22 @@ async function check(locale, mobile) {
     assert.deepEqual(await pixels(), sample);
   }
   const start = await scale();
-  if (vesta || mars) assert.equal(start, 1);
+  if (vesta || mars || mercury) assert.equal(start, 1);
   if (mobile) await go(at('zoom-in'));
   else {
     assert(await stage.evaluate(e => e === document.activeElement));
     await p.keyboard.press('+');
-    if (vesta || mars) await p.keyboard.press('+'); // Wider than the landscape viewport.
+    if (vesta || mars || mercury) await p.keyboard.press('+'); // Wider than the landscape viewport.
     await p.keyboard.press('ArrowLeft');
     assert(await at('observation-image').evaluate(e => new DOMMatrix(e.style.transform).e < 0));
+    if (mercury) {
+      // At this zoom one step reaches the left pan limit of the non-square photo.
+      const error = await stage.evaluate(e => {
+        const { a, e: dx } = new DOMMatrix(e.querySelector('#solar-observation-image').style.transform);
+        return Math.abs(dx + (e.clientHeight * a * 1020 / 1024 - e.clientWidth) / 2);
+      });
+      assert(error < .01);
+    }
   }
   assert(await scale() > start);
   await go(at('reset-view'));
@@ -164,7 +183,12 @@ async function check(locale, mobile) {
     await ready();
     await p.waitForFunction(async url => !!await caches.match(url), widePath, { polling: 50 });
   }
+  if (mercury) {
+    await go(toggle);
+    await ready();
+  }
   await go(chip(mars ? 'venus' : 'mars'));
+  if (mercury) await at('hirise').waitFor();
   assert(await wide.isHidden());
   assert(await toggle.isHidden() && await stage.isHidden());
   await p.waitForFunction(async url => !!await caches.match(url), path, { polling: 50 });
