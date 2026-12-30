@@ -1123,9 +1123,11 @@ export function mountSolarView(hooks: Hooks) {
     const current = minor ?? selected;
     const subject = moon?.body ?? current;
     const mosaic = !!moon || current.id === 'ceres' || current.id === 'vesta' || current.id === 'pluto';
-    const dawn = (current.id === 'ceres' || current.id === 'vesta') && !viewError && viewport.dataset.texture === 'ready';
-    observation.sync(mode === 'inspect' && (current.id === 'sun' ? 'sun' : dawn && current.id), hooks.language());
+    const hasDetail = (current.id === 'ceres' || current.id === 'vesta' || current.id === 'mars')
+      && !viewError && viewport.dataset.texture === 'ready';
+    observation.sync(mode === 'inspect' && (current.id === 'sun' ? 'sun' : hasDetail && current.id), hooks.language());
     const archive = observation.frame();
+    const hirise = archive?.id === 'hirise' || archive?.id === 'ejecta';
     const dawnImage = archive?.id === 'occator' || archive?.id === 'octavia';
     const sunReplay = observation.isReplay();
     const canvas = renderer?.domElement;
@@ -1213,7 +1215,7 @@ export function mountSolarView(hooks: Hooks) {
     png.textContent = t('保存 PNG', 'Save PNG');
     if (!model || (moon && interrupted)) clearLink();
     get('phase-label').textContent = t('光照角度', 'Lighting angle');
-    const elevation = !!restoreMars;
+    const elevation = !!restoreMars && !hirise;
     mola.hidden = !model || subject.id !== 'mars' || viewport.dataset.texture !== 'ready';
     mola.setAttribute('aria-disabled', String(mapLoad === 'loading'));
     mola.textContent = elevation ? t('返回表面影像', 'Surface image')
@@ -1225,7 +1227,7 @@ export function mountSolarView(hooks: Hooks) {
     get('datum').textContent = t('MOLA · 相对水准面 km', 'MOLA · km from areoid');
     get('phase-field').hidden = !model || mosaic || current.id === 'sun' || elevation;
     const terrain = minor ? undefined : SOLAR_TERRAIN[selected.id];
-    const terrainVisible = mode === 'inspect' && !viewError && !!terrain;
+    const terrainVisible = model && !!terrain;
     get('terrain-field').hidden = !terrainVisible || elevation;
     terrainControl.disabled = viewport.dataset.terrain !== 'ready';
     get('terrain-label').textContent = t('地形起伏', 'Terrain relief');
@@ -1323,8 +1325,9 @@ export function mountSolarView(hooks: Hooks) {
     earthMoon.hidden = current.id !== 'earth';
     earthMoon.textContent = t('打开地月系统', 'Open Earth–Moon');
     get('selected').textContent = label(subject);
-    get('metrics').hidden = !!moon || dawnImage;
-    compareDiameter();
+    get('metrics').hidden = !!moon || dawnImage || hirise;
+    if (hirise) compare.hidden = true;
+    else compareDiameter();
     get('selected').classList.toggle('solar-comet', current === COMET);
     const entry = positions.get(current.id);
     const epoch = get('epoch');
@@ -1373,7 +1376,15 @@ export function mountSolarView(hooks: Hooks) {
         + ('i' in minor ? t(' · 倾角 ', ' · Inclination ') + number(minor.i, 2) + '°' : '')
       : t(selected.noteZh, selected.noteEn);
     get('observation-details').hidden = !archive;
-    if (dawnImage) {
+    if (hirise) {
+      get('observation-instrument').textContent = archive.instrument;
+      get('observation-date').textContent = t('2017-06-13 发布 · ', 'Released 2017-06-13 · ')
+        + (archive.id === 'hirise' ? t('彩色裁切 1200×1200 像素', '1200×1200 px color crop')
+          : t('较粗略的全景裁切 704×704 像素', '704×704 px coarser overview crop'));
+      const credit = get<HTMLAnchorElement>('observation-credit');
+      credit.href = archive.source;
+      credit.textContent = 'NASA/JPL-Caltech/Univ. of Arizona';
+    } else if (dawnImage) {
       const vesta = archive.id === 'octavia';
       get('observation-instrument').textContent = archive.instrument;
       get('observation-date').textContent = vesta
@@ -1402,7 +1413,8 @@ export function mountSolarView(hooks: Hooks) {
     get('period').textContent = !current.days ? '—'
       : current.days > 366 ? t(`${number(current.days / 365.256, 2)} 年`, `${number(current.days / 365.256, 2)} yr`)
         : t(`${number(current.days, 2)} 天`, `${number(current.days, 2)} d`);
-    get('mode-note').textContent = archive?.id === 'octavia' ? 'Dawn · 2D · PIA15866'
+    get('mode-note').textContent = hirise ? 'HiRISE · 2D · PIA21758'
+      : archive?.id === 'octavia' ? 'Dawn · 2D · PIA15866'
       : archive?.id === 'occator' ? 'Dawn · 2D · PIA21924' : sunReplay
       ? t('NASA/SDO 耀斑回放 · 加速', 'NASA/SDO flare replay · time-lapse')
       : archive
@@ -1434,7 +1446,10 @@ export function mountSolarView(hooks: Hooks) {
       coverageKey.replaceChildren(document.createElement('br'), coverage);
       get('mode-note').append(coverageKey);
     }
-    get('caption').textContent = archive?.id === 'octavia'
+    get('caption').textContent = hirise
+      ? t('原始采样 24.8 厘米/像素，投影网格 25 厘米/像素，约可分辨 49.6 厘米的物体。屏幕比例随缩放变化，三维模型不变。',
+        'Source: 24.8 cm/pixel. Map grid: 25 cm/pixel. Objects ≈49.6 cm across are resolved. Display scale varies with zoom. The 3D model is unchanged.')
+      : archive?.id === 'octavia'
       ? t('这是独立档案图。点击来源对比左图（HAMO，约 63 米/像素）和右图（LAMO，约 19 米/像素）。',
         'Separate archive image. Open the source to compare HAMO (left, ≈63 m/pixel) with LAMO (right, ≈19 m/pixel).')
       : archive?.id === 'occator'
@@ -1632,7 +1647,7 @@ export function mountSolarView(hooks: Hooks) {
     closeJump();
     clearLink();
     observation.pause();
-    if (minor && observation.isArchive()) observation.sync(false, hooks.language());
+    if ((minor || selected.id === 'mars') && observation.isArchive()) observation.sync(false, hooks.language());
     loadToken += 1;
     observer.disconnect();
     clearDetail();

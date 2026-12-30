@@ -8,8 +8,9 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
 const vesta = process.argv.includes('--octavia');
-const body = vesta ? 'vesta' : 'ceres';
-const detail = vesta ? 'octavia' : 'occator';
+const mars = process.argv.includes('--hirise');
+const body = mars ? 'mars' : vesta ? 'vesta' : 'ceres';
+const detail = mars ? 'hirise' : vesta ? 'octavia' : 'occator';
 
 async function check(locale, mobile) {
   const zh = locale === 'zh-CN';
@@ -18,11 +19,13 @@ async function check(locale, mobile) {
   const errors = [];
   p.on('pageerror', e => errors.push(e.message));
   const path = `/textures/solar/${detail}.webp`;
-  let requests = 0, release;
+  const widePath = '/textures/solar/hirise-wide.webp';
+  let requests = 0, overviews = 0, release;
   const gate = new Promise(resolve => { release = resolve; });
   await p.context().route('**/*', async r => {
     const url = new URL(r.request().url());
     if (url.origin !== base.origin) return r.abort();
+    if (url.pathname === widePath) overviews++;
     if (url.pathname === path && ++requests === 1) { await gate; return r.abort(); }
     return r.continue();
   });
@@ -54,6 +57,8 @@ async function check(locale, mobile) {
   await go(at('landmarks').locator('button').first());
   const before = await png();
   assert.equal(requests, 0);
+  const wide = at('hirise-wide');
+  assert(await wide.isHidden() && overviews === 0);
   await go(toggle);
   assert(await at('png').isHidden() && await at('observation-status').isVisible());
   assert.equal(await stage.getAttribute('data-state'), 'loading');
@@ -66,31 +71,53 @@ async function check(locale, mobile) {
   assert.equal(requests, 2);
   assert.equal(await toggle.innerText(), zh ? '返回三维模型' : 'Back to 3D');
   assert(await at('export').isHidden() && await at('landmarks').isHidden() && await at('spectrum').isHidden());
-  assert.match(await at('caption').innerText(), vesta ? /63.*19/ : /34.*385/);
-  assert.match(await at('observation-details').innerText(), vesta
+  assert.match(await at('caption').innerText(), mars ? /24\.8.*25.*49\.6/ : vesta ? /63.*19/ : /34.*385/);
+  assert.match(await at('observation-details').innerText(), mars
+    ? /PIA21758.*2017-06-13.*1200×1200.*NASA\/JPL-Caltech\/Univ\. of Arizona$/s : vesta
     ? /PIA15866.*2011-12-29.*19.*920×920.*NASA\/JPL-Caltech\/UCLA\/MPS\/DLR\/IDA$/s
     : /PIA21924.*2048×2048.*NASA\/JPL/s);
   if (vesta) assert.equal(await at('observation-credit').getAttribute('href'),
     'https://science.nasa.gov/photojournal/hamo-and-lamo-images-of-octavia-crater/');
   assert(await at('dialog').evaluate(d => d.scrollWidth <= d.clientWidth));
   // Asymmetric samples in each published orientation.
-  const sample = await stage.locator('img').evaluate(im => {
+  const pixels = () => stage.locator('img').evaluate(im => {
     const c = new OffscreenCanvas(im.naturalWidth, im.naturalHeight).getContext('2d');
     c.drawImage(im, 0, 0);
     const mean = (x, y) => c.getImageData(x, y, 12, 12).data.filter((_, i) => i % 4 === 0)
       .reduce((a, b) => a + b) / 144;
+    if (im.naturalWidth === 1200) return [1200, im.naturalHeight, mean(850, 145), mean(80, 210)];
+    if (im.naturalWidth === 704) return [704, im.naturalHeight, mean(600, 120), mean(496, 312)];
     if (im.naturalWidth === 920) return [im.naturalWidth, im.naturalHeight, mean(50, 320), mean(790, 210)];
     return [im.naturalWidth, im.naturalHeight, mean(814, 934), mean(814, 1094)];
   });
-  assert.deepEqual(sample.slice(0, 2), vesta ? [920, 920] : [2048, 2048]);
-  assert(sample[2] > (vesta ? 185 : 240) && sample[3] < 40);
+  const sample = await pixels();
+  assert.deepEqual(sample.slice(0, 2), mars ? [1200, 1200] : vesta ? [920, 920] : [2048, 2048]);
+  assert(sample[2] > (mars ? 110 : vesta ? 185 : 240) && sample[3] < 40);
+  if (mars) {
+    assert.equal(overviews, 0);
+    assert.equal(await at('observation-credit').getAttribute('href'),
+      'https://science.nasa.gov/photojournal/a-crater-on-a-crater-wall/');
+    assert(await at('terrain-field').isHidden() && await at('mola').isHidden());
+    assert.match(await stage.getAttribute('aria-label'), zh ? /坑缘/ : /rim/);
+    assert((await wide.boundingBox()).height >= 44);
+    await go(wide);
+    await ready();
+    assert.equal(overviews, 1);
+    assert.match(await at('description').innerText(), zh ? /喷出物.*西/ : /ejecta.*west/);
+    const area = await pixels();
+    assert.deepEqual(area.slice(0, 2), [704, 704]);
+    assert(area[2] > 150 && area[3] < 25);
+    await go(wide);
+    await ready();
+    assert.deepEqual(await pixels(), sample);
+  }
   const start = await scale();
-  if (vesta) assert.equal(start, 1);
+  if (vesta || mars) assert.equal(start, 1);
   if (mobile) await go(at('zoom-in'));
   else {
     assert(await stage.evaluate(e => e === document.activeElement));
     await p.keyboard.press('+');
-    if (vesta) await p.keyboard.press('+'); // Wider than the landscape viewport.
+    if (vesta || mars) await p.keyboard.press('+'); // Wider than the landscape viewport.
     await p.keyboard.press('ArrowLeft');
     assert(await at('observation-image').evaluate(e => new DOMMatrix(e.style.transform).e < 0));
   }
@@ -123,7 +150,22 @@ async function check(locale, mobile) {
     await ready();
     assert.match(await at('observation-details').innerText(), /PIA21924.*IDA\/PSI/s);
   }
-  await go(chip('mars'));
+  if (mars) {
+    await go(at('mola'));
+    await at('mola-key').waitFor();
+    const map = await png();
+    assert(!before.equals(map));
+    await go(toggle);
+    await ready();
+    assert(await at('mola-key').isHidden() && await at('mode-note').isVisible());
+    await go(toggle);
+    assert(await at('mola-key').isVisible() && map.equals(await png()));
+    await go(toggle);
+    await ready();
+    await p.waitForFunction(async url => !!await caches.match(url), widePath, { polling: 50 });
+  }
+  await go(chip(mars ? 'venus' : 'mars'));
+  assert(await wide.isHidden());
   assert(await toggle.isHidden() && await stage.isHidden());
   await p.waitForFunction(async url => !!await caches.match(url), path, { polling: 50 });
   await p.context().setOffline(true);
@@ -132,10 +174,15 @@ async function check(locale, mobile) {
   assert(await stage.isHidden());
   await go(toggle);
   await ready();
+  if (mars) {
+    await go(wide);
+    await ready();
+    assert.equal((await pixels())[0], 704);
+  }
   await go(at('close'));
   await go(at('open'));
   await toggle.waitFor();
-  assert(await stage.isHidden() && await at('png').isVisible());
+  assert(await stage.isHidden() && await wide.isHidden() && await at('png').isVisible());
   assert.deepEqual(errors, []);
   console.log('PASS', detail, browser.version(), locale, mobile ? 'touch' : 'keyboard', sample);
   await p.close();

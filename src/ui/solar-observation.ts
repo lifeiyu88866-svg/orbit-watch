@@ -36,6 +36,19 @@ const OCTAVIA = {
   source: 'https://science.nasa.gov/photojournal/hamo-and-lamo-images-of-octavia-crater/',
 } as const;
 
+const HIRISE = {
+  id: 'hirise', file: 'hirise.webp', instrument: 'MRO · HiRISE · PIA21758',
+  zhNote: '大撞击坑壁上的小坑。彩色特写展示东侧坑缘，北朝上。',
+  enNote: 'A crater on a crater wall. This north-up color detail shows the eastern rim.',
+  source: 'https://science.nasa.gov/photojournal/a-crater-on-a-crater-wall/',
+} as const;
+
+const EJECTA = {
+  ...HIRISE, id: 'ejecta', file: 'hirise-wide.webp',
+  zhNote: '北朝上。小坑的暗色块状喷出物沿坡向西（左）流动。',
+  enNote: 'North is up. Dark, blocky ejecta flowed downhill to the west (left) from the small crater.',
+} as const;
+
 export const SUN_REPLAY_FOCUS = 6;
 const REPLAY_FPS = 15;
 const OBSERVATION_STEP_SECONDS = 24;
@@ -63,7 +76,10 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
   let lang: Lang = 'en';
   const occator = document.querySelector<HTMLButtonElement>('#solar-occator')!;
   const octavia = document.querySelector<HTMLButtonElement>('#solar-octavia')!;
-  let detail: typeof OCCATOR | typeof OCTAVIA | null = null;
+  const hirise = document.querySelector<HTMLButtonElement>('#solar-hirise')!;
+  const wide = document.querySelector<HTMLButtonElement>('#solar-hirise-wide')!;
+  const crops = [[occator, OCCATOR], [octavia, OCTAVIA], [hirise, HIRISE], [wide, EJECTA]] as const;
+  let detail: typeof crops[number][1] | null = null;
   let visible = false;
   let index = 0;
   let token = 0;
@@ -103,9 +119,10 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     return button;
   });
 
-  for (const [button, image] of [[occator, OCCATOR], [octavia, OCTAVIA]] as const) {
+  for (const [button, image] of crops) {
     button.addEventListener('click', () => {
-      detail = detail ? null : image;
+      if (button === wide) detail = detail === HIRISE ? EJECTA : HIRISE;
+      else detail = detail ? null : image;
       loadFrame();
       if (detail === OCCATOR) scale = 1.8; // Frame the deposit. Reset shows the entire crop.
       onChange();
@@ -116,10 +133,13 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
   function paint() {
     const item = frame();
     const moving = replay && !!replaySource();
-    tabs.hidden = !visible || !occator.hidden || !octavia.hidden;
+    tabs.hidden = !visible || !occator.hidden || !octavia.hidden || !hirise.hidden;
     const back = t('返回三维模型', 'Back to 3D');
     if (!occator.hidden) occator.textContent = detail ? back : t('Occator · 二维特写', 'Occator · 2D detail');
     if (!octavia.hidden) octavia.textContent = detail ? back : t('Octavia · 二维特写', 'Octavia · 2D detail');
+    if (!hirise.hidden) hirise.textContent = detail ? back : t('HiRISE · 二维特写', 'HiRISE · 2D detail');
+    wide.hidden = detail !== HIRISE && detail !== EJECTA;
+    if (!wide.hidden) wide.textContent = detail === HIRISE ? t('查看全坑与喷出物', 'Show crater & ejecta') : t('查看坑缘特写', 'Show rim detail');
     tabs.setAttribute('aria-label', t('太阳观察方式', 'Solar viewing modes'));
     stage.hidden = !item || !visible;
     viewport.dataset.sunView = stage.hidden ? 'model' : 'archive';
@@ -128,6 +148,8 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
       stage.tabIndex = 0;
       stage.setAttribute('aria-label', detail === OCTAVIA ? t('Octavia 滑坡档案图', 'Octavia landslide archive image')
         : detail === OCCATOR ? t('Occator 亮斑档案图', 'Occator bright spot archive image')
+        : detail === HIRISE ? t('HiRISE 火星坑缘特写', 'HiRISE Mars crater rim detail')
+        : detail === EJECTA ? t('HiRISE 火星撞击坑与喷出物', 'HiRISE Mars crater and ejecta')
         : moving ? t('太阳耀斑回放', 'Solar flare replay') : t('太阳档案静图', 'Solar archive image'));
       stage.setAttribute('aria-describedby', keys.id);
       keys.textContent = t('方向键平移影像 · + / − 缩放 · Home 重置', 'Arrows move image · + / − zoom · Home resets');
@@ -258,13 +280,14 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     const img = new Image();
     img.decoding = 'async';
     img.draggable = false;
+    const opener = document.activeElement;
     img.onload = () => {
       if (current !== token) return;
       loadState = 'ready';
       photo.replaceChildren(img);
       updateTransform(true);
       paint();
-      if (detail && (detail === OCCATOR ? occator : octavia).matches(':focus-visible')) stage.focus({ preventScroll: true });
+      if (detail && opener === document.activeElement && opener?.matches(':focus-visible')) stage.focus({ preventScroll: true });
     };
     img.onerror = () => {
       if (current !== token) return;
@@ -376,13 +399,14 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     pause: () => video?.pause(),
     reset,
     zoom,
-    sync(active: 'sun' | 'ceres' | 'vesta' | false, language: Lang) {
+    sync(active: 'sun' | 'ceres' | 'vesta' | 'mars' | false, language: Lang) {
       lang = language;
       visible = !!active;
       occator.hidden = active !== 'ceres';
       octavia.hidden = active !== 'vesta';
+      hirise.hidden = active !== 'mars';
       if ((active !== 'sun' && index > 0) || (detail === OCCATOR && occator.hidden)
-        || (detail === OCTAVIA && octavia.hidden)) {
+        || (detail === OCTAVIA && octavia.hidden) || ((detail === HIRISE || detail === EJECTA) && hirise.hidden)) {
         index = 0;
         detail = null;
         loadFrame();

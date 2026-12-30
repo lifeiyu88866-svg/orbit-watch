@@ -378,6 +378,48 @@ The close-up uses the [NASA PDS Rings Node Voyager 2 PPS profile](https://pds-ri
 - Only opening Saturn's close-up loads the bundled 2,228-byte PNG. If unavailable, the original WebP supplies both rings and shadow.
 - To regenerate, download [PS1P01.TAB](https://pds-rings.seti.org/holdings/volumes/VG_28xx/VG_2801/EASYDATA/KM005/PS1P01.TAB) unchanged. After installing the locked dependencies with `npm ci` on Node.js 24+, run `node scripts/build-saturn-rings.mjs PS1P01.TAB`. The script checks the source SHA-256 before writing.
 
+## Mars · HiRISE 2D detail
+
+[A Crater on a Crater Wall, PIA21758](https://science.nasa.gov/photojournal/a-crater-on-a-crater-wall/)
+(MRO HiRISE, [released 2017-06-13](https://www.jpl.nasa.gov/images/pia21758-a-crater-on-a-crater-wall/)).
+Credit NASA/JPL-Caltech/Univ. of Arizona. [JPL image policy](https://www.jpl.nasa.gov/jpl-image-use-policy/)
+allows credited educational use. No endorsement implied.
+
+Both crops are north up. The color TIFF cuts through the small crater on its left edge.
+The separate, coarser grayscale browse shows the whole crater and dark ejecta flowing
+west (left) down the larger crater wall. The reported 24.8 cm/source pixel, 25 cm/map
+pixel and ≈49.6 cm resolved objects describe the observation and projection.
+They do not specify the browse or screen scale. Neither image is draped on the globe.
+
+Rebuild from the repository root on Linux x86-64 with Python 3.12.14, Pillow 13.0.0,
+libtiff 4.7.2, libjpeg-turbo 3.2.0 and libwebp 1.6.0. Boxes start at the top left
+and exclude right/bottom. No resizing, sharpening or rotation. Color uses lossy WebP
+Q90. The overview preserves decoded JPEG gray levels losslessly.
+
+```sh
+base=https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia21/pia21758
+curl -fLsS "$base/PIA21758.tif" -o PIA21758.tif
+curl -fLsS "$base/figures/PIA21758_fig1.jpg" -o fig1.jpg
+python3 - <<'PY'
+from hashlib import sha256
+from pathlib import Path
+from PIL import Image
+
+def crop(src, size, digest, box, name, **options):
+    data = Path(src).read_bytes()
+    assert len(data) == size and sha256(data).hexdigest() == digest
+    Image.open(src).crop(box).save('public/textures/solar/' + name, method=6, **options)
+
+crop('PIA21758.tif', 15559424, '4e27addaac2c3ce87278044b6689ab2c0fd1d6c896537e54a6cb35deb4b46b1c',
+     (0, 64, 1200, 1264), 'hirise.webp', quality=90)
+crop('fig1.jpg', 2858970, 'eef8a5f323c0d8003fd0b9b307397deee3fc8c1ff89d3fea911fc4801b86d185',
+     (252, 1270, 956, 1974), 'hirise-wide.webp', lossless=True)
+PY
+sha256sum public/textures/solar/hirise*.webp
+# 5d7b59a01753990778e7e4ccd88d12bf0646f6e38d86370599008d7ed57086c9  public/textures/solar/hirise-wide.webp
+# 0572b61cb0c5cb0331681423e425909aa236096fc67e0938dd1847b8c1a87d8b  public/textures/solar/hirise.webp
+```
+
 ## Mars elevation colors
 
 **MOLA elevation** loads one local map on request. It temporarily replaces surface lighting and displacement with unlit colors on the reference ellipsoid. The legend uses 24 color steps per interval, with finer spacing near zero. Return with **Surface image**.
