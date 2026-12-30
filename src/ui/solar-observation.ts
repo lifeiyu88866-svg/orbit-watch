@@ -29,6 +29,12 @@ const OCCATOR = {
   source: 'https://science.nasa.gov/photojournal/mosaic-of-cerealia-facula-in-occator-crater/',
 } as const;
 
+const FACULA = {
+  ...OCCATOR, id: 'facula', file: 'facula.webp',
+  zhNote: 'Cerealia Facula 亮斑，位于概览中心偏左下方。留意亮纹之间的细暗线。',
+  enNote: 'Cerealia Facula, just below and left of center in the overview. Look for fine dark lines between the bright streaks.',
+} as const;
+
 const OCTAVIA = {
   id: 'octavia', file: 'octavia.webp', instrument: 'Dawn · Framing Camera · PIA15866',
   zhNote: 'Octavia 坑内的滑坡。左侧是弧形前缘，右侧是滑坡头部。',
@@ -89,12 +95,13 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
   const timestamp = panel.querySelector<HTMLOutputElement>('#solar-replay-time')!;
   let lang: Lang = 'en';
   const occator = document.querySelector<HTMLButtonElement>('#solar-occator')!;
+  const facula = document.querySelector<HTMLButtonElement>('#solar-facula')!;
   const octavia = document.querySelector<HTMLButtonElement>('#solar-octavia')!;
   const ushas = document.querySelector<HTMLButtonElement>('#solar-ushas')!;
   const hollows = document.querySelector<HTMLButtonElement>('#solar-hollows')!;
   const hirise = document.querySelector<HTMLButtonElement>('#solar-hirise')!;
   const wide = document.querySelector<HTMLButtonElement>('#solar-hirise-wide')!;
-  const crops = [[occator, OCCATOR], [octavia, OCTAVIA], [hollows, HOLLOWS],
+  const crops = [[occator, OCCATOR], [facula, FACULA], [octavia, OCTAVIA], [hollows, HOLLOWS],
     [ushas, USHAS], [hirise, HIRISE], [wide, EJECTA]] as const;
   let detail: typeof crops[number][1] | null = null;
   let visible = false;
@@ -140,6 +147,7 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
   for (const [button, image] of crops) {
     button.addEventListener('click', () => {
       if (button === wide) detail = detail === HIRISE ? EJECTA : HIRISE;
+      else if (button === facula) detail = detail === OCCATOR ? FACULA : OCCATOR;
       else detail = detail ? null : image;
       loadFrame();
       if (detail === OCCATOR) scale = 1.8; // Frame the deposit. Reset shows the entire crop.
@@ -154,6 +162,8 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     tabs.hidden = !visible || !occator.hidden || !octavia.hidden || !hollows.hidden || !ushas.hidden || !hirise.hidden;
     const back = noModel ? t('返回详情', 'Back to details') : t('返回三维模型', 'Back to 3D');
     if (!occator.hidden) occator.textContent = detail ? back : t('Occator · 二维特写', 'Occator · 2D detail');
+    facula.hidden = detail !== FACULA && detail !== OCCATOR;
+    if (!facula.hidden) facula.textContent = detail === FACULA ? t('返回拼图概览', 'Back to overview') : t('亮斑原图局部', 'Bright deposit detail');
     if (!octavia.hidden) octavia.textContent = detail ? back : t('Octavia · 二维特写', 'Octavia · 2D detail');
     if (!ushas.hidden) ushas.textContent = detail ? back : t('麦哲伦号 · 二维雷达图', 'Magellan · 2D radar');
     stage.classList.toggle('ushas', detail === USHAS);
@@ -168,6 +178,7 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     if (visible && item && loadState === 'ready') {
       stage.tabIndex = 0;
       stage.setAttribute('aria-label', detail === OCTAVIA ? t('Octavia 滑坡档案图', 'Octavia landslide archive image')
+        : detail === FACULA ? t('Cerealia Facula 亮斑原图局部', 'Cerealia Facula bright deposit detail')
         : detail === OCCATOR ? t('Occator 亮斑档案图', 'Occator bright spot archive image')
         : detail === USHAS ? t('金星乌沙斯山东北方雷达档案图', 'Venus radar archive northeast of Ushas Mons')
         : detail === HOLLOWS ? t('水星坑壁浅洼地档案图', 'Mercury crater wall hollows archive image')
@@ -188,6 +199,8 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     status.hidden = !item || loadState === 'ready';
     status.textContent = loadState === 'error' ? moving
       ? t('回放未加载，仍可返回静图。', 'The replay could not load. The still image is still available.')
+      : detail === FACULA
+      ? t('局部影像未加载。请返回拼图概览后重试。', 'Detail unavailable. Return to the overview to try again.')
       : noModel && detail
       ? t('档案图未加载。请返回详情，再打开影像重试。', 'Image unavailable. Return to details and open the image again to retry.')
       : t('这张档案图未加载。可以切回三维模型。', 'This archive image could not load. Switch back to the 3D model.')
@@ -439,7 +452,7 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
       ushas.hidden = active !== 'venus';
       hollows.hidden = active !== 'mercury';
       hirise.hidden = active !== 'mars';
-      if ((active !== 'sun' && index > 0) || (detail === OCCATOR && occator.hidden)
+      if ((active !== 'sun' && index > 0) || ((detail === OCCATOR || detail === FACULA) && occator.hidden)
         || (detail === OCTAVIA && octavia.hidden) || (detail === HOLLOWS && hollows.hidden)
         || (detail === USHAS && ushas.hidden) || ((detail === HIRISE || detail === EJECTA) && hirise.hidden)) {
         index = 0;

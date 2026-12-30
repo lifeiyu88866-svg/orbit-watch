@@ -1134,7 +1134,8 @@ export function mountSolarView(hooks: Hooks) {
     const ushas = archive?.id === 'ushas';
     const hollows = archive?.id === 'hollows';
     const hirise = archive?.id === 'hirise' || archive?.id === 'ejecta';
-    const dawnImage = archive?.id === 'occator' || archive?.id === 'octavia';
+    const occator = archive?.id === 'occator' || archive?.id === 'facula';
+    const dawnImage = occator || archive?.id === 'octavia';
     const sunReplay = observation.isReplay();
     const canvas = renderer?.domElement;
     const interrupted = !archive && renderer?.getContext().isContextLost();
@@ -1410,6 +1411,9 @@ export function mountSolarView(hooks: Hooks) {
       get('observation-date').textContent = vesta
         ? t('2011-12-29 拍摄 · LAMO 原图约 19 米/像素 · 右图裁切 920×920 像素',
           'Captured 2011-12-29 · LAMO ≈19 m/source pixel · 920×920 px crop of right panel')
+        : archive.id === 'facula'
+        ? t('2018-07-16 发布 · 原图裁切 900×900 像素，未缩采样',
+          'Released 2018-07-16 · 900×900 px crop at original sampling')
         : t('2018-07-16 发布 · 7500×8673 原图，中央裁切缩至 2048×2048',
           'Released 2018-07-16 · 7500×8673 original, center crop reduced to 2048×2048');
       const credit = get<HTMLAnchorElement>('observation-credit');
@@ -1437,7 +1441,7 @@ export function mountSolarView(hooks: Hooks) {
       : hollows ? 'MDIS · 2D · PIA18117'
       : hirise ? 'HiRISE · 2D · PIA21758'
       : archive?.id === 'octavia' ? 'Dawn · 2D · PIA15866'
-      : archive?.id === 'occator' ? 'Dawn · 2D · PIA21924' : sunReplay
+      : occator ? 'Dawn · 2D · PIA21924' : sunReplay
       ? t('NASA/SDO 耀斑回放 · 加速', 'NASA/SDO flare replay · time-lapse')
       : archive
       ? t('NASA/SDO 档案 · 2024-05-10', 'NASA/SDO archive · 2024-05-10')
@@ -1480,7 +1484,7 @@ export function mountSolarView(hooks: Hooks) {
       : archive?.id === 'octavia'
       ? t('这是独立档案图。点击来源对比左图（HAMO，约 63 米/像素）和右图（LAMO，约 19 米/像素）。',
         'Separate archive image. Open the source to compare HAMO (left, ≈63 m/pixel) with LAMO (right, ≈19 m/pixel).')
-      : archive?.id === 'occator'
+      : occator
       ? t('曙光号拍摄细节时距表面最近约 34 公里。覆盖缺口显示约 385 公里高度拍摄的较粗影像。可缩放、拖动查看。',
         'Dawn imaged details from as low as 34 km. Gaps show coarser imagery taken from about 385 km altitude. Zoom and drag to explore.')
       : sunReplay

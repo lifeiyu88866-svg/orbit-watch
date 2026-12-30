@@ -315,6 +315,36 @@ assert out.stat().st_size == 273396 and sha256(out.read_bytes()).hexdigest() == 
 PY
 ```
 
+### Cerealia Facula · Bright deposit detail
+
+From the Occator overview, **Bright deposit detail** opens a 900×900 window
+just below and left of center. Look for fine dark lines between bright streaks
+and the transition to darker material on the left. The same area spans about
+246×246 pixels in the reduced overview. These are raster dimensions only.
+The mixed coverage and attribution of PIA21924 above apply to both views.
+
+Use the same TIFF and toolchain as above. Bounds are zero-based from the top
+left, excluding right and bottom. Preserve all sample values and orientation
+without resizing or sharpening. The decoded grayscale SHA-256 is
+`6713febd4a98cb67152039e3f98a6954af5a71744ae9dc7bceed71fb7787a723`.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+from hashlib import sha256
+from PIL import Image
+src = Path('PIA21924.tif')
+assert src.stat().st_size == 24542154 and sha256(src.read_bytes()).hexdigest() == '78bd17b9c172abedb08e7de7f7410db666aa977af7bfd5c8a65027158167536a'
+im = Image.open(src)
+assert im.mode == 'L' and im.size == (7500, 8673)
+crop = im.crop((3066, 4355, 3966, 5255))
+out = Path('public/textures/solar/facula.webp')
+crop.save(out, lossless=True, method=6)
+assert Image.open(out).convert('RGB').tobytes() == crop.convert('RGB').tobytes()
+assert out.stat().st_size == 427330 and sha256(out.read_bytes()).hexdigest() == 'db1a6b4df8ee8b266585e4ad21d6f5e2257c800a2fd37a345f648662cf78ad2d'
+PY
+```
+
 ## Vesta
 
 **Vesta → Close-up** uses Roatsch et al. (2015), DLR, NASA PDS [DAWN-A-FC2-5-MOSAIC-V1.0](https://data.nasa.gov/dataset/dawn-fc2-derived-vesta-global-mosaics-v1-0-53c09) (US public domain). [DWNVFC2_2 original](https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/DATA/HAMO_CLEAR/VE_HAMO_00N_330E_CYL_CLEAR.IMG), FC2 clear, 2011–12, 60 m/pixel before reduction. Lighting and mosaic joins are fixed.
