@@ -1123,11 +1123,14 @@ export function mountSolarView(hooks: Hooks) {
     const current = minor ?? selected;
     const subject = moon?.body ?? current;
     const mosaic = !!moon || current.id === 'ceres' || current.id === 'vesta' || current.id === 'pluto';
-    const hasDetail = (current.id === 'ceres' || current.id === 'vesta' || current.id === 'mercury'
-      || current.id === 'venus' || current.id === 'mars')
-      && !viewError && viewport.dataset.texture === 'ready';
-    observation.sync(mode === 'inspect' && (current.id === 'sun' ? 'sun' : hasDetail && current.id), hooks.language());
+    // The local archive images need neither a renderer nor a ready globe texture.
+    const hasDetail = current.id === 'ceres' || current.id === 'vesta' || current.id === 'mercury'
+      || current.id === 'venus' || current.id === 'mars';
+    const active = current.id === 'sun' && mode === 'inspect' ? 'sun'
+      : hasDetail && (mode === 'inspect' || viewError) && current.id;
+    observation.sync(active, hooks.language(), viewError);
     const archive = observation.frame();
+    viewport.hidden = viewError && hasDetail && !archive;
     const ushas = archive?.id === 'ushas';
     const hollows = archive?.id === 'hollows';
     const hirise = archive?.id === 'hirise' || archive?.id === 'ejecta';
@@ -1265,7 +1268,7 @@ export function mountSolarView(hooks: Hooks) {
       }
       landmarks.hidden = false;
     } else landmarks.hidden = true;
-    get('zoom').hidden = interrupted || mode !== 'inspect' || (viewError && !archive);
+    get('zoom').hidden = interrupted || (!model && !archive);
     get('zoom-in').setAttribute('aria-label', t('放大近景', 'Zoom in'));
     get('zoom-out').setAttribute('aria-label', t('缩小近景', 'Zoom out'));
     get('now').textContent = t('回到现在', 'Back to now');
@@ -1486,6 +1489,8 @@ export function mountSolarView(hooks: Hooks) {
       : archive
       ? t('这是朝向地球的一面，不是全表面贴图；切换模拟日期不会改变档案影像。',
         'Earth-facing disk only, not a global map. The simulation clock does not change the archive image.')
+      : viewError && hasDetail
+      ? t('此设备无法开启 WebGL，仍可查看二维档案图。', 'WebGL is unavailable. You can still open the 2D archive image.')
       : viewError
       ? t('此设备无法开启 WebGL。仍可切换天体、查看尺寸和轨道数据。', 'WebGL is unavailable. You can still switch bodies and read their measurements.')
       : mode === 'orbit'
@@ -1633,10 +1638,15 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   const observer = new ResizeObserver(resize);
+  function clearArchiveDetail() {
+    if (observation.isArchive() && (minor ?? selected).id !== 'sun') observation.sync(false, hooks.language());
+  }
   function show(body?: SolarBody) {
     handingOff = false;
     moon = undefined;
     if (!dialog.open) {
+      // A quick reopen can precede the queued close event. Keep only the Sun's replay selection.
+      clearArchiveDetail();
       query.value = '';
       compare.open = false;
       charon.open = false;
@@ -1672,8 +1682,7 @@ export function mountSolarView(hooks: Hooks) {
     closeJump();
     clearLink();
     observation.pause();
-    if ((minor || selected.id === 'mars' || selected.id === 'mercury' || selected.id === 'venus')
-      && observation.isArchive()) observation.sync(false, hooks.language());
+    clearArchiveDetail();
     loadToken += 1;
     observer.disconnect();
     clearDetail();

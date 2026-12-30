@@ -711,6 +711,7 @@ body.solid #city-go, body.solid .step {
 .solar-label { position: absolute; transform: translateX(-50%); max-width: 90px; white-space: nowrap;
   padding: 1px 3px; border-radius: 4px; background: #071321a8; color: #a9c5dd; font-size: 11px; }
 .solar-label.is-active { color: #ffe5ab; font-weight: 750; }
+.solar-viewport[hidden] + .solar-sheet { grid-column: 1 / -1; }
 .solar-sheet { min-width: 0; padding: 13px; border: 1px solid #31495f; border-radius: 12px; background: #0c1c2b; }
 .solar-sheet h3 { margin: 0; font-size: clamp(22px, 4vw, 30px); color: #ffe1ac; line-height: 1.12; }
 .solar-sheet h3.solar-comet { font-size: 19px; overflow-wrap: anywhere; text-wrap: balance; }

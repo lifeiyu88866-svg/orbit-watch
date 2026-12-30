@@ -98,6 +98,7 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     [ushas, USHAS], [hirise, HIRISE], [wide, EJECTA]] as const;
   let detail: typeof crops[number][1] | null = null;
   let visible = false;
+  let noModel = false;
   let index = 0;
   let token = 0;
   let loadState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
@@ -151,7 +152,7 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     const item = frame();
     const moving = replay && !!replaySource();
     tabs.hidden = !visible || !occator.hidden || !octavia.hidden || !hollows.hidden || !ushas.hidden || !hirise.hidden;
-    const back = t('返回三维模型', 'Back to 3D');
+    const back = noModel ? t('返回详情', 'Back to details') : t('返回三维模型', 'Back to 3D');
     if (!occator.hidden) occator.textContent = detail ? back : t('Occator · 二维特写', 'Occator · 2D detail');
     if (!octavia.hidden) octavia.textContent = detail ? back : t('Octavia · 二维特写', 'Octavia · 2D detail');
     if (!ushas.hidden) ushas.textContent = detail ? back : t('麦哲伦号 · 二维雷达图', 'Magellan · 2D radar');
@@ -187,6 +188,8 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     status.hidden = !item || loadState === 'ready';
     status.textContent = loadState === 'error' ? moving
       ? t('回放未加载，仍可返回静图。', 'The replay could not load. The still image is still available.')
+      : noModel && detail
+      ? t('档案图未加载。请返回详情，再打开影像重试。', 'Image unavailable. Return to details and open the image again to retry.')
       : t('这张档案图未加载。可以切回三维模型。', 'This archive image could not load. Switch back to the 3D model.')
       : t('正在加载观测影像…', 'Loading the observation…');
     panel.hidden = !visible || !replaySource();
@@ -427,8 +430,9 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     pause: () => video?.pause(),
     reset,
     zoom,
-    sync(active: 'sun' | 'ceres' | 'vesta' | 'mercury' | 'venus' | 'mars' | false, language: Lang) {
+    sync(active: 'sun' | 'ceres' | 'vesta' | 'mercury' | 'venus' | 'mars' | false, language: Lang, withoutModel = false) {
       lang = language;
+      noModel = withoutModel;
       visible = !!active;
       occator.hidden = active !== 'ceres';
       octavia.hidden = active !== 'vesta';
