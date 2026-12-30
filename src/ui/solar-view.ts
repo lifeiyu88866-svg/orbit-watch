@@ -1126,9 +1126,15 @@ export function mountSolarView(hooks: Hooks) {
     // The local archive images need neither a renderer nor a ready globe texture.
     const hasDetail = current.id === 'ceres' || current.id === 'vesta' || current.id === 'mercury'
       || current.id === 'venus' || current.id === 'mars';
+    const lost = !!renderer?.getContext().isContextLost();
+    const noModel = viewError || lost;
+    // Recovery must not close a 2D image opened from the interrupted overview.
     const active = current.id === 'sun' && mode === 'inspect' ? 'sun'
-      : hasDetail && (mode === 'inspect' || viewError) && current.id;
-    observation.sync(active, hooks.language(), viewError);
+      : hasDetail && (mode === 'inspect' || noModel || observation.isArchive()) && current.id;
+    if (!active && mode === 'orbit' && document.activeElement?.getAttribute('aria-controls') === 'solar-observation') {
+      orbitButton.focus();
+    }
+    observation.sync(active, hooks.language(), noModel);
     const archive = observation.frame();
     viewport.hidden = viewError && hasDetail && !archive;
     const ushas = archive?.id === 'ushas';
@@ -1138,7 +1144,7 @@ export function mountSolarView(hooks: Hooks) {
     const dawnImage = occator || archive?.id === 'octavia';
     const sunReplay = observation.isReplay();
     const canvas = renderer?.domElement;
-    const interrupted = !archive && renderer?.getContext().isContextLost();
+    const interrupted = !archive && lost;
     get('context').textContent = interrupted
       ? t('三维视图中断。如未恢复，请关闭并重新打开太阳系。', '3D view interrupted. If it does not recover, close and reopen Solar system.')
       : '';
@@ -1613,6 +1619,7 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function choose(body: Overview) {
+    if (mode === 'orbit' && body !== (minor ?? selected)) clearArchiveDetail();
     clearLink();
     moon = undefined;
     const previous = minor;
@@ -1626,6 +1633,7 @@ export function mountSolarView(hooks: Hooks) {
 
   function setMode(value: Mode, nextMoon?: MoonView) {
     if (value === mode && nextMoon === moon) return;
+    if (!viewError) clearArchiveDetail();
     moon = nextMoon;
     query.value = '';
     mode = value;
