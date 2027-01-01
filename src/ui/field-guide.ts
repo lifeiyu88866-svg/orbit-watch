@@ -12,6 +12,7 @@ interface Session {
   track: SkyTrack | null;
   epochMs: number;
   opener: HTMLElement;
+  resolveOpener?: () => HTMLElement | null;
   notice?: string;
   clock(ms: number): string;
   direction(deg: number): string;
@@ -57,6 +58,7 @@ export function mountFieldGuide(language: () => Lang) {
     el('manual-reset').textContent = t('清除', 'Clear');
     el('disclaimer').textContent = t('按所选城市和轨道数据估算，不保证肉眼能看到。图上北上东右，带光圈的点是引导位置。', 'Estimated from the selected city and orbital elements, not a visibility guarantee. North is up, east is right; the ring marker is the guide position.');
     el('stale').textContent = t('轨道数据超过 72 小时，时间和方向仅供参考。', 'Orbital elements are over 72 hours old. Timing and direction are approximate.');
+    offline.localize();
   }
 
   function interval() {
@@ -201,7 +203,8 @@ export function mountFieldGuide(language: () => Lang) {
     if (timer !== null) window.clearInterval(timer);
     timer = null;
     stopPlaying();
-    if (session?.opener.isConnected) session.opener.focus({ preventScroll: true });
+    const target = session?.opener.isConnected ? session.opener : session?.resolveOpener?.();
+    if (target?.isConnected) target.focus({ preventScroll: true });
     session = null;
     figure = null;
     el('map').replaceChildren();

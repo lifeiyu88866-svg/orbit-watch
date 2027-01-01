@@ -126,4 +126,41 @@ describe('phone field guide', () => {
     guide.close();
     expect(opener.focused).toBe(true);
   });
+
+  it('uses resolveOpener when the original opener was detached by a live re-render', () => {
+    const elements = new Map<string, FakeElement>();
+    const getEl = (id: string) => {
+      let el = elements.get(id);
+      if (!el) {
+        el = new FakeElement();
+        elements.set(id, el);
+      }
+      return el;
+    };
+    vi.stubGlobal('document', { hidden: false, getElementById: (id: string) => getEl(id) });
+    vi.stubGlobal('window', { setInterval: () => 1, clearInterval: () => {} });
+
+    const guide = mountFieldGuide(() => 'zh');
+    const detachedOpener = new FakeElement();
+    const reboundOpener = new FakeElement();
+    guide.open({
+      title: 'ISS',
+      site: 'London',
+      publicSite: 'London · UK',
+      timeZone: 'Europe/London',
+      track: null,
+      epochMs: Date.now(),
+      opener: detachedOpener as unknown as HTMLElement,
+      resolveOpener: () => reboundOpener as unknown as HTMLElement,
+      clock: () => '12:00',
+      direction: () => 'N',
+      look: () => null,
+      clouds: () => '',
+    });
+
+    detachedOpener.isConnected = false;
+    guide.close();
+    expect(detachedOpener.focused).toBe(false);
+    expect(reboundOpener.focused).toBe(true);
+  });
 });

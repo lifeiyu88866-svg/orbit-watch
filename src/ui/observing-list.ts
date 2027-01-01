@@ -17,9 +17,23 @@ interface Options {
   direction(degrees: number): string;
   catalogAvailable(): boolean;
   recheck(item: SavedObservation): Promise<Rechecked | null>;
-  guide(item: SavedObservation, refreshed: Rechecked, opener: HTMLElement): void;
+  guide(item: SavedObservation, refreshed: Rechecked, opener: HTMLElement, resolveOpener?: () => HTMLElement | null): void;
   changed(): void;
   browse(from: HTMLElement): void;
+}
+
+export function resolveObservationOpener(
+  dialog: { open: boolean; querySelectorAll(selector: string): Iterable<{ dataset: { observationId?: string }; querySelector(selector: string): HTMLElement | null }> },
+  id: string,
+  fallback: HTMLElement,
+): HTMLElement | null {
+  if (!dialog.open) return null;
+  for (const card of dialog.querySelectorAll('.observe-card')) {
+    if (card.dataset.observationId !== id) continue;
+    const btn = card.querySelector('.observe-guide') as HTMLButtonElement | null;
+    if (btn && btn.isConnected && !btn.hidden && !btn.disabled) return btn;
+  }
+  return fallback.isConnected ? fallback : null;
 }
 
 export function mountObservingList(opts: Options) {
@@ -152,7 +166,7 @@ export function mountObservingList(opts: Options) {
           }
           report(t('复核最高点：','Rechecked peak: ') + clock(item,result.row.pass.culminationMs,true));
           check.removeAttribute('aria-disabled');
-          opts.guide(item,result,check);
+          opts.guide(item,result,check,()=>resolveObservationOpener(dialog,item.id,el('close')));
         } catch {
           if (request===token) report(t('暂时无法复核；保存记录没有改变。','Could not recheck. The saved record is unchanged.'));
         } finally {

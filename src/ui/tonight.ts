@@ -61,11 +61,11 @@ export function mountTonight(hooks: Hooks) {
       const pass = prediction.ok ? matchRefreshedPass(item,prediction.passes,Date.now()) : null;
       return pass ? {row:{noradId:item.noradId,name:satellite.name,epochMs:satellite.epochMs,origin:satellite.origin,pass},window} : null;
     },
-    guide(item, refreshed, button) {
+    guide(item, refreshed, button, resolveOpener) {
       const zone=item.place.tz, old=clock(item.peakMs,zone,true), next=clock(refreshed.row.pass.culminationMs,zone,true);
       const notice=t(`保存时 ${old} → 本次复核 ${next}。原清单时间仍保留。`,
         `Saved ${old} → rechecked ${next}. The saved time is unchanged.`);
-      openField(refreshed.row,item.place,zone,refreshed.window,button,null,notice);
+      openField(refreshed.row,item.place,zone,refreshed.window,button,null,notice,resolveOpener);
     },
     changed() { if (dialog.open) render(); },
     browse(from) {
@@ -88,6 +88,7 @@ export function mountTonight(hooks: Hooks) {
   let handingOff = false;
   let waitingForCatalog = false;
   let waitingForCities = false;
+  let idleStatusKey: 'no-city' | 'no-tz' | 'loading-catalog' | 'no-elements' | 'calculating' | 'window-error' | null = null;
   let completed: { place: Site; zone: string; window: ReturnType<typeof tonightWindow>; rows: TonightPass[];
     count: number; failed: number } | null = null;
 
@@ -145,7 +146,7 @@ export function mountTonight(hooks: Hooks) {
   }
 
   function openField(row: TonightPass, place: Site, zone: string, period: { startMs: number; endMs: number },
-    button: HTMLElement, forecastCity: ForecastCity | null, notice?: string) {
+    button: HTMLElement, forecastCity: ForecastCity | null, notice?: string, resolveOpener?: () => HTMLElement | null) {
     const guideClock = new Intl.DateTimeFormat(t('zh-CN', 'en-GB'), {
       timeZone: zone, hourCycle:'h23', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit',
     });
@@ -156,7 +157,7 @@ export function mountTonight(hooks: Hooks) {
     const publicSite = city ? placeLabel(`${city.name} · ${city.country}`)
       : t('自定义观测地点', 'Custom observing site');
     guide.open({
-      title:targetName(row), site:placeLabel(place.label), publicSite, timeZone:zone, epochMs:row.epochMs, opener:button, notice,
+      title:targetName(row), site:placeLabel(place.label), publicSite, timeZone:zone, epochMs:row.epochMs, opener:button, resolveOpener, notice,
       track:hooks.track(row,place,period), clock:(ms)=>guideClock.format(ms), direction,
       look:(at)=>hooks.point(row,place,at), clouds:(at)=>cloudLabel(at,zone,forecastCity),
     });
@@ -175,7 +176,26 @@ export function mountTonight(hooks: Hooks) {
     order.options[2].disabled = !weather.hasForecast();
     if (order.value === 'cloud' && order.options[2].disabled) order.value = 'earliest';
     results.replaceChildren();
-    if (!completed) return;
+    if (!completed) {
+      const place = hooks.place();
+      if (idleStatusKey === 'no-tz') {
+        placeLine.textContent = place ? placeLabel(place.label) : '';
+        status.textContent = t('当前地点没有已知时区。选一座附近的城市来计算今晚。', 'This site has no known time zone. Choose a nearby city.');
+      } else if (idleStatusKey === 'no-city') {
+        placeLine.textContent = '';
+        status.textContent = t('先选一座观测城市。', 'Choose an observing city first.');
+      } else if (idleStatusKey === 'loading-catalog') {
+        status.textContent = t('正在加载卫星目录…', 'Loading the satellite catalog…');
+      } else if (idleStatusKey === 'no-elements') {
+        status.textContent = t('没有加载这个目标的轨道数据。请换一个目标。', 'No orbital elements are loaded for this selection. Try another target.');
+      } else if (idleStatusKey === 'calculating') {
+        status.textContent = t('正在计算今晚的过境…', 'Calculating tonight’s passes…');
+      } else if (idleStatusKey === 'window-error') {
+        status.textContent = t('无法确定当地的观测时段，请试试另一座城市。', 'Could not determine the observing window. Try another city.');
+      }
+      return;
+    }
+    idleStatusKey = null;
     const { place, zone, window: period, rows, count, failed } = completed;
     const now = Date.now();
     const remaining = { ...period, startMs: Math.max(now, period.startMs) };
@@ -338,9 +358,8 @@ export function mountTonight(hooks: Hooks) {
     const place = hooks.place();
     placeLine.textContent = place ? placeLabel(place.label) : '';
     if (!place?.tz) {
-      status.textContent = place
-        ? t('当前地点没有已知时区。选一座附近的城市来计算今晚。', 'This site has no known time zone. Choose a nearby city.')
-        : t('先选一座观测城市。', 'Choose an observing city first.');
+      idleStatusKey = place ? 'no-tz' : 'no-city';
+      render();
       return;
     }
     const entries = hooks.entries();
@@ -348,11 +367,12 @@ export function mountTonight(hooks: Hooks) {
       : entries.filter((entry) => entry.noradId === picked);
     if (!items.length) {
       waitingForCatalog = !entries.length;
-      status.textContent = waitingForCatalog ? t('正在加载卫星目录…', 'Loading the satellite catalog…')
-        : t('没有加载这个目标的轨道数据。请换一个目标。', 'No orbital elements are loaded for this selection. Try another target.');
+      idleStatusKey = waitingForCatalog ? 'loading-catalog' : 'no-elements';
+      render();
       return;
     }
-    status.textContent = t('正在计算今晚的过境…', 'Calculating tonight’s passes…');
+    idleStatusKey = 'calculating';
+    render();
     const zone = place.tz;
     try {
       const window = tonightWindow(Date.now(), zone);
@@ -373,7 +393,7 @@ export function mountTonight(hooks: Hooks) {
       completed = { place, zone, window, rows, count, failed: items.length - count };
       render();
     } catch {
-      if (token === serial) status.textContent = t('无法确定当地的观测时段，请试试另一座城市。', 'Could not determine the observing window. Try another city.');
+      if (token === serial) { idleStatusKey = 'window-error'; render(); }
     }
   }
 

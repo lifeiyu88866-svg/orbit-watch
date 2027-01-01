@@ -149,4 +149,35 @@ describe('offline-card blob URL lifecycle', () => {
     vi.advanceTimersByTime(1);
     expect(revoked).toEqual(['blob:offline-1']);
   });
+
+  it('updates labels and status text on live language switch without recreating the blob URL', async () => {
+    const { nodes, revoked, details } = setup();
+    let lang: 'en' | 'zh' = 'en';
+    const { mountOfflineCard } = await import('../src/ui/offline-card');
+    const card = mountOfflineCard(() => lang);
+    const opener = new FakeNode() as unknown as HTMLElement;
+
+    card.open({ details, opener, night: true });
+    expect(nodes.get('offline-card-title')!.textContent).toBe('Offline observing card');
+    expect(nodes.get('offline-card-status')!.textContent).toBe('Rendering the card…');
+
+    vi.advanceTimersByTime(50);
+    expect(nodes.get('offline-card-preview')!.src).toBe('blob:offline-1');
+    expect(nodes.get('offline-card-status')!.textContent).toBe('Download the PNG and open the image offline.');
+
+    lang = 'zh';
+    card.localize();
+    expect(nodes.get('offline-card-title')!.textContent).toBe('离线观测卡');
+    expect(nodes.get('offline-card-close')!.attrs.get('aria-label')).toBe('返回现场引导');
+    expect(nodes.get('offline-card-theme')!.textContent).toBe('暗红配色');
+    expect(nodes.get('offline-card-status')!.textContent).toBe('下载 PNG 后，可直接打开图片离线查看。');
+    expect(nodes.get('offline-card-preview')!.src).toBe('blob:offline-1');
+    expect(revoked).toEqual([]);
+
+    lang = 'en';
+    card.localize();
+    expect(nodes.get('offline-card-title')!.textContent).toBe('Offline observing card');
+    expect(nodes.get('offline-card-status')!.textContent).toBe('Download the PNG and open the image offline.');
+    card.close();
+  });
 });

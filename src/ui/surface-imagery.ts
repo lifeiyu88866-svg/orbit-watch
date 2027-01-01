@@ -31,6 +31,8 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
   let zoom = 16;
   let centre = mercatorPixel(spot.lat, spot.lon, zoom);
   let generation = 0;
+  let lastProviders = new Set<AerialId>();
+  let statusState: { loading: boolean; loaded: number; total: number; coarser: number } | null = null;
   const layer = document.createElement('div');
   layer.className = 'surface-world';
   viewport.prepend(layer);
@@ -69,13 +71,34 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
     get('reset').textContent = t('回到起点', 'Reset view');
     get('label-text').textContent = t('道路和地名', 'Roads and places');
     get('help').textContent = t('拖动地图或用方向键移动；+ / − 缩放。', 'Drag or use arrow keys to pan; zoom with + / −.');
-    credit.textContent = t('非实时平面影像，清晰度因地点而异。', 'Static 2D imagery; quality varies by location.');
+    if (dialog.open && lastProviders.size) paintCredit(lastProviders);
+    else credit.textContent = t('非实时平面影像，清晰度因地点而异。', 'Static 2D imagery; quality varies by location.');
     examples.setAttribute('aria-label', t('影像地点', 'Imagery location'));
     examples.options[0].textContent = t('观测地点', 'Observing site');
     examples.options[1].textContent = t('新加坡', 'Singapore');
     examples.options[2].textContent = t('阿姆斯特丹 · 开放航拍', 'Amsterdam · open aerial');
     examples.options[3].textContent = t('苏黎世 · 开放航拍', 'Zürich · open aerial');
     examples.options[4].textContent = t('马德里 · 开放航拍', 'Madrid · open aerial');
+    if (dialog.open) {
+      readout();
+      paintStatus();
+    }
+  }
+
+  function paintStatus() {
+    if (!statusState) return;
+    const { loading, loaded, total, coarser } = statusState;
+    if (!loaded) {
+      status.textContent = loading ? t('正在加载中心影像…', 'Loading imagery at the centre…')
+        : t('影像暂不可用。可以缩小一级、换位置后再试。', 'No imagery available here. Try zooming out or panning.');
+      return;
+    }
+    const note = coarser ? t(`${coarser} 块使用较低清晰度的底图`,
+      `${coarser} ${coarser === 1 ? 'tile uses' : 'tiles use'} coarser imagery`) : '';
+    const progress = loading ? t('加载中…', 'Loading…')
+      : loaded < total ? t('部分影像仍不可用', 'Some imagery is still unavailable') : '';
+    const message = [note, progress].filter(Boolean).join(' · ');
+    if (status.textContent !== message) status.textContent = message;
   }
 
   function localMaxZoom() {
@@ -163,19 +186,11 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
       }
       if (!used.size || used.size !== providers.size || [...providers].some(id => !used.has(id))) {
         used = providers;
+        lastProviders = new Set(providers);
         paintCredit(used);
       }
-      if (!imaged.size) {
-        status.textContent = loading ? t('正在加载中心影像…', 'Loading imagery at the centre…')
-          : t('影像暂不可用。可以缩小一级、换位置后再试。', 'No imagery available here. Try zooming out or panning.');
-        return;
-      }
-      const note = coarser ? t(`${coarser} 块使用较低清晰度的底图`,
-        `${coarser} ${coarser === 1 ? 'tile uses' : 'tiles use'} coarser imagery`) : '';
-      const progress = loading ? t('加载中…', 'Loading…')
-        : imaged.size < tiles.length ? t('部分影像仍不可用', 'Some imagery is still unavailable') : '';
-      const message = [note, progress].filter(Boolean).join(' · ');
-      if (status.textContent !== message) status.textContent = message;
+      statusState = { loading, loaded: imaged.size, total: tiles.length, coarser };
+      paintStatus();
     };
 
     // Use the same provider order and geographic crops for previews and final tiles.
@@ -262,6 +277,8 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
     generation += 1;
     observer.disconnect();
     layer.replaceChildren();
+    lastProviders = new Set();
+    statusState = null;
     status.textContent = '';
     pointer = null;
     clearTimeout(scheduled);

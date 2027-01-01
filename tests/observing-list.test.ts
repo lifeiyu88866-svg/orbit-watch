@@ -187,4 +187,38 @@ describe('mountObservingList recheck focus preservation', () => {
     expect(guideBtn.disabled).toBe(false);
     expect(guideBtn.getAttribute('aria-disabled')).toBeNull();
   });
+
+  it('re-resolves .observe-guide by stable observation id after re-render and falls back to close button', async () => {
+    const { resolveObservationOpener } = await import('../src/ui/observing-list');
+    const closeBtn = new FakeElement();
+    const refreshedGuide = new FakeElement();
+    const hiddenGuide = new FakeElement();
+    hiddenGuide.hidden = true;
+    const disabledGuide = new FakeElement();
+    disabledGuide.disabled = true;
+
+    const makeCard = (id: string, btn: FakeElement | null) => ({
+      dataset: { observationId: id },
+      querySelector: () => btn as unknown as HTMLElement | null,
+    });
+    const openDialog = {
+      open: true,
+      querySelectorAll: () => [
+        makeCard('other', new FakeElement()),
+        makeCard('target', refreshedGuide),
+      ],
+    };
+
+    expect(resolveObservationOpener(openDialog, 'target', closeBtn as unknown as HTMLElement)).toBe(refreshedGuide);
+    expect(resolveObservationOpener(openDialog, 'missing', closeBtn as unknown as HTMLElement)).toBe(closeBtn);
+    expect(resolveObservationOpener({
+      open: true,
+      querySelectorAll: () => [makeCard('target', hiddenGuide)],
+    }, 'target', closeBtn as unknown as HTMLElement)).toBe(closeBtn);
+    expect(resolveObservationOpener({
+      open: true,
+      querySelectorAll: () => [makeCard('target', disabledGuide)],
+    }, 'target', closeBtn as unknown as HTMLElement)).toBe(closeBtn);
+    expect(resolveObservationOpener({ open: false, querySelectorAll: () => [] }, 'target', closeBtn as unknown as HTMLElement)).toBeNull();
+  });
 });

@@ -23,6 +23,9 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
   let controls: OrbitControls | null = null;
   let environment: THREE.WebGLRenderTarget | null = null;
   let shown: THREE.Group | null = null;
+  let shownModel: (typeof MODELS)[number] | null = null;
+  let shownSize: THREE.Vector3 | null = null;
+  let statusKey: 'lost' | 'loading' | 'load-failed' | 'no-webgl' | null = null;
   let planetMesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
   let serial = 0;
   const t = (zh: string, en: string) => language() === 'zh' ? zh : en;
@@ -34,16 +37,34 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
   function onContextLost(event: Event) {
     if (!dialog.open || event.target !== renderer?.domElement) return;
     controlsGroup.hidden = true;
-    status.textContent = t('WebGL 上下文已丢失，等待恢复…', 'WebGL context lost — waiting to restore…');
+    statusKey = 'lost';
+    paintStatus();
   }
 
   function onContextRestored(event: Event) {
     if (!dialog.open || event.target !== renderer?.domElement) return;
     if (shown) {
-      status.textContent = '';
+      statusKey = null;
+      paintStatus();
       controlsGroup.hidden = false;
       render();
     }
+  }
+
+  function paintStatus() {
+    status.textContent = statusKey === 'lost' ? t('WebGL 上下文已丢失，等待恢复…', 'WebGL context lost — waiting to restore…')
+      : statusKey === 'loading' ? t('正在加载模型…', 'Loading model…')
+      : statusKey === 'load-failed' ? t('模型加载失败。可切换到其他模型，或关闭后重试。', 'Could not load this model. Choose another, or close and retry.')
+      : statusKey === 'no-webgl' ? t('此设备无法开启 WebGL。', 'WebGL is unavailable on this device.')
+      : '';
+  }
+
+  function paintDetails(model: (typeof MODELS)[number]) {
+    details.textContent = model.kind === 'reference'
+      ? t('具名实物参考 · 非实时构型', 'Named real-object reference · not a live configuration')
+      : model.kind === 'planet'
+        ? t('地形与影像参考 · 浮雕为便于看清而增强', 'Terrain and imagery reference · relief enhanced for visibility')
+        : t('类别示意 · 并非所选轨道对象的精确模型', 'Representative type · not an exact model of the tracked object');
   }
 
   function resize() {
@@ -103,6 +124,7 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
   function discard() {
     if (shown) scene.remove(shown);
     shown = null;
+    shownSize = null;
     if (planetMesh) {
       planetMesh.material.dispose();
       planetMesh.geometry.dispose();
@@ -140,6 +162,14 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
       return option;
     }));
     if (current) chooser.value = current;
+    if (dialog.open) {
+      if (shownModel) paintDetails(shownModel);
+      if (shown && shownModel && shownSize) {
+        dims.textContent = `${t('模型外包尺寸', 'Model bounds')}: ${formatDimensions(shownSize, shownModel.metresPerUnit)}`;
+        renderer?.domElement.setAttribute('aria-label', t(shownModel.zh, shownModel.en));
+      }
+      paintStatus();
+    }
   }
 
   async function show() {
@@ -147,14 +177,12 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
     if (!model) return;
     const ticket = ++serial;
     discard();
+    shownModel = model;
     dims.textContent = '';
     controlsGroup.hidden = true;
-    status.textContent = t('正在加载模型…', 'Loading model…');
-    details.textContent = model.kind === 'reference'
-      ? t('具名实物参考 · 非实时构型', 'Named real-object reference · not a live configuration')
-      : model.kind === 'planet'
-        ? t('地形与影像参考 · 浮雕为便于看清而增强', 'Terrain and imagery reference · relief enhanced for visibility')
-        : t('类别示意 · 并非所选轨道对象的精确模型', 'Representative type · not an exact model of the tracked object');
+    statusKey = 'loading';
+    paintStatus();
+    paintDetails(model);
     try {
       ensureRenderer();
       const raw = await loadModel(model.id);
@@ -180,8 +208,10 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
       }
       const { wrapper, size } = frameModel(object, 1.65);
       shown = wrapper;
+      shownSize = size.clone();
       scene.add(shown);
-      status.textContent = '';
+      statusKey = null;
+      paintStatus();
       dims.textContent = `${t('模型外包尺寸', 'Model bounds')}: ${formatDimensions(size, model.metresPerUnit)}`;
       renderer?.domElement.setAttribute('aria-label', t(model.zh, model.en));
       controlsGroup.hidden = false;
@@ -190,9 +220,8 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
     } catch {
       if (ticket !== serial || !dialog.open) return;
       discard();
-      status.textContent = renderer
-        ? t('模型加载失败。可切换到其他模型，或关闭后重试。', 'Could not load this model. Choose another, or close and retry.')
-        : t('此设备无法开启 WebGL。', 'WebGL is unavailable on this device.');
+      statusKey = renderer ? 'load-failed' : 'no-webgl';
+      paintStatus();
     }
   }
 
