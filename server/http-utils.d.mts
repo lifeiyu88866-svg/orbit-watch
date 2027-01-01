@@ -13,6 +13,14 @@ export function safeProxyTarget(
 export function decodePathname(rawPathname: string): string | null;
 export function isAllowedExternalUrl(rawUrl: string): boolean;
 export function isAppOriginUrl(rawUrl: string, appOrigin: string): boolean;
+export interface NavigationGuards {
+  handleWindowOpen(details: { url: string }): { action: 'deny' };
+  handleNavigation(event: { preventDefault(): void }, url: string): void;
+}
+export function createNavigationGuards(
+  appOrigin: string,
+  openExternal: (url: string) => unknown,
+): NavigationGuards;
 export interface ListenableServer {
   listening?: boolean;
   once(event: 'listening' | 'error', listener: (...args: unknown[]) => void): unknown;

@@ -146,7 +146,7 @@ function mountViewBar() {
     const item = items[target.index];
     bar.scrollLeft = target.scrollLeft;
     update();
-    if (forward ? next.hidden : prev.hidden) item.focus({ preventScroll: true });
+    if (forward ? next.hidden : prev.hidden) focusQuiet(item);
   };
   prev.onclick = () => page(false);
   next.onclick = () => page(true);
@@ -170,6 +170,9 @@ function mountViewBar() {
   items.forEach(item => resize.observe(item));
   return () => resize.disconnect();
 }
+
+const focusQuiet = (el: HTMLElement | null | undefined) => el?.focus({ preventScroll: true });
+const mk = <K extends keyof HTMLElementTagNameMap>(tag: K) => document.createElement(tag);
 
 export async function startApp(): Promise<void> {
   const els = {
@@ -459,7 +462,7 @@ export async function startApp(): Promise<void> {
   let catalogGen = 0;
 
   for (const group of EXTRA_GROUPS) {
-    const option = document.createElement('option');
+    const option = mk('option');
     option.value = group;
     option.textContent = group;
     els.addGroup.append(option);
@@ -603,9 +606,9 @@ export async function startApp(): Promise<void> {
       : head;
     const sky = forecast.mode === 'sky';
     shownPasses.forEach((pass, index) => {
-      const card = document.createElement('article');
+      const card = mk('article');
       card.className = 'pass';
-      const title = document.createElement('h3');
+      const title = mk('h3');
       const flags = [
         pass.inProgress ? translate(lang, 'inProgress') : '',
         pass.kind === 'continuous' ? translate(lang, 'continuous') : '',
@@ -615,11 +618,11 @@ export async function startApp(): Promise<void> {
       title.textContent = `${translate(lang, 'next')} ${index + 1}${flags.length ? ` · ${flags.join(' · ')}` : ''}`;
       card.append(title);
       const addRow = (name: string, text: string) => {
-        const row = document.createElement('div');
+        const row = mk('div');
         row.className = 'pass-row';
-        const label = document.createElement('span');
+        const label = mk('span');
         label.textContent = name;
-        const value = document.createElement('span');
+        const value = mk('span');
         value.textContent = text;
         row.append(label, value);
         card.append(row);
@@ -768,17 +771,17 @@ export async function startApp(): Promise<void> {
     els.listRows.replaceChildren();
     for (let i = start; i < end; i += 1) {
       const entry = filtered[i];
-      const button = document.createElement('button');
+      const button = mk('button');
       button.type = 'button';
       button.className = `row${entry.noradId === selectedId ? ' selected' : ''}`;
       button.dataset.norad = String(entry.noradId);
-      const name = document.createElement('span');
+      const name = mk('span');
       name.className = 'name';
       name.textContent = entry.name;
-      const id = document.createElement('span');
+      const id = mk('span');
       id.className = 'id num';
       id.textContent = String(entry.noradId);
-      const star = document.createElement('span');
+      const star = mk('span');
       star.className = 'star';
       star.dataset.star = String(entry.noradId);
       star.title = lang === 'zh' ? '收藏/取消收藏' : 'Watch/unwatch';
@@ -804,8 +807,8 @@ export async function startApp(): Promise<void> {
     groupSig = sig;
     els.groups.replaceChildren();
     for (const group of groups) {
-      const label = document.createElement('label');
-      const input = document.createElement('input');
+      const label = mk('label');
+      const input = mk('input');
       input.type = 'checkbox';
       input.checked = enabled.has(group);
       input.addEventListener('change', () => {
@@ -947,8 +950,8 @@ export async function startApp(): Promise<void> {
       return;
     }
     items.forEach((item, index) => {
-      const li = document.createElement('li');
-      const button = document.createElement('button');
+      const li = mk('li');
+      const button = mk('button');
       button.type = 'button';
       button.className = index === 0 ? 'active' : '';
       if (item.kind === 'city') {
@@ -1062,7 +1065,7 @@ export async function startApp(): Promise<void> {
       schedulePasses();
       const stage = must('stage');
       stage.scrollIntoView({ block: 'center' });
-      els.viewGlobe.focus({ preventScroll: true });
+      focusQuiet(els.viewGlobe);
     },
   });
 
@@ -1295,7 +1298,7 @@ export async function startApp(): Promise<void> {
     });
   };
   radarRetry.addEventListener('click', () => {
-    document.querySelector<HTMLButtonElement>('[data-layer=radar]')!.focus({ preventScroll: true });
+    focusQuiet(document.querySelector<HTMLButtonElement>('[data-layer=radar]'));
     syncRadar(true);
   });
   let contextLost = false;
@@ -1805,7 +1808,7 @@ export async function startApp(): Promise<void> {
     else must('top-panel').prepend(display);
     if (focus instanceof HTMLElement && display.contains(focus)) {
       more.open = !wide.matches;
-      focus.focus({ preventScroll: true });
+      focusQuiet(focus);
     }
   };
   placeDisplay();
@@ -1819,7 +1822,7 @@ export async function startApp(): Promise<void> {
     if (event.key === 'Escape' && more.open) {
       event.preventDefault();
       more.open = false;
-      more.querySelector('summary')!.focus({ preventScroll: true });
+      focusQuiet(more.querySelector('summary'));
     }
   });
 
@@ -1920,7 +1923,7 @@ export async function startApp(): Promise<void> {
   const missions = must<HTMLElement>('lunar-missions');
   let landing: typeof sites[number] | undefined;
   for (const site of sites) {
-    const button = document.createElement('button');
+    const button = mk('button');
     button.type = 'button';
     button.className = 'ghost';
     button.textContent = String(site[0]);
@@ -2053,7 +2056,7 @@ export async function startApp(): Promise<void> {
   const exitLunar = () => {
     if (lunarMode() === 'globe') return;
     showLunar('globe');
-    lunar.open.focus({ preventScroll: true });
+    focusQuiet(lunar.open);
   };
   lunar.exit.addEventListener('click', exitLunar);
   for (const mode of ['pair', 'orbit', 'moon'] as const) lunar[mode].addEventListener('click', () => showLunar(mode));
@@ -2089,14 +2092,14 @@ export async function startApp(): Promise<void> {
     const wasOpen = !helpOverlay.hidden;
     helpOverlay.hidden = force == null ? !helpOverlay.hidden : !force;
     setExpanded(helpBtn, !helpOverlay.hidden);
-    if (!wasOpen && !helpOverlay.hidden) helpClose.focus({ preventScroll: true });
-    else if (wasOpen && helpOverlay.hidden) helpBtn.focus({ preventScroll: true });
+    if (!wasOpen && !helpOverlay.hidden) focusQuiet(helpClose);
+    else if (wasOpen && helpOverlay.hidden) focusQuiet(helpBtn);
   };
   const closeConsole = () => {
     if (els.consolePanel.hidden) return;
     els.consolePanel.hidden = true;
     setExpanded(els.consoleBtn, false);
-    els.consoleBtn.focus({ preventScroll: true });
+    focusQuiet(els.consoleBtn);
   };
   let stationOpener: HTMLElement | null = null;
   let activeStationId: number | null = null;
@@ -2108,7 +2111,7 @@ export async function startApp(): Promise<void> {
     stationOpener = null;
     if (!restoreFocus) return;
     const target = resolveFocusTarget(opener, els.stationCard, els.stationsBtn);
-    target.focus({ preventScroll: true });
+    focusQuiet(target);
   };
   helpBtn.addEventListener('click', () => toggleHelp());
   helpClose.addEventListener('click', () => toggleHelp(false));
@@ -2189,7 +2192,7 @@ export async function startApp(): Promise<void> {
       if (escapeTarget === 'more') {
         event.preventDefault();
         more.open = false;
-        more.querySelector('summary')?.focus({ preventScroll: true });
+        focusQuiet(more.querySelector('summary'));
         return;
       }
       if (escapeTarget === 'station') {
@@ -2203,7 +2206,7 @@ export async function startApp(): Promise<void> {
           guide.hidden = true;
           earth?.clearMoonSite();
           paintLunar();
-          siteToggle.focus({ preventScroll: true });
+          focusQuiet(siteToggle);
         } else {
           exitLunar();
         }
@@ -2356,8 +2359,8 @@ export async function startApp(): Promise<void> {
     };
     els.consoleOptions.replaceChildren();
     for (const key of CONSOLE_MODULES) {
-      const label = document.createElement('label');
-      const input = document.createElement('input');
+      const label = mk('label');
+      const input = mk('input');
       input.type = 'checkbox';
       input.checked = consoleState[key];
       input.addEventListener('change', () => {
@@ -2374,7 +2377,7 @@ export async function startApp(): Promise<void> {
       renderConsole();
       els.consolePanel.hidden = false;
       setExpanded(els.consoleBtn, true);
-      els.consoleClose.focus({ preventScroll: true });
+      focusQuiet(els.consoleClose);
     } else {
       closeConsole();
     }
@@ -2551,16 +2554,16 @@ export async function startApp(): Promise<void> {
       });
       lastScreenEvents = report.events;
       els.screenList.replaceChildren();
-      const headDiv = document.createElement('div');
+      const headDiv = mk('div');
       headDiv.textContent = formatted.header;
       els.screenList.append(headDiv);
       if (!formatted.rows.length) {
-        const empty = document.createElement('div');
+        const empty = mk('div');
         empty.textContent = formatted.emptyText;
         els.screenList.append(empty);
       }
       for (const rowData of formatted.rows) {
-        const row = document.createElement('button');
+        const row = mk('button');
         row.type = 'button';
         row.className = 'screen-event';
         row.dataset.norad = String(rowData.bId);
@@ -2760,9 +2763,9 @@ export async function startApp(): Promise<void> {
     els.stationTitle.textContent = formatted.title;
     els.stationBody.replaceChildren();
     for (const [label, value] of formatted.fields) {
-      const dt = document.createElement('dt');
+      const dt = mk('dt');
       dt.textContent = label;
-      const dd = document.createElement('dd');
+      const dd = mk('dd');
       dd.textContent = value;
       els.stationBody.append(dt, dd);
     }
@@ -2783,7 +2786,7 @@ export async function startApp(): Promise<void> {
       .slice(0, 40);
     els.stationResults.replaceChildren();
     for (const station of rows) {
-      const button = document.createElement('button');
+      const button = mk('button');
       button.type = 'button';
       button.textContent = formatStationRowLabelFn(station);
       button.addEventListener('click', () => {
@@ -2877,7 +2880,7 @@ export async function startApp(): Promise<void> {
     if (stationsOn) {
       els.stationCard.hidden = false;
       paintStationResults();
-      els.stationClose.focus({ preventScroll: true });
+      focusQuiet(els.stationClose);
     } else {
       closeStationCard(els.stationCard.contains(document.activeElement));
     }
@@ -3024,7 +3027,7 @@ export async function startApp(): Promise<void> {
     const facts = elementFacts(result.entry, Date.now(), { pendingLive: catalog.pendingLive });
     const origin = facts.origin === 'live' ? 'LIVE' : facts.origin === 'cached' ? 'CACHED' : facts.origin === 'bundled' ? 'BUNDLED' : 'NO ELEMENTS';
     const countdown = nextPassCountdown(result.forecast.passes, simMs);
-    const status = document.createElement('small');
+    const status = mk('small');
     status.textContent = `${origin} · epoch ${facts.epochMs == null ? '—' : formatUtc(facts.epochMs)}`;
     els.countdown.replaceChildren();
     if (countdown.phase === 'none') {
@@ -3043,9 +3046,9 @@ export async function startApp(): Promise<void> {
   };
 
   const field = (name: string, value: string) => {
-    const dt = document.createElement('dt');
+    const dt = mk('dt');
     dt.textContent = name;
-    const dd = document.createElement('dd');
+    const dd = mk('dd');
     dd.textContent = value;
     els.libraryBody.append(dt, dd);
   };

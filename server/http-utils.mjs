@@ -100,6 +100,7 @@ export function decodePathname(rawPathname) {
 export function isAllowedExternalUrl(rawUrl) {
   try {
     const parsed = new URL(rawUrl);
+    if (parsed.username || parsed.password) return false;
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
   } catch {
     return false;
@@ -120,6 +121,24 @@ export function isAppOriginUrl(rawUrl, appOrigin) {
   } catch {
     return false;
   }
+}
+
+/** Build Electron window-open and navigation/redirect guards enforcing app-origin and http(s)-only external links. */
+export function createNavigationGuards(appOrigin, openExternal) {
+  const openIfAllowed = (url) => {
+    if (isAllowedExternalUrl(url)) openExternal(url);
+  };
+  return {
+    handleWindowOpen({ url }) {
+      openIfAllowed(url);
+      return { action: 'deny' };
+    },
+    handleNavigation(event, url) {
+      if (isAppOriginUrl(url, appOrigin)) return;
+      event.preventDefault();
+      openIfAllowed(url);
+    },
+  };
 }
 
 /** Wait until an HTTP server is bound, resolving immediately if already listening or absent. */

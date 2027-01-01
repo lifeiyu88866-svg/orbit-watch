@@ -451,53 +451,30 @@ export function applyLanguage(lang: Lang): void {
     pt: ['Ver vistas anteriores', 'Ver mais vistas'], fr: ['Vues précédentes', 'Vues suivantes'],
   }[lang];
   const byId = (id: string) => document.getElementById(id);
+  const [wallTitle, kpTitle, filterLabel, backPasses, ...aria] = (zh
+    ? '本地 / UTC|地磁 Kp 指数（NOAA）|筛选地面站|返回过境列表|语言|加载分组|模拟时间|图层|倍速|键盘快捷键|前一天|后一天|过境预报|演练时间轴|返回|关闭太阳系|缩小|放大|影像地点'
+    : 'Local / UTC|Planetary K index (NOAA)|Find a station|Return to passes|Language|Load group|Simulation time|Data layers|speed|keyboard shortcuts|Back one day|Forward one day|Predicted passes|Rehearsal timeline|Return|Close solar system|Zoom out|Zoom in|Imagery location'
+  ).split('|');
   const setTitle = (id: string, text: string) => { const el = byId(id); if (el) el.title = text; };
   setTitle('refresh', translate(lang, 'refresh'));
-  setTitle('wall-clock', zh ? '本地 / UTC' : 'Local / UTC');
-  setTitle('kp-info', zh ? '地磁 Kp 指数（NOAA）' : 'Planetary K index (NOAA)');
+  setTitle('wall-clock', wallTitle);
+  setTitle('kp-info', kpTitle);
   const alt = translate(lang, 'altRange');
   const inc = translate(lang, 'incRange');
   const [minSuffix, maxSuffix] = zh ? [' 最小', ' 最大'] : [' min', ' max'];
-  const filterLabel = zh ? '筛选地面站' : 'Find a station';
   const closeLabel = translate(lang, 'close');
-  const backPasses = zh ? '返回过境列表' : 'Return to passes';
+  const setAria = (id: string, label: string) => byId(id)?.setAttribute('aria-label', label);
+  const ids = 'lang-select|add-group|scrub|layers|speed|help-btn|lunar-earlier|lunar-later|tonight-results|field-seek|offline-card-close|solar-close|surface-wider|surface-closer|surface-examples'.split('|');
+  ids.forEach((id, i) => setAria(id, aria[i]));
+  for (const id of ['station-close', 'tonight-close', 'surface-close', 'models-close']) setAria(id, closeLabel);
   for (const [id, label] of [
-    ['view-prev', prev],
-    ['view-next', next],
-    ['search', translate(lang, 'searchPh')],
-    ['alt-min', alt + minSuffix],
-    ['alt-max', alt + maxSuffix],
-    ['inc-min', inc + minSuffix],
-    ['inc-max', inc + maxSuffix],
-    ['station-filter', filterLabel],
-    ['station-close', closeLabel],
-    ['tonight-close', closeLabel],
-    ['surface-close', closeLabel],
-    ['models-close', closeLabel],
-    ['city-input', translate(lang, 'cityPh')],
-    ['coord-lat', translate(lang, 'latitude')],
-    ['coord-lon', translate(lang, 'longitude')],
-    ['coord-h', translate(lang, 'height')],
-    ['observe-close', backPasses],
-    ['field-close', backPasses],
-    ['lang-select', zh ? '语言' : 'Language'],
-    ['add-group', zh ? '加载分组' : 'Load group'],
-    ['scrub', zh ? '模拟时间' : 'Simulation time'],
-    ['layers', zh ? '图层' : 'Data layers'],
-    ['speed', zh ? '倍速' : 'speed'],
-    ['help-btn', zh ? '键盘快捷键' : 'keyboard shortcuts'],
-    ['lunar-earlier', zh ? '前一天' : 'Back one day'],
-    ['lunar-later', zh ? '后一天' : 'Forward one day'],
-    ['tonight-results', zh ? '过境预报' : 'Predicted passes'],
-    ['field-seek', zh ? '演练时间轴' : 'Rehearsal timeline'],
-    ['offline-card-close', zh ? '返回' : 'Return'],
-    ['solar-close', zh ? '关闭太阳系' : 'Close solar system'],
-    ['surface-wider', zh ? '缩小' : 'Zoom out'],
-    ['surface-closer', zh ? '放大' : 'Zoom in'],
-    ['surface-examples', zh ? '影像地点' : 'Imagery location'],
-  ] as const) {
-    byId(id)?.setAttribute('aria-label', label);
-  }
+    ['view-prev', prev], ['view-next', next], ['search', translate(lang, 'searchPh')],
+    ['alt-min', alt + minSuffix], ['alt-max', alt + maxSuffix],
+    ['inc-min', inc + minSuffix], ['inc-max', inc + maxSuffix],
+    ['station-filter', filterLabel], ['city-input', translate(lang, 'cityPh')],
+    ['coord-lat', translate(lang, 'latitude')], ['coord-lon', translate(lang, 'longitude')],
+    ['coord-h', translate(lang, 'height')], ['observe-close', backPasses], ['field-close', backPasses],
+  ] as const) setAria(id, label);
   const stationFilter = byId('station-filter') as HTMLInputElement | null;
   if (stationFilter) stationFilter.placeholder = filterLabel;
   const stationClose = byId('station-close');

@@ -1,0 +1,90 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { createNavigationGuards } from '../server/http-utils.mjs';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+
+function walkSourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkSourceFiles(full));
+    else if (/\.(?:ts|tsx|js|mjs)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+describe('permanent security regression guards', () => {
+  it('ensures every target="_blank" anchor in index.html includes rel tokens noopener and noreferrer', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const anchors = [...html.matchAll(/<a\b[^>]*>/gi)].map((m) => m[0]);
+    const blankAnchors = anchors.filter((tag) => /\btarget\s*=\s*(?:"_blank"|'_blank'|_blank\b)/i.test(tag));
+    expect(blankAnchors.length).toBeGreaterThanOrEqual(18);
+    const missing = blankAnchors.filter((tag) => {
+      const relMatch = /\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
+      const tokens = new Set((relMatch?.[1] ?? relMatch?.[2] ?? relMatch?.[3] ?? '').toLowerCase().split(/\s+/).filter(Boolean));
+      return !tokens.has('noopener') || !tokens.has('noreferrer');
+    });
+    expect(missing).toEqual([]);
+  });
+
+  it('keeps src/ free of raw HTML injection and dynamic code execution sinks', () => {
+    const pattern = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new\s+Function\b/;
+    const hits: string[] = [];
+    for (const file of walkSourceFiles(path.join(ROOT, 'src'))) {
+      const content = fs.readFileSync(file, 'utf8');
+      if (pattern.test(content)) hits.push(path.relative(ROOT, file));
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('enforces app-origin and http(s)-only external link rules in Electron navigation guards', () => {
+    const appOrigin = 'http://127.0.0.1:41739';
+    const openExternal = vi.fn();
+    const { handleWindowOpen, handleNavigation } = createNavigationGuards(appOrigin, openExternal);
+
+    expect(handleWindowOpen({ url: 'https://celestrak.org/' })).toEqual({ action: 'deny' });
+    expect(openExternal).toHaveBeenCalledWith('https://celestrak.org/');
+    openExternal.mockClear();
+
+    for (const blocked of ['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', 'not-a-url']) {
+      expect(handleWindowOpen({ url: blocked })).toEqual({ action: 'deny' });
+    }
+    expect(openExternal).not.toHaveBeenCalled();
+
+    const sameOriginEvent = { preventDefault: vi.fn() };
+    handleNavigation(sameOriginEvent, `${appOrigin}/index.html?lang=zh`);
+    expect(sameOriginEvent.preventDefault).not.toHaveBeenCalled();
+    expect(openExternal).not.toHaveBeenCalled();
+
+    const extEvent = { preventDefault: vi.fn() };
+    handleNavigation(extEvent, 'https://open-meteo.com/');
+    expect(extEvent.preventDefault).toHaveBeenCalledTimes(1);
+    expect(openExternal).toHaveBeenCalledWith('https://open-meteo.com/');
+    openExternal.mockClear();
+
+    for (const bad of [
+      'http://127.0.0.1:41739@evil.example/',
+      'https://user:pass@evil.example/',
+      'file:///etc/passwd',
+      'javascript:alert(1)',
+      'data:text/html,<h1>x</h1>',
+    ]) {
+      const ev = { preventDefault: vi.fn() };
+      handleNavigation(ev, bad);
+      expect(ev.preventDefault, bad).toHaveBeenCalledTimes(1);
+      expect(openExternal, bad).not.toHaveBeenCalled();
+    }
+  });
+
+  it('wires Electron window-open, navigate, redirect guards and hardened webPreferences', () => {
+    const main = fs.readFileSync(path.join(ROOT, 'electron/main.mjs'), 'utf8');
+    expect(main).toContain('contextIsolation: true');
+    expect(main).toContain('nodeIntegration: false');
+    expect(main).toContain('sandbox: true');
+    expect(main).toContain('setWindowOpenHandler(handleWindowOpen)');
+    expect(main).toContain("on('will-navigate', handleNavigation)");
+    expect(main).toContain("on('will-redirect', handleNavigation)");
+  });
+});
