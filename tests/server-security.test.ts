@@ -135,12 +135,23 @@ describe('server HTTP and security helpers', () => {
     expect(isTruthyEnvFlag(undefined)).toBe(false);
     expect(isTruthyEnvFlag('0')).toBe(false);
     expect(isTruthyEnvFlag('false')).toBe(false);
+    expect(isTruthyEnvFlag('off')).toBe(false);
+    expect(isTruthyEnvFlag(' OFF ')).toBe(false);
+    expect(isTruthyEnvFlag('no')).toBe(false);
+    expect(isTruthyEnvFlag('')).toBe(false);
     expect(isTruthyEnvFlag('1')).toBe(true);
     expect(isTruthyEnvFlag('TRUE')).toBe(true);
+    expect(isTruthyEnvFlag('on')).toBe(true);
 
     const reportOnly = buildSecurityHeaders({});
     expect(reportOnly['content-security-policy-report-only']).toBe(CSP_POLICY);
     expect(reportOnly['content-security-policy']).toBeUndefined();
+
+    for (const flag of ['0', 'false', 'off', 'OFF', 'no', '']) {
+      const rolledBack = buildSecurityHeaders({ CSP_ENFORCE: flag });
+      expect(rolledBack['content-security-policy-report-only']).toBe(CSP_POLICY);
+      expect(rolledBack['content-security-policy']).toBeUndefined();
+    }
 
     const enforced = buildSecurityHeaders({ CSP_ENFORCE: '1' });
     expect(enforced['content-security-policy']).toBe(CSP_POLICY);

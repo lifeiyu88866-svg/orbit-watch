@@ -8,17 +8,14 @@ import { binDensity, type DensityCell } from '../orbit/density';
 import { groundProjection } from '../orbit/groundtrack';
 import type { TleSet } from '../orbit/legacy';
 import { sampleHistory } from '../orbit/history';
-import { runForecast, runPlan, type RunPlanOptions } from '../orbit/plan-run';
+import type { RunPlanOptions } from '../orbit/plan-run';
 import { isSunlit, sunDirectionEci } from '../orbit/visibility';
 import { sampleSkyPath, sampleSkyTrack, skyPointXY } from '../orbit/sky';
-import { passesToIcs } from '../orbit/ics';
-import { catalogToCsv, compareToCsv, planToCsv, screeningToCsv } from '../orbit/csv';
 import type { ApproachEvent } from '../orbit/screening';
 import { sanitizeWatchlist, toggleWatchlist } from './watchlist';
 import { parsePrefs, serializePrefs } from './prefs-io';
 import type { ObservationPlan } from '../orbit/plan';
 import { gstime, propagate } from '../orbit/sgp4';
-import { runScreening, separationSeries } from '../orbit/screening';
 import { ScreeningClient } from '../orbit/screening-client';
 import { ShellClient } from '../orbit/shell-client';
 import { propagateState, sampleOrbit, satrecFromOmm, type StateVector } from '../orbit/propagate';
@@ -27,7 +24,7 @@ import { createCityLoader, loadCityIndexInWorker, nearestCity, resolveLocal, sug
 import { EXTRA_GROUPS, searchNominatim, type OsmPlace } from '../data/celestrak';
 import { Catalog, filterSatellites, type CatalogSort, type OrbitRegime } from '../data/catalog';
 import { fetchSatcat, loadLaunchSites, type SatcatRecord } from '../data/library';
-import { describeStation, loadStations, type GroundStation, type StationLoad } from '../data/stations';
+import type { GroundStation, StationLoad } from '../data/stations';
 import { formatGroupLoadStatus } from '../data/retry';
 import { CONSOLE_KEY, CONSOLE_MODULES, loadConsole, saveConsole, type ConsoleModule, type ConsoleState } from './console';
 import { drawDensity } from './density-view';
@@ -36,8 +33,7 @@ import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } f
 import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, translate, type Lang } from '../i18n';
 import { fetchIpLocation, type IpLocation } from '../data/ip-location';
 import { formatDuration, formatInstant, formatNumber, formatOffset , nextPassInMs, reminderDelayMs } from './format';
-import { loadFeed, type Feed } from '../data/point-feeds';
-import { loadRadar, STALE } from '../scene/radar';
+import type { Feed, FeedPoint } from '../data/point-feeds';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
 import { spacecraftModelFor } from '../scene/model-library';
@@ -47,6 +43,17 @@ import {
   createLazySurfaceImagery,
   createLazyTonight,
 } from './lazy-modals';
+import {
+  RADAR_STALE_MS,
+  loadCsvModule,
+  loadIcsModule,
+  loadLegacyModule,
+  loadPlanRunModule,
+  loadPointFeedsModule,
+  loadRadarModule,
+  loadScreeningModule,
+  loadStationsModule,
+} from './lazy-modules';
 
 interface PlaceView {
   kind: Observer['kind'];
@@ -128,6 +135,7 @@ function mountViewBar() {
   });
   resize.observe(bar);
   items.forEach(item => resize.observe(item));
+  return () => resize.disconnect();
 }
 
 export async function startApp(): Promise<void> {
@@ -259,7 +267,12 @@ export async function startApp(): Promise<void> {
     hud: must<HTMLDivElement>('hud'),
   };
 
-  mountViewBar();
+  const disposeViewBar = mountViewBar();
+  const lifecycle = new AbortController();
+  const { signal: lifeSignal } = lifecycle;
+  let disposed = false;
+  let rafId = 0;
+  let passTimer: number | null = null;
   let lang = detectLanguage();
   applyLanguage(lang);
   let earth: EarthView | null = null;
@@ -577,7 +590,7 @@ export async function startApp(): Promise<void> {
         ? `下一次过境倒计时：${formatDuration(inMs / 1000, lang)}`
         : `Next pass in ${formatDuration(inMs / 1000, lang)}`;
   };
-  window.setInterval(paintPassCountdown, 1000);
+  const passCountdownTimer = window.setInterval(paintPassCountdown, 1000);
   const paintPasses = () => {
     const result = currentPrediction();
     exportPasses.disabled = remindPass.disabled = !result;
@@ -672,8 +685,10 @@ export async function startApp(): Promise<void> {
     pendingPasses = !!(site && entry && catalog.satrecFor(entry.noradId));
     paintPasses();
     if (!site || !view || !entry || !pendingPasses || scrubbing) return;
-    window.setTimeout(() => {
-      if (token !== passToken) return;
+    if (passTimer != null) window.clearTimeout(passTimer);
+    passTimer = window.setTimeout(() => {
+      passTimer = null;
+      if (disposed || token !== passToken) return;
       const item = {
         noradId: entry.noradId,
         name: entry.name,
@@ -694,10 +709,10 @@ export async function startApp(): Promise<void> {
       if (!screeningClient) screeningClient = new ScreeningClient();
       screeningClient.forecast(item, options)
         .then((result) => result.forecast)
-        .catch(() => token === passToken ? runForecast(item, options) : null)
+        .catch(() => (disposed || token !== passToken) ? null : loadPlanRunModule().then((m) => m.runForecast(item, options)))
         .catch(() => null)
         .then((forecast) => {
-          if (token !== passToken) return;
+          if (disposed || token !== passToken) return;
           pendingPasses = false;
           if (forecast?.ok) prediction = { entry, site, view, options, forecast };
           paintPasses();
@@ -1036,6 +1051,7 @@ export async function startApp(): Promise<void> {
         if (!screeningClient) screeningClient = new ScreeningClient();
         return (await screeningClient.forecast(item, options)).forecast;
       } catch {
+        const { runForecast } = await loadPlanRunModule();
         return runForecast(item, options);
       }
     },
@@ -1168,14 +1184,19 @@ export async function startApp(): Promise<void> {
   els.watchOnly.addEventListener('change', () => paintList());
   els.sortBy.addEventListener('change', () => paintList());
   els.regime.addEventListener('change', () => paintList());
-  els.catalogCsv.addEventListener('click', () => {
-    const blob = new Blob([catalogToCsv(currentFiltered())], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'orbit-watch-catalog.csv';
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  els.catalogCsv.addEventListener('click', async () => {
+    try {
+      const { catalogToCsv } = await loadCsvModule();
+      const blob = new Blob([catalogToCsv(currentFiltered())], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'orbit-watch-catalog.csv';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      els.layerNote.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
+    }
   });
   let lastIp: IpLocation | null | undefined;
   const paintIp = async () => {
@@ -1219,9 +1240,9 @@ export async function startApp(): Promise<void> {
     els.wallClock.textContent = `${clockDateText} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())} · UTC ${pad2(now.getUTCHours())}:${pad2(now.getUTCMinutes())}:${pad2(now.getUTCSeconds())}`;
   };
   paintClock();
-  window.setInterval(paintClock, 1000);
+  const clockTimer = window.setInterval(paintClock, 1000);
   void paintIp();
-  window.setInterval(() => void paintIp(), 60_000);
+  const ipTimer = window.setInterval(() => void paintIp(), 60_000);
   let highQuality = false;
   let modelOn = true;
   let cloudsOn = true;
@@ -1245,7 +1266,7 @@ export async function startApp(): Promise<void> {
     } catch { els.kpInfo.textContent = 'Kp —'; }
   };
   void loadKp();
-  window.setInterval(() => void loadKp(), 30 * 60 * 1000);
+  const kpTimer = window.setInterval(() => void loadKp(), 30 * 60 * 1000);
   let radarOn = false;
   const radarPanel = must<HTMLElement>('radar-note');
   const radarRetry = must<HTMLButtonElement>('radar-retry');
@@ -1257,7 +1278,7 @@ export async function startApp(): Promise<void> {
     radarPanel.hidden = !radarOn;
     if (!radarOn) return;
     const zh = lang === 'zh';
-    const stale = radarTime && Date.now() - radarTime >= STALE;
+    const stale = radarTime && Date.now() - radarTime >= RADAR_STALE_MS;
     const text = radarState === 'globe' ? (zh ? '请切回三维地球查看雷达' : 'Switch to Globe for radar')
       : radarState === 'unsupported' ? (zh ? '雷达需要 WebGL' : 'Radar requires WebGL')
       : radarState === 'failed' ? (zh ? '雷达或覆盖图不可用' : 'Radar or coverage unavailable')
@@ -1284,16 +1305,16 @@ export async function startApp(): Promise<void> {
     if (mode !== 'load') return;
     const request = radarRequest = new AbortController();
     radarTimer = window.setTimeout(() => request.abort(), 25_000);
-    void loadRadar(request.signal).then(layer => {
-      if (request !== radarRequest) return layer.dispose();
+    void loadRadarModule().then(({ loadRadar }) => loadRadar(request.signal)).then(layer => {
+      if (disposed || request !== radarRequest) return layer.dispose();
       clearTimeout(radarTimer);
       earth!.setRadar(layer);
       radarTime = layer.time;
       paintRadar();
-      const delay = radarTime + STALE - Date.now();
+      const delay = radarTime + RADAR_STALE_MS - Date.now();
       if (delay > 0) radarTimer = window.setTimeout(paintRadar, delay + 100);
     }).catch(() => {
-      if (request !== radarRequest) return;
+      if (disposed || request !== radarRequest) return;
       clearTimeout(radarTimer);
       request.abort();
       radarState = 'failed';
@@ -1312,7 +1333,7 @@ export async function startApp(): Promise<void> {
     let timer = 0;
     let staleTimer = 0;
     let failure = '';
-    let snapshot: Omit<Awaited<ReturnType<typeof loadFeed>>, 'points'> & { count: number } | undefined;
+    let snapshot: { time?: number; valid?: number; staleAt: number; count: number } | undefined;
     const paint = () => {
       note.hidden = !mode;
       if (!mode) { note.textContent = ''; return; }
@@ -1371,9 +1392,9 @@ export async function startApp(): Promise<void> {
         paint();
       };
       timer = window.setTimeout(fail, 15000);
-      void loadFeed(key, current.signal).then(({ points, ...times }) => {
+      void loadPointFeedsModule().then(({ loadFeed }) => loadFeed(key, current.signal)).then(({ points, ...times }: { points: FeedPoint[]; time?: number; valid?: number; staleAt: number }) => {
         // A previous on/off cycle must never write into a newer one.
-        if (current !== request) return;
+        if (disposed || current !== request) return;
         clearTimeout(timer);
         earth!.setFeedPoints(key, points);
         request = undefined;
@@ -1385,7 +1406,13 @@ export async function startApp(): Promise<void> {
         timer = window.setTimeout(() => sync(true), interval);
       }).catch(fail);
     };
-    const feed = { on: false, paint, sync };
+    const dispose = () => {
+      clearTimeout(staleTimer);
+      clearTimeout(timer);
+      request?.abort();
+      request = undefined;
+    };
+    const feed = { on: false, paint, sync, dispose };
     return feed;
   }
   const pointLayers = {
@@ -1635,25 +1662,30 @@ export async function startApp(): Promise<void> {
       void commitCity(name);
     });
   });
-  exportPasses.addEventListener('click', () => {
+  exportPasses.addEventListener('click', async () => {
     const result = currentPrediction();
     if (!result) return;
     const { entry, view, forecast } = result;
-    const ics = passesToIcs({
-      satelliteName: entry.name,
-      noradId: entry.noradId,
-      site: view,
-      lang,
-      passes: shown(forecast),
-      nowMs: Date.now(),
-    });
-    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `orbit-watch-passes-${entry.noradId}.ics`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      const { passesToIcs } = await loadIcsModule();
+      const ics = passesToIcs({
+        satelliteName: entry.name,
+        noradId: entry.noradId,
+        site: view,
+        lang,
+        passes: shown(forecast),
+        nowMs: Date.now(),
+      });
+      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `orbit-watch-passes-${entry.noradId}.ics`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      els.passMeta.textContent = lang === 'zh' ? '日历导出模块加载失败，请重试。' : 'Calendar export module failed to load. Click again to retry.';
+    }
   });
   remindPass.addEventListener('click', async () => {
     const result = currentPrediction();
@@ -1808,8 +1840,8 @@ export async function startApp(): Promise<void> {
     scrubbing = false;
     schedulePasses();
   };
-  window.addEventListener('pointerup', finishScrub);
-  window.addEventListener('pointercancel', finishScrub);
+  window.addEventListener('pointerup', finishScrub, { signal: lifeSignal });
+  window.addEventListener('pointercancel', finishScrub, { signal: lifeSignal });
   els.scrub.addEventListener('input', () => {
     playing = false;
     followNow = false;
@@ -1830,12 +1862,12 @@ export async function startApp(): Promise<void> {
     }
   };
   placeDisplay();
-  wide.addEventListener('change', placeDisplay);
+  wide.addEventListener('change', placeDisplay, { signal: lifeSignal });
   const dismiss = (event: Event) => {
     if (more.open && !more.contains(event.target as Node)) more.open = false;
   };
-  document.addEventListener('pointerdown', dismiss);
-  document.addEventListener('focusin', dismiss);
+  document.addEventListener('pointerdown', dismiss, { signal: lifeSignal });
+  document.addEventListener('focusin', dismiss, { signal: lifeSignal });
   more.addEventListener('keydown', event => {
     if (event.key === 'Escape' && more.open) {
       event.preventDefault();
@@ -1855,7 +1887,7 @@ export async function startApp(): Promise<void> {
     }
     paintChrome();
   });
-  document.addEventListener('fullscreenchange', () => paintChrome());
+  document.addEventListener('fullscreenchange', () => paintChrome(), { signal: lifeSignal });
   els.lang.value = lang;
   const repaintLanguage = () => {
     applyLanguage(lang);
@@ -1915,7 +1947,7 @@ export async function startApp(): Promise<void> {
       lastHash = '';
       solarViewer.show(state.solarBody);
     } else if (state.satId && solarViewer.isOpen()) solarViewer.close();
-  });
+  }, { signal: lifeSignal });
   const lunar = {
     stage: must<HTMLElement>('stage'),
     open: must<HTMLButtonElement>('lunar-open'),
@@ -2234,7 +2266,7 @@ export async function startApp(): Promise<void> {
       paintChrome();
       schedulePasses();
     }
-  });
+  }, { signal: lifeSignal });
   let downX = 0;
   let downY = 0;
   must<HTMLCanvasElement>('globe').addEventListener('pointerdown', (event) => {
@@ -2453,27 +2485,37 @@ export async function startApp(): Promise<void> {
   };
   els.screenExport.addEventListener('click', () => downloadText('screening', els.screenList.textContent ?? ''));
   let lastScreenEvents: ApproachEvent[] = [];
-  els.screenCsv.addEventListener('click', () => {
+  els.screenCsv.addEventListener('click', async () => {
     if (!lastScreenEvents.length) return;
-    const blob = new Blob([screeningToCsv(lastScreenEvents)], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `orbit-watch-screening-${selectedId}.csv`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      const { screeningToCsv } = await loadCsvModule();
+      const blob = new Blob([screeningToCsv(lastScreenEvents)], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `orbit-watch-screening-${selectedId}.csv`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      els.screenLegend.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
+    }
   });
   els.planExport.addEventListener('click', () => downloadText('plan', els.planBody.textContent ?? ''));
   let lastPlanRows: ObservationPlan['rows'] = [];
-  els.planCsv.addEventListener('click', () => {
+  els.planCsv.addEventListener('click', async () => {
     if (!lastPlanRows.length) return;
-    const blob = new Blob([planToCsv(lastPlanRows)], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `orbit-watch-plan-${selectedId}.csv`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      const { planToCsv } = await loadCsvModule();
+      const blob = new Blob([planToCsv(lastPlanRows)], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `orbit-watch-plan-${selectedId}.csv`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      els.planBody.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
+    }
   });
   els.historyExport.addEventListener('click', () => downloadText('history', els.historyBody.textContent ?? ''));
   els.comparePin.addEventListener('click', () => {
@@ -2486,16 +2528,21 @@ export async function startApp(): Promise<void> {
     trackKey = '';
     paintCompare();
   });
-  els.compareCsv.addEventListener('click', () => {
+  els.compareCsv.addEventListener('click', async () => {
     const rows = pinned.map((id) => snapshotOf(id)).filter((row): row is OrbitSnapshot => !!row);
     if (!rows.length) return;
-    const blob = new Blob([compareToCsv(rows)], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'orbit-watch-compare.csv';
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      const { compareToCsv } = await loadCsvModule();
+      const blob = new Blob([compareToCsv(rows)], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'orbit-watch-compare.csv';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      els.compareBody.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
+    }
   });
   els.compareClear.addEventListener('click', () => {
     pinned = [];
@@ -2511,7 +2558,7 @@ export async function startApp(): Promise<void> {
       els.screenGo.click();
     });
   });
-  const drawScreenChart = (
+  const drawScreenChart = async (
     event: { bId: number; bName: string; missKm: number; tMs: number } | null,
     primaryId: number,
     startMs: number,
@@ -2527,7 +2574,15 @@ export async function startApp(): Promise<void> {
       els.screenLegend.textContent = '';
       return;
     }
-    const series = separationSeries(a, b, startMs, windowMinutes);
+    let series: { tMs: number; km: number }[];
+    try {
+      const { separationSeries } = await loadScreeningModule();
+      series = separationSeries(a, b, startMs, windowMinutes);
+    } catch {
+      canvas.hidden = true;
+      els.screenLegend.textContent = lang === 'zh' ? '距离曲线模块加载失败。' : 'Separation chart module failed to load.';
+      return;
+    }
     if (series.length < 2) {
       canvas.hidden = true;
       els.screenLegend.textContent = '';
@@ -2589,10 +2644,11 @@ export async function startApp(): Promise<void> {
       const coarseStepSec = Math.max(600, Math.ceil((hours * 3600) / 60));
       const options = { startMs: simMs, windowMinutes: hours * 60, coarseStepSec, thresholdKm, limit: 40, lang };
       if (!screeningClient) screeningClient = new ScreeningClient();
-      let result: { report: ReturnType<typeof runScreening>['report']; poolLength: number; elapsedMs: number; viaWorker: boolean };
+      let result: Awaited<ReturnType<ScreeningClient['request']>>;
       try {
         result = await screeningClient.request(primary, poolObjects, options);
       } catch {
+        const { runScreening } = await loadScreeningModule();
         const started = performance.now();
         const fallback = runScreening(primary, poolObjects, options);
         result = { ...fallback, elapsedMs: performance.now() - started, viaWorker: false };
@@ -2632,7 +2688,7 @@ export async function startApp(): Promise<void> {
         row.textContent = `${event.bName} · ${event.bId} · miss ${formatNumber(event.missKm, 2)} km at ${formatUtc(event.tMs)} · epochs ${formatUtc(event.aEpochMs)} (${formatNumber(event.aAgeHours, 1)} h) and ${formatUtc(event.bEpochMs)} (${formatNumber(event.bAgeHours, 1)} h) · sample ${event.stepSec}s`;
         els.screenList.append(row, document.createTextNode('\n'));
       }
-      drawScreenChart(report.events[0] ?? null, entry.noradId, simMs, hours * 60, thresholdKm);
+      void drawScreenChart(report.events[0] ?? null, entry.noradId, simMs, hours * 60, thresholdKm);
     })();
   });
   els.screenList.addEventListener('click', (event) => {
@@ -2677,10 +2733,11 @@ export async function startApp(): Promise<void> {
         lang,
       };
       if (!screeningClient) screeningClient = new ScreeningClient();
-      let result: { plan: ReturnType<typeof runPlan>; elapsedMs: number; viaWorker: boolean };
+      let result: Awaited<ReturnType<ScreeningClient['plan']>>;
       try {
         result = await screeningClient.plan(items, options);
       } catch {
+        const { runPlan } = await loadPlanRunModule();
         const started = performance.now();
         result = { plan: runPlan(items, options), elapsedMs: performance.now() - started, viaWorker: false };
       }
@@ -2724,7 +2781,6 @@ export async function startApp(): Promise<void> {
   });
   let historyChartPoints: TleSet[] = [];
   let historyLegendBase = '';
-  let legacyModule: typeof import('../orbit/legacy') | null = null;
   const drawHistoryChart = (
     ordered: TleSet[],
     legacy: Pick<typeof import('../orbit/legacy'), 'downsampleSets' | 'summarizeLegacySets'>,
@@ -2818,7 +2874,7 @@ export async function startApp(): Promise<void> {
     els.historyBody.textContent = lang === 'zh' ? '正在读取历史根数…' : 'Loading historical elements…';
     let legacy: typeof import('../orbit/legacy');
     try {
-      legacy = legacyModule ?? (legacyModule = await import('../orbit/legacy'));
+      legacy = await loadLegacyModule();
     } catch (error) {
       els.historyChart.hidden = true;
       els.historyLegend.textContent = '';
@@ -2871,10 +2927,11 @@ export async function startApp(): Promise<void> {
     els.historyBody.textContent = lines.join('\n');
     drawHistoryChart(ordered, legacy);
   });
+  let describeStationFn: typeof import('../data/stations')['describeStation'] | null = null;
   const showStation = (id: number) => {
     const station = stationLoad?.stations.find((item) => item.id === id);
-    if (!station || !stationLoad) return;
-    const detail = describeStation(station, {
+    if (!station || !stationLoad || !describeStationFn) return;
+    const detail = describeStationFn(station, {
       source: stationLoad.source,
       url: stationLoad.url,
       retrieved: stationLoad.retrieved,
@@ -2970,7 +3027,14 @@ export async function startApp(): Promise<void> {
   els.stationsBtn.addEventListener('click', async () => {
     if (!stationLoad) {
       els.layerNote.textContent = 'SatNOGS…';
-      stationLoad = await loadStations();
+      try {
+        const stationsMod = await loadStationsModule();
+        describeStationFn = stationsMod.describeStation;
+        stationLoad = await stationsMod.loadStations();
+      } catch {
+        els.layerNote.textContent = lang === 'zh' ? '地面站模块加载失败，请重试。' : 'Ground stations module failed to load. Click again to retry.';
+        return;
+      }
     }
     stationsOn = stationLoad.origin !== 'unavailable' && !stationsOn;
     earth?.setStations(
@@ -3448,6 +3512,7 @@ export async function startApp(): Promise<void> {
   };
 
   const frame = (now: number) => {
+    if (disposed) return;
     // The toolbar list stays open under its guide and offline card. Unlike
     // Tonight’s sky it leaves playback and individual satellite updates running.
     const pauseSimulation = modelViewer.isOpen() || surfaceImagery.isOpen() || tonight.isOpen();
@@ -3459,7 +3524,7 @@ export async function startApp(): Promise<void> {
     }
     if (pauseSimulation) {
       lastReal = now;
-      requestAnimationFrame(frame);
+      rafId = requestAnimationFrame(frame);
       return;
     }
     const dt = Math.min(0.05, (now - lastReal) / 1000);
@@ -3479,7 +3544,7 @@ export async function startApp(): Promise<void> {
     }
     if (solarViewer.isOpen()) {
       solarViewer.refresh(simMs);
-      requestAnimationFrame(frame);
+      rafId = requestAnimationFrame(frame);
       return;
     }
     const date = new Date(simMs);
@@ -3612,9 +3677,29 @@ export async function startApp(): Promise<void> {
         }
       }
     }
-    requestAnimationFrame(frame);
+    rafId = requestAnimationFrame(frame);
   };
-  requestAnimationFrame(frame);
+  rafId = requestAnimationFrame(frame);
+  window.addEventListener('pagehide', (event) => {
+    // Preserve bfcache when the browser keeps the page alive for back/forward navigation.
+    if (event.persisted || disposed) return;
+    disposed = true;
+    cancelAnimationFrame(rafId);
+    window.clearInterval(passCountdownTimer);
+    window.clearInterval(clockTimer);
+    window.clearInterval(ipTimer);
+    window.clearInterval(kpTimer);
+    if (passTimer != null) window.clearTimeout(passTimer);
+    window.clearTimeout(radarTimer);
+    if (remindTimer != null) window.clearTimeout(remindTimer);
+    radarRequest?.abort();
+    feedList.forEach(feed => feed.dispose());
+    disposeViewBar();
+    lifecycle.abort();
+    screeningClient?.dispose();
+    shellClient?.dispose();
+    earth?.dispose();
+  }, { signal: lifeSignal });
   void loadLaunchSites().then((sites) => {
     launchSites = sites;
     paintLibrary();
