@@ -40,8 +40,8 @@ export function createLazyModelViewer(hooks: ModelViewerHooks): ModelViewerApi {
       trigger?.setAttribute('aria-busy', 'true');
       pending = import('./model-viewer')
         .then(({ mountModelViewer }) => {
-          trigger?.removeEventListener('click', onFirstClick);
           api = mountModelViewer(hooks);
+          trigger?.removeEventListener('click', onFirstClick);
           return api;
         })
         .catch((error) => {
@@ -93,8 +93,8 @@ export function createLazySurfaceImagery(hooks: SurfaceImageryHooks): SurfaceIma
       button?.setAttribute('aria-busy', 'true');
       pending = import('./surface-imagery')
         .then(({ mountSurfaceImagery }) => {
-          button?.removeEventListener('click', onFirstClick);
           api = mountSurfaceImagery(hooks);
+          button?.removeEventListener('click', onFirstClick);
           return api;
         })
         .catch((error) => {
@@ -149,8 +149,8 @@ export function createLazySolarView(hooks: SolarViewHooks): SolarViewApi {
       open?.setAttribute('aria-busy', 'true');
       pending = import('./solar-view')
         .then(({ mountSolarView }) => {
-          open?.removeEventListener('click', onFirstClick);
           api = mountSolarView(hooks);
+          open?.removeEventListener('click', onFirstClick);
           return api;
         })
         .catch((error) => {
@@ -253,8 +253,8 @@ export function createLazyTonight(hooks: TonightHooks): TonightApi {
       for (const button of triggers) button.setAttribute('aria-busy', 'true');
       pending = import('./tonight')
         .then(({ mountTonight }) => {
-          detachStubs();
           api = mountTonight(hooks);
+          detachStubs();
           return api;
         })
         .catch((error) => {

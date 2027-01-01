@@ -247,21 +247,27 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
   }
 
   button.addEventListener('click', () => {
+    if (dialog.open) return;
     localize();
+    button.focus({ preventScroll: true });
     dialog.showModal();
+    observer.observe(viewport);
     startSpot = hooks.start() ?? SAMPLE;
     examples.value = '';
     reset(startSpot);
   });
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
+    if (dialog.open) return;
     generation += 1;
+    observer.disconnect();
     layer.replaceChildren();
     status.textContent = '';
     pointer = null;
     clearTimeout(scheduled);
     scheduled = 0;
-    button.focus();
+    const active = document.activeElement;
+    if (active === document.body || dialog.contains(active)) button.focus();
   });
   zoomIn.addEventListener('click', () => changeZoom(zoom + 1));
   zoomOut.addEventListener('click', () => changeZoom(zoom - 1));
@@ -287,9 +293,17 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
     if (move) {
       event.preventDefault();
       readPosition(centre.x + move[0], centre.y + move[1]);
+      return;
+    }
+    if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      changeZoom(zoom + 1);
+    } else if (event.key === '-' || event.key === '_') {
+      event.preventDefault();
+      changeZoom(zoom - 1);
     }
   });
-  new ResizeObserver(schedule).observe(viewport);
+  const observer = new ResizeObserver(schedule);
   localize();
   return { localize, isOpen: () => dialog.open };
 }

@@ -31,6 +31,21 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
     if (dialog.open && shown) renderer?.render(scene, camera);
   }
 
+  function onContextLost(event: Event) {
+    if (!dialog.open || event.target !== renderer?.domElement) return;
+    controlsGroup.hidden = true;
+    status.textContent = t('WebGL 上下文已丢失，等待恢复…', 'WebGL context lost — waiting to restore…');
+  }
+
+  function onContextRestored(event: Event) {
+    if (!dialog.open || event.target !== renderer?.domElement) return;
+    if (shown) {
+      status.textContent = '';
+      controlsGroup.hidden = false;
+      render();
+    }
+  }
+
   function resize() {
     if (!renderer || !dialog.open) return;
     const { clientWidth: w, clientHeight: h } = viewport;
@@ -68,6 +83,8 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
     room.dispose();
     pmrem.dispose();
     renderer.domElement.setAttribute('role', 'img');
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
     controls = new OrbitControls(camera, renderer.domElement);
     controls.enablePan = false;
     controls.minDistance = 1.45;
@@ -180,8 +197,10 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
 
   const observer = new ResizeObserver(resize);
   trigger.addEventListener('click', () => {
+    if (dialog.open) return;
     translate();
     chooser.value = selected();
+    trigger.focus({ preventScroll: true });
     dialog.showModal();
     observer.observe(viewport);
     void show();
@@ -189,6 +208,7 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
   chooser.addEventListener('change', () => void show());
   get('close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
+    if (dialog.open) return;
     serial += 1;
     observer.disconnect();
     discard();
@@ -198,10 +218,14 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
     environment = null;
     scene.environment = null;
     const canvas = renderer?.domElement;
+    canvas?.removeEventListener('webglcontextlost', onContextLost);
+    canvas?.removeEventListener('webglcontextrestored', onContextRestored);
     renderer?.dispose();
+    renderer?.forceContextLoss();
     canvas?.remove();
     renderer = null;
-    trigger.focus();
+    const active = document.activeElement;
+    if (active === document.body || dialog.contains(active)) trigger.focus();
   });
   for (const name of ['front', 'top', 'side', 'reset']) get(name).addEventListener('click', () => setView(name));
   translate();
