@@ -1,5 +1,3 @@
-import { es, fr, ja, ko, pt, ru } from './i18n-extra';
-
 export type Lang = 'en' | 'zh' | 'ja' | 'ko' | 'ru' | 'es' | 'pt' | 'fr';
 
 export const LANGS: Lang[] = ['zh', 'en', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
@@ -384,10 +382,53 @@ const zh = {
 
 export type I18nKey = keyof typeof en;
 
-const TABLES: Record<Lang, Record<I18nKey, string>> = { en, zh, ja, ko, ru, es, pt, fr };
+type LocaleTable = Record<I18nKey, string>;
+type ExtraLang = Exclude<Lang, 'en' | 'zh'>;
+
+const DEFAULT_LOADERS: Record<ExtraLang, () => Promise<{ default: LocaleTable }>> = {
+  ja: () => import('./i18n-locales/ja'),
+  ko: () => import('./i18n-locales/ko'),
+  ru: () => import('./i18n-locales/ru'),
+  es: () => import('./i18n-locales/es'),
+  pt: () => import('./i18n-locales/pt'),
+  fr: () => import('./i18n-locales/fr'),
+};
+
+const TABLES: Partial<Record<Lang, LocaleTable>> = { en, zh };
+const IN_FLIGHT = new Map<Lang, Promise<boolean>>();
+
+/**
+ * Lazily load a non-default locale table (ja/ko/ru/es/pt/fr) and cache it.
+ * Built-in `en` and `zh` resolve immediately without network requests.
+ * Failed loads are not cached so subsequent calls can retry cleanly.
+ */
+export function ensureLanguage(
+  lang: Lang,
+  loader?: () => Promise<{ default: LocaleTable }>,
+): Promise<boolean> {
+  if (TABLES[lang]) return Promise.resolve(true);
+  const pending = IN_FLIGHT.get(lang);
+  if (pending) return pending;
+  const run = loader ?? DEFAULT_LOADERS[lang as ExtraLang];
+  const promise = run()
+    .then((mod) => {
+      TABLES[lang] = mod.default;
+      return true;
+    })
+    .catch(() => false)
+    .finally(() => {
+      IN_FLIGHT.delete(lang);
+    });
+  IN_FLIGHT.set(lang, promise);
+  return promise;
+}
+
+export function isLanguageLoaded(lang: Lang): boolean {
+  return Boolean(TABLES[lang]);
+}
 
 export function translate(lang: Lang, key: I18nKey): string {
-  return TABLES[lang][key] ?? en[key];
+  return TABLES[lang]?.[key] ?? en[key];
 }
 
 export function detectLanguage(): Lang {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { moonPhase } from '../src/orbit/moon';
-import { buildMoonGeometry, cloudLayersVisible, initialQualityTier, postProcessProfile } from '../src/scene/earth';
+import { buildMoonGeometry, cloudLayersVisible, disposeObjectTree, initialQualityTier, postProcessProfile } from '../src/scene/earth';
 
 describe('moonPhase', () => {
   it('is dark at a known new moon and bright half a cycle later', () => {
@@ -95,5 +95,31 @@ describe('cloudLayersVisible', () => {
     expect(cloudLayersVisible(true, 1)).toBe(false);
     expect(cloudLayersVisible(true, 2)).toBe(false);
     expect(cloudLayersVisible(false, 2)).toBe(false);
+  });
+});
+
+describe('disposeObjectTree', () => {
+  it('disposes shared geometry, material, and shader/map textures exactly once', () => {
+    const mk = <T extends object>(extra?: T) => {
+      const obj = { calls: 0, dispose() { obj.calls += 1; }, ...extra };
+      return obj;
+    };
+    const sharedGeom = mk();
+    const mapTex = mk({ isTexture: true });
+    const uniformTex = mk({ isTexture: true });
+    const sharedMat = mk({ map: mapTex, uniforms: { tDay: { value: uniformTex } } });
+    const uniqueGeom = mk();
+    const nodes = [
+      { geometry: sharedGeom, material: sharedMat },
+      { geometry: sharedGeom, material: [sharedMat] },
+      { geometry: uniqueGeom, material: undefined },
+    ];
+    const counts = disposeObjectTree({ traverse: (cb) => nodes.forEach(cb) });
+    expect(counts).toEqual({ geometries: 2, materials: 1, textures: 2 });
+    expect(sharedGeom.calls).toBe(1);
+    expect(uniqueGeom.calls).toBe(1);
+    expect(sharedMat.calls).toBe(1);
+    expect(mapTex.calls).toBe(1);
+    expect(uniformTex.calls).toBe(1);
   });
 });

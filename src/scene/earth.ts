@@ -309,6 +309,63 @@ export function cloudLayersVisible(cloudsOn: boolean, qualityTier: number): bool
   return cloudsOn && qualityTier < 1;
 }
 
+interface Disposable {
+  dispose: () => void;
+}
+
+const TEXTURE_SLOTS = [
+  'map',
+  'normalMap',
+  'roughnessMap',
+  'metalnessMap',
+  'emissiveMap',
+  'bumpMap',
+  'specularMap',
+  'alphaMap',
+] as const;
+
+/** Traverse an Object3D subtree and dispose each unique geometry, material, and
+ *  texture exactly once (including textures referenced in ShaderMaterial uniforms). */
+export function disposeObjectTree(root: { traverse: (cb: (obj: unknown) => void) => void }): {
+  geometries: number;
+  materials: number;
+  textures: number;
+} {
+  const geometries = new Set<Disposable>();
+  const materials = new Set<Disposable>();
+  const textures = new Set<Disposable>();
+  const collectTex = (val: unknown) => {
+    if (val && typeof val === 'object' && (val as { isTexture?: boolean }).isTexture && typeof (val as Disposable).dispose === 'function') {
+      textures.add(val as Disposable);
+    }
+  };
+  const collectMat = (mat: unknown) => {
+    if (!mat || typeof mat !== 'object' || typeof (mat as Disposable).dispose !== 'function') return;
+    materials.add(mat as Disposable);
+    const record = mat as Record<string, unknown>;
+    for (const slot of TEXTURE_SLOTS) collectTex(record[slot]);
+    const uniforms = record.uniforms;
+    if (uniforms && typeof uniforms === 'object') {
+      for (const entry of Object.values(uniforms as Record<string, { value?: unknown }>)) {
+        collectTex(entry?.value);
+      }
+    }
+  };
+  root.traverse((obj) => {
+    if (!obj || typeof obj !== 'object') return;
+    const node = obj as { geometry?: unknown; material?: unknown };
+    if (node.geometry && typeof node.geometry === 'object' && typeof (node.geometry as Disposable).dispose === 'function') {
+      geometries.add(node.geometry as Disposable);
+    }
+    if (Array.isArray(node.material)) node.material.forEach(collectMat);
+    else collectMat(node.material);
+  });
+  for (const tex of textures) tex.dispose();
+  for (const mat of materials) mat.dispose();
+  for (const geom of geometries) geom.dispose();
+  return { geometries: geometries.size, materials: materials.size, textures: textures.size };
+}
+
 function readQualityHints(): QualityHints {
   const nav = typeof navigator !== 'undefined'
     ? (navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number })
@@ -734,6 +791,8 @@ export class EarthView {
   private roles: string[] = [];
   private selectedFlags: boolean[] = [];
   private resizeObserver: ResizeObserver;
+  private disposed = false;
+  private readonly onCanvasDblClick: (event: MouseEvent) => void;
 
   constructor(canvas: HTMLCanvasElement, labelRoot: HTMLElement) {
     this.canvas = canvas;
@@ -752,7 +811,7 @@ export class EarthView {
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.02, 80);
     this.camera.position.set(2.15, 1.05, 2.35);
     // Deep link: ?cam=lat,lon,dist positions the camera (e.g. street view).
-    this.canvas.addEventListener('dblclick', (event) => {
+    this.onCanvasDblClick = (event: MouseEvent) => {
       if (this.lunarView !== 'globe') return;
       const rect = this.canvas.getBoundingClientRect();
       this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
@@ -765,7 +824,8 @@ export class EarthView {
         const lon = (Math.atan2(-hit.z, hit.x) * 180) / Math.PI;
         this.focus(lat, lon, 1.05);
       }
-    });
+    };
+    this.canvas.addEventListener('dblclick', this.onCanvasDblClick);
     const camParam = new URLSearchParams(window.location.search).get('cam');
     if (camParam) {
       const [latDeg, lonDeg, dist] = camParam.split(',').map(Number);
@@ -2190,6 +2250,30 @@ export class EarthView {
       if (Array.isArray(material)) material.forEach((item) => item.dispose());
       else material?.dispose();
     }
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (this.moonFrame !== null) {
+      cancelAnimationFrame(this.moonFrame);
+      this.moonFrame = null;
+    }
+    this.canvas.removeEventListener('dblclick', this.onCanvasDblClick);
+    this.resizeObserver.disconnect();
+    this.radar?.dispose();
+    this.radar = undefined;
+    this.smaaPass?.dispose();
+    this.smaaPass = null;
+    this.composer?.dispose();
+    this.composer = null;
+    this.earthBaseTex?.dispose();
+    this.earthBaseTex = null;
+    this.tileTex?.dispose();
+    this.tileTex = null;
+    disposeObjectTree(this.scene);
+    this.controls.dispose();
+    this.renderer.dispose();
   }
 }
 

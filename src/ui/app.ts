@@ -33,7 +33,7 @@ import { CONSOLE_KEY, CONSOLE_MODULES, loadConsole, saveConsole, type ConsoleMod
 import { drawDensity } from './density-view';
 import { drawDistribution, type DistroPoint } from './distribution';
 import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } from '../data/status';
-import { applyLanguage, detectLanguage, translate, type Lang } from '../i18n';
+import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, translate, type Lang } from '../i18n';
 import { fetchIpLocation, type IpLocation } from '../data/ip-location';
 import { formatDuration, formatInstant, formatNumber, formatOffset , nextPassInMs, reminderDelayMs } from './format';
 import { loadFeed, type Feed } from '../data/point-feeds';
@@ -1857,8 +1857,7 @@ export async function startApp(): Promise<void> {
   });
   document.addEventListener('fullscreenchange', () => paintChrome());
   els.lang.value = lang;
-  els.lang.addEventListener('change', () => {
-    lang = els.lang.value as Lang;
+  const repaintLanguage = () => {
     applyLanguage(lang);
     if (els.coordError.textContent) validateCoordinates();
     applyTheme();
@@ -1877,6 +1876,21 @@ export async function startApp(): Promise<void> {
     paintResolved();
     paintPasses();
     paintList();
+  };
+  if (!isLanguageLoaded(lang)) {
+    const bootLang = lang;
+    void ensureLanguage(bootLang).then((ok) => {
+      if (ok && lang === bootLang) repaintLanguage();
+    });
+  }
+  els.lang.addEventListener('change', async () => {
+    const nextLang = els.lang.value as Lang;
+    lang = nextLang;
+    if (!isLanguageLoaded(nextLang)) {
+      await ensureLanguage(nextLang);
+      if (lang !== nextLang) return;
+    }
+    repaintLanguage();
   });
   window.addEventListener('hashchange', () => {
     const state = parseUrlState(window.location.hash);
@@ -2710,6 +2724,7 @@ export async function startApp(): Promise<void> {
   });
   let historyChartPoints: TleSet[] = [];
   let historyLegendBase = '';
+  let legacyModule: typeof import('../orbit/legacy') | null = null;
   const drawHistoryChart = (
     ordered: TleSet[],
     legacy: Pick<typeof import('../orbit/legacy'), 'downsampleSets' | 'summarizeLegacySets'>,
@@ -2801,7 +2816,18 @@ export async function startApp(): Promise<void> {
       return;
     }
     els.historyBody.textContent = lang === 'zh' ? '正在读取历史根数…' : 'Loading historical elements…';
-    const legacy = await import('../orbit/legacy');
+    let legacy: typeof import('../orbit/legacy');
+    try {
+      legacy = legacyModule ?? (legacyModule = await import('../orbit/legacy'));
+    } catch (error) {
+      els.historyChart.hidden = true;
+      els.historyLegend.textContent = '';
+      const detail = error instanceof Error ? error.message : String(error);
+      els.historyBody.textContent = lang === 'zh'
+        ? `历史档案模块加载失败，请重试。\nError: ${detail}`
+        : `Failed to load the historical archive module. Click again to retry.\nError: ${detail}`;
+      return;
+    }
     const load = await legacy.loadLegacyArchive(entry.noradId);
     if (!load.available || load.sets.length < 2) {
       els.historyChart.hidden = true;
