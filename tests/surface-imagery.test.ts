@@ -158,5 +158,31 @@ describe('surface-imagery live localize attribution', () => {
       { href: 'https://esri.example/license', text: 'Esri World Imagery' },
     ]);
     expect(map.get('surface-scale')!.textContent).toContain('map scale ≈ 1.2 m/px');
+
+    // Uncheck labels -> Esri attribution clears and stays cleared across live language switch.
+    const labels = map.get('surface-labels')!;
+    labels.checked = false;
+    labels.dispatch('change');
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(linksOf()).toEqual([
+      { href: 'https://pdok.example/license', text: 'PDOK Netherlands' },
+    ]);
+    lang = 'zh';
+    imagery.localize();
+    expect(linksOf()).toEqual([
+      { href: 'https://pdok.example/license', text: 'PDOK Netherlands' },
+    ]);
+    expect(map.get('surface-scale')!.textContent).toContain('地图标尺约 1.2 米/像素');
+
+    // Re-check labels -> both PDOK and Esri attribution links return.
+    labels.checked = true;
+    labels.dispatch('change');
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(linksOf()).toEqual([
+      { href: 'https://pdok.example/license', text: 'PDOK Netherlands' },
+      { href: 'https://esri.example/license', text: 'Esri World Imagery' },
+    ]);
   });
 });
