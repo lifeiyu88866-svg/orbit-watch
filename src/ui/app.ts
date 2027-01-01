@@ -35,6 +35,18 @@ import { formatDuration, formatInstant, formatNumber, formatOffset , nextPassInM
 import type { Feed, FeedPoint } from '../data/point-feeds';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
+import {
+  APOLLO_SITES,
+  createLunarSystemLoader,
+  formatApolloLocation,
+  formatLunarReadout,
+} from './lunar-panel';
+import {
+  PREFS_KEY,
+  invalidCoordKeys,
+  parseStoredPrefs,
+  serializePrefs,
+} from './observer-prefs';
 import { spacecraftModelFor } from '../scene/model-library';
 import {
   createLazyModelViewer,
@@ -312,40 +324,31 @@ export async function startApp(): Promise<void> {
     document.body.classList.toggle('solid', theme === 'solid');
     els.themeToggle.textContent = translate(lang, theme === 'glass' ? 'themeGlass' : 'themeSolid');
   };
-  const PREFS_KEY = 'orbit-watch-prefs';
   const savePrefs = () => {
     try {
       const coords = observer?.kind === 'coords'
         ? { lat: observer.lat, lon: observer.lon, heightM: observer.heightM }
         : null;
-      localStorage.setItem(PREFS_KEY, JSON.stringify({ coords, visibleOnly: els.visibleOnly.checked, pinned, watchlist, theme }));
+      localStorage.setItem(PREFS_KEY, serializePrefs({ coords, visibleOnly: els.visibleOnly.checked, pinned, watchlist, theme }));
     } catch {
       // storage unavailable; preferences simply do not persist
     }
   };
   try {
-    const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null') as {
-      coords?: { lat: number; lon: number; heightM?: number } | null;
-      visibleOnly?: boolean;
-      pinned?: number[];
-      watchlist?: number[];
-      theme?: string;
-    } | null;
-    if (prefs?.visibleOnly) els.visibleOnly.checked = true;
-    if (prefs?.theme === 'solid') theme = 'solid';
-    watchlist = sanitizeWatchlist(prefs?.watchlist);
-    if (Array.isArray(prefs?.pinned)) {
-      pinned = prefs.pinned.filter((id) => Number.isInteger(id) && id > 0).slice(-4);
-    }
-    const c = prefs?.coords;
-    if (c && Number.isFinite(c.lat) && Number.isFinite(c.lon) && Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180) {
+    const prefs = parseStoredPrefs(localStorage.getItem(PREFS_KEY), sanitizeWatchlist);
+    if (prefs.visibleOnly) els.visibleOnly.checked = true;
+    theme = prefs.theme;
+    watchlist = prefs.watchlist;
+    pinned = prefs.pinned;
+    const c = prefs.coords;
+    if (c) {
       els.coordLat.value = String(c.lat);
       els.coordLon.value = String(c.lon);
-      els.coordH.value = String(Number.isFinite(c.heightM) ? c.heightM : 0);
-      observer = { kind: 'coords', lat: c.lat, lon: c.lon, heightM: Number.isFinite(c.heightM) ? (c.heightM as number) : 0, tz: null, tzNote: '' };
+      els.coordH.value = String(c.heightM);
+      observer = { kind: 'coords', lat: c.lat, lon: c.lon, heightM: c.heightM, tz: null, tzNote: '' };
     }
   } catch {
-    // corrupted prefs are ignored
+    // storage unavailable; defaults apply
   }
   let suggestions: Suggestion[] = [];
   let highlight = 0;
@@ -1742,8 +1745,15 @@ export async function startApp(): Promise<void> {
   const coordFields = [els.coordLat, els.coordLon];
   const validateCoordinates = () => {
     // The spinner step is a convenience, not a precision limit.
-    const invalid = coordFields.filter(field => !field.value.trim() || !Number.isFinite(field.valueAsNumber)
-      || field.validity.rangeUnderflow || field.validity.rangeOverflow);
+    const badKeys = invalidCoordKeys(coordFields.map((field) => ({
+      key: field === els.coordLat ? 'invalidLat' : 'invalidLon',
+      rawValue: field.value,
+      valueAsNumber: field.valueAsNumber,
+      outOfRange: field.validity.rangeUnderflow || field.validity.rangeOverflow,
+    })));
+    const invalid = coordFields.filter((field) =>
+      badKeys.includes(field === els.coordLat ? 'invalidLat' : 'invalidLon'),
+    );
     for (const field of coordFields) {
       if (invalid.includes(field)) {
         field.setAttribute('aria-invalid', 'true');
@@ -1753,7 +1763,7 @@ export async function startApp(): Promise<void> {
         field.removeAttribute('aria-describedby');
       }
     }
-    const message = invalid.map(field => translate(lang, field === els.coordLat ? 'invalidLat' : 'invalidLon')).join(' ');
+    const message = badKeys.map((key) => translate(lang, key)).join(' ');
     if (els.coordError.textContent !== message) els.coordError.textContent = message;
     return invalid[0];
   };
@@ -1946,10 +1956,7 @@ export async function startApp(): Promise<void> {
   };
   // Lunar Module positions, planetocentric degrees north and east (LRO, ME/DE421).
   // https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_sites.html
-  const sites = [
-    [11, .67416, 23.47314], [12, -3.0128, -23.4219], [14, -3.64589, -17.47194],
-    [15, 26.13239, 3.63330], [16, -8.9734, 15.5011], [17, 20.1911, 30.7723],
-  ] as const;
+  const sites = APOLLO_SITES;
   const siteToggle = must<HTMLButtonElement>('lunar-sites');
   const guide = must<HTMLElement>('lunar-guide');
   const missions = must<HTMLElement>('lunar-missions');
@@ -1979,29 +1986,17 @@ export async function startApp(): Promise<void> {
   let lastLunarMs = Infinity;
   let lastLunarOrbit = Infinity;
   let currentLunar: LunarSystem | null = null;
-  let lunarMod: typeof import('../orbit/lunar-system') | null = null;
-  let lunarLoading = false;
-  let pendingLunarOrbit = false;
-  const ensureLunarSystem = (needOrbit = false) => {
-    if (lunarMod) return;
-    if (needOrbit) pendingLunarOrbit = true;
-    if (lunarLoading || disposed) return;
-    lunarLoading = true;
-    void loadLunarSystemModule()
-      .then((mod) => {
-        lunarMod = mod;
-        if (disposed) return;
-        const orbitNeeded = pendingLunarOrbit || lunarMode() === 'orbit' || lunarMode() === 'pair';
-        pendingLunarOrbit = false;
-        updateLunar(new Date(simMs), orbitNeeded);
-        if (lunarMode() !== 'globe') earth?.setLunarView(lunarMode());
-      })
-      .catch(() => {})
-      .finally(() => {
-        lunarLoading = false;
-      });
-  };
   const lunarMode = (): LunarView => (lunar.stage.dataset.lunarView as LunarView | undefined) ?? 'globe';
+  const lunarLoader = createLunarSystemLoader({
+    load: loadLunarSystemModule,
+    isDisposed: () => disposed,
+    isOrbitMode: () => lunarMode() === 'orbit' || lunarMode() === 'pair',
+    onReady: (_mod, orbitNeeded) => {
+      updateLunar(new Date(simMs), orbitNeeded);
+      if (lunarMode() !== 'globe') earth?.setLunarView(lunarMode());
+    },
+  });
+  const ensureLunarSystem = (needOrbit = false) => lunarLoader.request(needOrbit);
   const paintLunar = () => {
     const zh = lang === 'zh';
     const mode = lunarMode();
@@ -2022,9 +2017,7 @@ export async function startApp(): Promise<void> {
         button.setAttribute('aria-pressed', String(site === landing));
       });
       const location = must<HTMLElement>('lunar-location');
-      const text = landing ? `${zh ? '阿波罗' : 'Apollo '}${landing[0]} · `
-        + `${Math.abs(landing[1])}°${landing[1] < 0 ? 'S' : 'N'} ${Math.abs(landing[2])}°${landing[2] < 0 ? 'W' : 'E'}`
-        : (zh ? '选择任务，居中查看着陆区域' : 'Choose a mission to center its site');
+      const text = formatApolloLocation(landing, zh);
       if (location.textContent !== text) location.textContent = text;
       must('lunar-source').textContent = zh ? 'NASA LRO 定位 · 影像无法分辨登月舱' : 'NASA LRO positions · Landers too small to see';
     }
@@ -2039,15 +2032,9 @@ export async function startApp(): Promise<void> {
       ? '地月大小和中心距离同尺度；地形增强显示。月相为地球中心所见，未模拟日食或月食。'
       : 'Earth, Moon and centre distance share one scale; terrain is enhanced. Illumination is as seen from Earth’s centre and does not simulate eclipses.';
     if (currentLunar) {
-      const phase = Math.floor((currentLunar.elongationDeg + 22.5) / 45) % 8;
-      const name = (zh ? ['新月', '娥眉月', '上弦月', '盈凸月', '满月', '亏凸月', '下弦月', '残月']
-        : ['New Moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full Moon', 'Waning gibbous', 'Third quarter', 'Waning crescent'])[phase];
-      const distance = Math.round(currentLunar.moonDistanceKm).toLocaleString(zh ? 'zh-CN' : 'en');
-      const illumination = Math.round(currentLunar.illumination * 100);
-      lunar.readout.textContent = zh
-        ? `地月中心距离 ${distance} 公里 · ${name} · ${illumination}% 受照`
-        : `${distance} km centre to centre · ${name} · ${illumination}% illuminated`;
-      lunar.compact.textContent = zh ? `${name} · ${illumination}% 受照` : `${name} · ${illumination}% lit`;
+      const formatted = formatLunarReadout(currentLunar, zh);
+      lunar.readout.textContent = formatted.readout;
+      lunar.compact.textContent = formatted.compact;
     }
   };
   if (earth) earth.onMoonReady = paintLunar;
@@ -2056,9 +2043,10 @@ export async function startApp(): Promise<void> {
     if (guide.hidden) earth?.clearMoonSite();
     paintLunar();
   });
-  const updateLunar = (date: Date, needOrbit = false) => {
+  const updateLunar = (date: Date, needOrbit = false, forceLoad = false) => {
+    const lunarMod = lunarLoader.current();
     if (!lunarMod) {
-      if (needOrbit) ensureLunarSystem(true);
+      if (forceLoad || needOrbit) ensureLunarSystem(needOrbit);
       return;
     }
     const ms = date.getTime();
@@ -2080,7 +2068,7 @@ export async function startApp(): Promise<void> {
     if (mode !== 'globe') {
       mapOn = trackOn = densityOn = false;
       els.distro.hidden = true;
-      updateLunar(new Date(simMs), mode !== 'moon');
+      updateLunar(new Date(simMs), mode !== 'moon', true);
     }
     dockLunarPanel(mode !== 'globe' && !mapOn);
     earth.resize();
