@@ -144,7 +144,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (path.extname(file).toLowerCase() === '.mp4') {
-      serveMp4(req, res, file);
+      serveMp4(req, res, file, BASE_HEADERS);
       return;
     }
     fs.stat(file, (statError, info) => {

@@ -1,5 +1,9 @@
 import { deflateRawSync } from 'node:zlib';
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
 import { describe, expect, it } from 'vitest';
 import {
   APP_VERSION,
@@ -17,6 +21,7 @@ import {
   waitForServerListening,
 } from '../server/http-utils.mjs';
 import { unzipText } from '../server/legacy.mjs';
+import { serveMp4 } from '../server/media.mjs';
 
 function makeZip(payload: Buffer, method: 0 | 8 = 0, name = 'test.txt') {
   const nameBuf = Buffer.from(name, 'utf8');
@@ -195,6 +200,53 @@ describe('server HTTP and security helpers', () => {
     await expect(errorPromise).rejects.toThrow('EADDRINUSE');
     expect(failing.listenerCount('listening')).toBe(0);
     expect(failing.listenerCount('error')).toBe(0);
+  });
+});
+
+describe('serveMp4 security headers', () => {
+  it('includes base security headers on 404, 200, 206, and 416 responses', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-mp4-'));
+    const file = path.join(dir, 'sample.mp4');
+    fs.writeFileSync(file, Buffer.from('0123456789abcdef'));
+    const baseHeaders = buildSecurityHeaders({});
+    const server = http.createServer((req, res) => {
+      const target = req.url === '/missing.mp4' ? path.join(dir, 'missing.mp4') : file;
+      serveMp4(req, res, target, baseHeaders);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') throw new Error('expected TCP port');
+    const base = `http://127.0.0.1:${addr.port}`;
+    try {
+      const checkHeaders = (res: Response) => {
+        expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(res.headers.get('x-frame-options')).toBe('DENY');
+        expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+        expect(res.headers.get('content-security-policy-report-only')).toBe(CSP_POLICY);
+      };
+      const r404 = await fetch(`${base}/missing.mp4`);
+      expect(r404.status).toBe(404);
+      checkHeaders(r404);
+
+      const r200 = await fetch(`${base}/sample.mp4`);
+      expect(r200.status).toBe(200);
+      expect(await r200.text()).toBe('0123456789abcdef');
+      checkHeaders(r200);
+
+      const r206 = await fetch(`${base}/sample.mp4`, { headers: { Range: 'bytes=0-3' } });
+      expect(r206.status).toBe(206);
+      expect(r206.headers.get('content-range')).toBe('bytes 0-3/16');
+      expect(await r206.text()).toBe('0123');
+      checkHeaders(r206);
+
+      const r416 = await fetch(`${base}/sample.mp4`, { headers: { Range: 'bytes=99-120' } });
+      expect(r416.status).toBe(416);
+      expect(r416.headers.get('content-range')).toBe('bytes */16');
+      checkHeaders(r416);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
