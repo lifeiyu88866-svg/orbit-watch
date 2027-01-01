@@ -197,6 +197,14 @@ export function resolveEscapePanel(state: {
   return null;
 }
 
+export function resolveFocusTarget<T extends { isConnected: boolean }>(
+  opener: T | null | undefined,
+  hiddenContainer: { contains(node: unknown): boolean },
+  fallback: T,
+): T {
+  return opener && opener.isConnected && !hiddenContainer.contains(opener) ? opener : fallback;
+}
+
 export function runKeyAction(key: string, table: Readonly<Record<string, () => void>>): boolean {
   const fn = table[key.toLowerCase()];
   if (!fn) return false;

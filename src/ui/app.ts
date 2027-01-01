@@ -32,7 +32,7 @@ import type { drawDistribution as DrawDistributionFn, DistroPoint } from './dist
 import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } from '../data/status';
 import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, translate, type Lang } from '../i18n';
 import type { IpLocation } from '../data/ip-location';
-import { createTogglePrefs, formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, readJsonStorage, readStorage, reminderDelayMs, resolveEscapePanel, runKeyAction, setExpanded, setPressed, syncToggleState, triggerBlobDownload, writeStorage } from './format';
+import { createTogglePrefs, formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, readJsonStorage, readStorage, reminderDelayMs, resolveEscapePanel, resolveFocusTarget, runKeyAction, setExpanded, setPressed, syncToggleState, triggerBlobDownload, writeStorage } from './format';
 import type { Feed, FeedPoint } from '../data/point-feeds';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
@@ -2110,7 +2110,7 @@ export async function startApp(): Promise<void> {
     if (els.stationCard.hidden) return;
     els.stationCard.hidden = true;
     if (!restoreFocus) return;
-    const target = stationOpener?.isConnected ? stationOpener : els.stationsBtn;
+    const target = resolveFocusTarget(stationOpener, els.stationCard, els.stationsBtn);
     target.focus({ preventScroll: true });
     stationOpener = null;
   };

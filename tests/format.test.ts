@@ -7,6 +7,7 @@ import {
   readStorage,
   reminderDelayMs,
   resolveEscapePanel,
+  resolveFocusTarget,
   runKeyAction,
   setExpanded,
   setPressed,
@@ -230,5 +231,17 @@ describe('setPressed and runKeyAction', () => {
     expect(resolveEscapePanel({ helpOpen: false, consoleOpen: false, moreOpen: false, stationOpen: true, lunarOpen: true })).toBe('station');
     expect(resolveEscapePanel({ helpOpen: false, consoleOpen: false, moreOpen: false, stationOpen: false, lunarOpen: true })).toBe('lunar');
     expect(resolveEscapePanel({ helpOpen: false, consoleOpen: false, moreOpen: false, stationOpen: false, lunarOpen: false })).toBeNull();
+  });
+
+  it('falls back when opener is detached or inside the hidden container', () => {
+    const external = { isConnected: true };
+    const inside = { isConnected: true };
+    const detached = { isConnected: false };
+    const fallback = { isConnected: true };
+    const container = { contains: (node: unknown) => node === inside };
+    expect(resolveFocusTarget(external, container, fallback)).toBe(external);
+    expect(resolveFocusTarget(inside, container, fallback)).toBe(fallback);
+    expect(resolveFocusTarget(detached, container, fallback)).toBe(fallback);
+    expect(resolveFocusTarget(null, container, fallback)).toBe(fallback);
   });
 });
