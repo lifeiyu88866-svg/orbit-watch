@@ -280,6 +280,17 @@ export function shouldLoadSpacecraftModel(modelsReady: boolean, highQuality: boo
   return modelsReady || highQuality;
 }
 
+/** Adaptive post-processing tiers: keep full EffectComposer + SMAA in high-quality
+ *  mode and tier 0; drop SMAA at tier 1 (>45 ms EMA) and bypass EffectComposer
+ *  entirely at tier 2 (>90 ms EMA) so struggling/mobile GPUs stay responsive. */
+export function postProcessProfile(qualityTier: number, highQuality: boolean): { composer: boolean; smaa: boolean } {
+  if (highQuality) return { composer: true, smaa: true };
+  return {
+    composer: qualityTier < 2,
+    smaa: qualityTier < 1,
+  };
+}
+
 /** Procedural Moon: displaced sphere geometry, no photo texture.
  *  Craters are real vertex displacement (bowl + raised rim); maria are
  *  flattened, darkened vertex-colour plains; fine noise adds regolith relief. */
@@ -626,6 +637,7 @@ export class EarthView {
   private readonly sunGlow = sunSprite();
   private readonly auroraMats: THREE.ShaderMaterial[] = [];
   private composer: EffectComposer | null = null;
+  private smaaPass: SMAAPass | null = null;
   private earthStdMat: THREE.MeshStandardMaterial | null = null;
   private earthBaseTex: THREE.Texture | null = null;
   private tileCanvas: HTMLCanvasElement | null = null;
@@ -1808,6 +1820,7 @@ export class EarthView {
     this.cloudMesh.visible = this.cloudsOn;
     this.atmosMesh.visible = this.atmosOn;
     this.qualityTier = 0;
+    if (this.smaaPass) this.smaaPass.enabled = true;
     this.resize();
   }
 
@@ -2023,6 +2036,7 @@ export class EarthView {
           this.qualityTier = tier;
           this.cloudMesh.visible = tier < 1 && this.cloudsOn;
           this.atmosMesh.visible = tier < 2 && this.atmosOn;
+          if (this.smaaPass) this.smaaPass.enabled = postProcessProfile(tier, this.highQuality).smaa;
         }
         if (next !== this.pixelRatio) {
           this.pixelRatio = next;
@@ -2086,6 +2100,14 @@ export class EarthView {
     }
     this.stars.position.set(0, 0, 0);
     this.stars.scale.setScalar(1);
+    const pp = postProcessProfile(this.qualityTier, this.highQuality);
+    this.updateTiles(now);
+    if (now - this.tileCheckAt < 50) this.updateStreetPatch();
+    if (!pp.composer) {
+      this.renderer.render(this.scene, this.camera);
+      this.labels.render(this.scene, this.camera);
+      return;
+    }
     if (!this.composer) {
       this.composer = new EffectComposer(this.renderer);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -2111,10 +2133,10 @@ export class EarthView {
           gl_FragColor=c; }`,
       });
       this.composer.addPass(vignette);
-      this.composer.addPass(new SMAAPass());
+      this.smaaPass = new SMAAPass();
+      this.smaaPass.enabled = pp.smaa;
+      this.composer.addPass(this.smaaPass);
     }
-    this.updateTiles(now);
-    if (now - this.tileCheckAt < 50) this.updateStreetPatch();
     this.composer.render();
     this.labels.render(this.scene, this.camera);
   }

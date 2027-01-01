@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { moonPhase } from '../src/orbit/moon';
-import { buildMoonGeometry } from '../src/scene/earth';
+import { buildMoonGeometry, postProcessProfile } from '../src/scene/earth';
 
 describe('moonPhase', () => {
   it('is dark at a known new moon and bright half a cycle later', () => {
@@ -64,5 +64,14 @@ describe('buildMoonGeometry', () => {
     expect(maxC - minC).toBeGreaterThan(0.05);
     first.dispose();
     second.dispose();
+  });
+});
+
+describe('postProcessProfile', () => {
+  it('keeps full composer + SMAA at tier 0 or highQuality and degrades at higher tiers', () => {
+    expect(postProcessProfile(0, false)).toEqual({ composer: true, smaa: true });
+    expect(postProcessProfile(1, false)).toEqual({ composer: true, smaa: false });
+    expect(postProcessProfile(2, false)).toEqual({ composer: false, smaa: false });
+    expect(postProcessProfile(2, true)).toEqual({ composer: true, smaa: true });
   });
 });
