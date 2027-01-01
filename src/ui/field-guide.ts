@@ -172,6 +172,10 @@ export function mountFieldGuide(language: () => Lang) {
     el('bearing-panel').hidden = !range;
     el('map').hidden = !range;
     el('toolbar').hidden = !range;
+    manual.hidden = !range;
+    if (!range) (manual as HTMLDetailsElement).open = false;
+    el('disclaimer').hidden = !range;
+    if (!range) el('stale').hidden = true;
     figure = next.track ? skyRouteFigure(next.track, language(), next.clock, next.direction) : null;
     el('map').replaceChildren(...(figure ? [figure] : []));
     seek.max = range ? String(Math.max(1, Math.round((range.endMs - range.startMs) / 1000))) : '1';

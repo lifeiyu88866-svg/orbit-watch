@@ -1,5 +1,39 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { displayRemaining, fieldMoment, shortestTurn } from '../src/orbit/field-guide';
+import { mountFieldGuide } from '../src/ui/field-guide';
+
+class FakeElement {
+  hidden = false;
+  open = false;
+  textContent = '';
+  dataset: Record<string, string> = {};
+  attributes = new Map<string, string>();
+  listeners = new Map<string, Array<() => void>>();
+  children: unknown[] = [];
+  isConnected = true;
+  focused = false;
+  value = '0';
+  max = '1';
+  setAttribute(name: string, value: string) { this.attributes.set(name, value); }
+  getAttribute(name: string) { return this.attributes.get(name) ?? null; }
+  addEventListener(type: string, fn: () => void) {
+    const list = this.listeners.get(type) ?? [];
+    list.push(fn);
+    this.listeners.set(type, list);
+  }
+  emit(type: string) {
+    for (const fn of this.listeners.get(type) ?? []) fn();
+  }
+  querySelectorAll() { return []; }
+  replaceChildren(...nodes: unknown[]) { this.children = nodes; }
+  showModal() { this.open = true; }
+  close() { if (!this.open) return; this.open = false; this.emit('close'); }
+  focus() { this.focused = true; }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('phone field guide', () => {
   const interval = { startMs: 10000, endMs: 20000 };
@@ -23,5 +57,56 @@ describe('phone field guide', () => {
     expect(displayRemaining(60001)).toBe('01:01');
     expect(displayRemaining(3601000)).toBe('01:00:01');
     expect(displayRemaining(-10)).toBe('00:00');
+  });
+
+  it('hides manual heading controls, map disclaimer, and stale banner when track is null and returns focus on close', () => {
+    const elements = new Map<string, FakeElement>();
+    const getEl = (id: string) => {
+      let el = elements.get(id);
+      if (!el) {
+        el = new FakeElement();
+        elements.set(id, el);
+      }
+      return el;
+    };
+    getEl('field-manual').open = true;
+    getEl('field-stale').hidden = false;
+    vi.stubGlobal('document', {
+      hidden: false,
+      getElementById: (id: string) => getEl(id),
+    });
+    vi.stubGlobal('window', {
+      setInterval: () => 1,
+      clearInterval: () => {},
+    });
+
+    const guide = mountFieldGuide(() => 'en');
+    const opener = new FakeElement();
+    guide.open({
+      title: 'ISS',
+      site: 'Beijing',
+      publicSite: 'Beijing · China',
+      timeZone: 'Asia/Shanghai',
+      track: null,
+      epochMs: Date.now(),
+      opener: opener as unknown as HTMLElement,
+      clock: () => '12:00',
+      direction: () => 'N',
+      look: () => null,
+      clouds: () => '',
+    });
+
+    expect(getEl('field-dialog').dataset.phase).toBe('unavailable');
+    expect(getEl('field-status-panel').hidden).toBe(true);
+    expect(getEl('field-bearing-panel').hidden).toBe(true);
+    expect(getEl('field-map').hidden).toBe(true);
+    expect(getEl('field-toolbar').hidden).toBe(true);
+    expect(getEl('field-manual').hidden).toBe(true);
+    expect(getEl('field-manual').open).toBe(false);
+    expect(getEl('field-disclaimer').hidden).toBe(true);
+    expect(getEl('field-stale').hidden).toBe(true);
+
+    guide.close();
+    expect(opener.focused).toBe(true);
   });
 });
