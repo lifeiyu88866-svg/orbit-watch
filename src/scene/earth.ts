@@ -13,8 +13,9 @@ import { frameModel, loadModel, planetGeometry, spacecraftModelFor, type Spacecr
 import { imageTileUrl, mercatorPixel, metresPerPixel, pixelLatLon, runTileQueue, tileImage, TILE_SIZE, wrapTileX } from './imagery-tiles';
 import type { GeoPoint } from '../types';
 import { EARTH_RADIUS_KM, adaptivePixelRatio, footprintRing, isVisibleFromCamera, latLonAltToScene } from '../orbit/geo';
-import { lunarFrameRotation, type LunarSystem } from '../orbit/lunar-system';
+import type { LunarSystem } from '../orbit/lunar-system';
 import { shellColor } from '../orbit/shells';
+import { createCooldownGate } from '../data/retry';
 
 let smaaModulePromise: Promise<typeof import('three/addons/postprocessing/SMAAPass.js')> | null = null;
 function loadSmaaPass(): Promise<typeof import('three/addons/postprocessing/SMAAPass.js')> {
@@ -735,7 +736,7 @@ export class EarthView {
   private composer: EffectComposer | null = null;
   private smaaPass: SMAAPass | null = null;
   private smaaLoading = false;
-  private smaaRetryAt = 0;
+  private readonly smaaCooldown = createCooldownGate(15_000);
   private earthStdMat: THREE.MeshStandardMaterial | null = null;
   private earthBaseTex: THREE.Texture | null = null;
   private tileCanvas: HTMLCanvasElement | null = null;
@@ -1877,7 +1878,7 @@ export class EarthView {
     this.refreshMoonVisibility();
   }
 
-  setLunarSystem(system: LunarSystem, date: Date): void {
+  setLunarSystem(system: LunarSystem, frameRotation: number): void {
     const previous = this.moon.position.clone();
     this.moon.position.set(system.moon.x, system.moon.y, system.moon.z);
     this.moon.up.set(system.moonNorth.x, system.moonNorth.y, system.moonNorth.z);
@@ -1889,17 +1890,17 @@ export class EarthView {
       this.controls.target.add(shift);
     }
     if (this.moonOrbit && this.moonFrame != null) {
-      this.moonOrbit.rotation.y = this.moonFrame - lunarFrameRotation(date);
+      this.moonOrbit.rotation.y = this.moonFrame - frameRotation;
     }
     this.setSun(system.sunDirection);
   }
 
-  setLunarOrbit(points: ReadonlyArray<{ x: number; y: number; z: number }>, date: Date): void {
+  setLunarOrbit(points: ReadonlyArray<{ x: number; y: number; z: number }>, frameRotation: number): void {
     if (!this.moonOrbit || !points.length) return;
     const geometry = new THREE.BufferGeometry().setFromPoints(points.map((p) => new THREE.Vector3(p.x, p.y, p.z)));
     this.moonOrbit.geometry.dispose();
     this.moonOrbit.geometry = geometry;
-    this.moonFrame = lunarFrameRotation(date);
+    this.moonFrame = frameRotation;
     this.moonOrbit.rotation.y = 0;
   }
 
@@ -1931,7 +1932,7 @@ export class EarthView {
     this.cloudMesh.visible = showClouds;
     this.cloudMesh2.visible = showClouds;
     this.atmosMesh.visible = this.atmosOn && this.qualityTier < 2;
-    if (high) this.smaaRetryAt = 0;
+    if (high) this.smaaCooldown.reset();
     if (this.smaaPass) this.smaaPass.enabled = postProcessProfile(this.qualityTier, this.highQuality).smaa;
     this.resize();
   }
@@ -2122,7 +2123,7 @@ export class EarthView {
   }
 
   private ensureSmaaPass(now: number): void {
-    if (this.smaaPass || this.smaaLoading || this.disposed || !this.composer || now < this.smaaRetryAt) return;
+    if (this.smaaPass || this.smaaLoading || this.disposed || !this.composer || !this.smaaCooldown.canAttempt(now)) return;
     this.smaaLoading = true;
     void loadSmaaPass()
       .then(({ SMAAPass: SmaaPassCtor }) => {
@@ -2133,7 +2134,7 @@ export class EarthView {
         this.composer.addPass(pass);
       })
       .catch(() => {
-        this.smaaRetryAt = performance.now() + 15_000;
+        this.smaaCooldown.fail();
       })
       .finally(() => {
         this.smaaLoading = false;

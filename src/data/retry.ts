@@ -126,3 +126,26 @@ export async function retryAsync<T>(
   }
   throw lastError;
 }
+
+export interface CooldownGate {
+  canAttempt: (now?: number) => boolean;
+  fail: (now?: number) => void;
+  reset: () => void;
+}
+
+/** Gate retries behind a fixed cooldown window after failure, with immediate reset support. */
+export function createCooldownGate(
+  cooldownMs: number,
+  now: () => number = () => performance.now(),
+): CooldownGate {
+  let retryAt = 0;
+  return {
+    canAttempt: (at = now()) => at >= retryAt,
+    fail: (at = now()) => {
+      retryAt = at + cooldownMs;
+    },
+    reset: () => {
+      retryAt = 0;
+    },
+  };
+}

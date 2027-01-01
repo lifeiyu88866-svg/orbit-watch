@@ -39,6 +39,48 @@ export const loadHistoryModule = createLazyLoader(() => import('../orbit/history
 export const loadLibraryModule = createLazyLoader(() => import('../data/library'));
 export const loadIpLocationModule = createLazyLoader(() => import('../data/ip-location'));
 export const loadChartsModule = createLazyLoader(() => import('./charts'));
+export const loadLunarSystemModule = createLazyLoader(() => import('../orbit/lunar-system'));
+
+export interface IdleSchedulerWindow {
+  requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+  cancelIdleCallback?: (id: number) => void;
+  setTimeout: (cb: () => void, ms: number) => number;
+  clearTimeout: (id: number) => void;
+}
+
+export interface IdleScheduler {
+  schedule: (task: () => void, timeoutMs: number) => void;
+  cancelAll: () => void;
+}
+
+/**
+ * Schedule low-priority tasks via requestIdleCallback (falling back to setTimeout),
+ * guarding against disposed state and cancelling queued callbacks on unload.
+ */
+export function createIdleScheduler(
+  win: IdleSchedulerWindow,
+  isDisposed: () => boolean,
+): IdleScheduler {
+  const pending: Array<() => void> = [];
+  return {
+    schedule(task, timeoutMs) {
+      if (isDisposed()) return;
+      const run = () => {
+        if (!isDisposed()) task();
+      };
+      if (typeof win.requestIdleCallback === 'function') {
+        const handle = win.requestIdleCallback(run, { timeout: timeoutMs });
+        pending.push(() => win.cancelIdleCallback?.(handle));
+      } else {
+        const handle = win.setTimeout(run, Math.min(timeoutMs, 1500));
+        pending.push(() => win.clearTimeout(handle));
+      }
+    },
+    cancelAll() {
+      while (pending.length) pending.pop()?.();
+    },
+  };
+}
 
 /**
  * Run `cleanup` once when the page actually unloads, skipping bfcache transitions

@@ -18,7 +18,7 @@ import { gstime, propagate } from '../orbit/sgp4';
 import type { ScreeningClient } from '../orbit/screening-client';
 import type { ShellClient } from '../orbit/shell-client';
 import { propagateState, sampleOrbit, satrecFromOmm, type StateVector } from '../orbit/propagate';
-import { lunarOrbitAt, lunarSystemAt, type LunarSystem } from '../orbit/lunar-system';
+import type { LunarSystem } from '../orbit/lunar-system';
 import { createCityLoader, loadCityIndexInWorker, nearestCity, resolveLocal, suggestCities, type CityIndex } from '../data/cities';
 import { EXTRA_GROUPS, searchNominatim, type OsmPlace } from '../data/celestrak';
 import { Catalog, filterSatellites, type CatalogSort, type OrbitRegime } from '../data/catalog';
@@ -44,6 +44,8 @@ import {
 } from './lazy-modals';
 import {
   RADAR_STALE_MS,
+  createIdleScheduler,
+  createLazyLoader,
   loadChartsModule,
   loadCompareModule,
   loadCsvModule,
@@ -55,6 +57,7 @@ import {
   loadIpLocationModule,
   loadLegacyModule,
   loadLibraryModule,
+  loadLunarSystemModule,
   loadPlanRunModule,
   loadPointFeedsModule,
   loadPrefsIoModule,
@@ -1976,6 +1979,28 @@ export async function startApp(): Promise<void> {
   let lastLunarMs = Infinity;
   let lastLunarOrbit = Infinity;
   let currentLunar: LunarSystem | null = null;
+  let lunarMod: typeof import('../orbit/lunar-system') | null = null;
+  let lunarLoading = false;
+  let pendingLunarOrbit = false;
+  const ensureLunarSystem = (needOrbit = false) => {
+    if (lunarMod) return;
+    if (needOrbit) pendingLunarOrbit = true;
+    if (lunarLoading || disposed) return;
+    lunarLoading = true;
+    void loadLunarSystemModule()
+      .then((mod) => {
+        lunarMod = mod;
+        if (disposed) return;
+        const orbitNeeded = pendingLunarOrbit || lunarMode() === 'orbit' || lunarMode() === 'pair';
+        pendingLunarOrbit = false;
+        updateLunar(new Date(simMs), orbitNeeded);
+        if (lunarMode() !== 'globe') earth?.setLunarView(lunarMode());
+      })
+      .catch(() => {})
+      .finally(() => {
+        lunarLoading = false;
+      });
+  };
   const lunarMode = (): LunarView => (lunar.stage.dataset.lunarView as LunarView | undefined) ?? 'globe';
   const paintLunar = () => {
     const zh = lang === 'zh';
@@ -2032,16 +2057,21 @@ export async function startApp(): Promise<void> {
     paintLunar();
   });
   const updateLunar = (date: Date, needOrbit = false) => {
+    if (!lunarMod) {
+      if (needOrbit) ensureLunarSystem(true);
+      return;
+    }
     const ms = date.getTime();
+    const frameRotation = lunarMod.lunarFrameRotation(date);
     if (Math.abs(ms - lastLunarMs) >= 3000) {
-      currentLunar = lunarSystemAt(date);
+      currentLunar = lunarMod.lunarSystemAt(date);
       lastLunarMs = ms;
-      earth?.setLunarSystem(currentLunar, date);
+      earth?.setLunarSystem(currentLunar, frameRotation);
       paintLunar();
     }
     if (earth && (needOrbit || lunarMode() === 'orbit' || lunarMode() === 'pair')
       && Math.abs(ms - lastLunarOrbit) >= 900_000) {
-      earth.setLunarOrbit(lunarOrbitAt(date), date);
+      earth.setLunarOrbit(lunarMod.lunarOrbitAt(date), frameRotation);
       lastLunarOrbit = ms;
     }
   };
@@ -3161,22 +3191,17 @@ export async function startApp(): Promise<void> {
   };
 
   let launchSitesLoaded = false;
-  let launchSitesLoading = false;
+  const loadLaunchSitesCached = createLazyLoader(() => loadLibraryModule().then(({ loadLaunchSites }) => loadLaunchSites()));
   const ensureLaunchSites = () => {
-    if (launchSitesLoaded || launchSitesLoading) return;
-    launchSitesLoading = true;
-    void loadLibraryModule()
-      .then(({ loadLaunchSites }) => loadLaunchSites())
+    if (launchSitesLoaded) return;
+    void loadLaunchSitesCached()
       .then((sites) => {
         launchSitesLoaded = true;
         if (disposed) return;
         launchSites = sites;
         paintLibrary();
       })
-      .catch(() => {})
-      .finally(() => {
-        launchSitesLoading = false;
-      });
+      .catch(() => {});
   };
 
   const ensureSatcat = () => {
@@ -3404,24 +3429,14 @@ export async function startApp(): Promise<void> {
     },
   });
   const ensureCities = cityLoader.ensure;
-  const pendingIdle: Array<() => void> = [];
-  const scheduleIdle = (task: () => void, timeoutMs: number) => {
-    if (disposed) return;
-    const win = window as Window & {
+  const idleScheduler = createIdleScheduler(
+    window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
       cancelIdleCallback?: (id: number) => void;
-    };
-    const run = () => {
-      if (!disposed) task();
-    };
-    if (typeof win.requestIdleCallback === 'function') {
-      const handle = win.requestIdleCallback(run, { timeout: timeoutMs });
-      pendingIdle.push(() => win.cancelIdleCallback?.(handle));
-    } else {
-      const handle = window.setTimeout(run, Math.min(timeoutMs, 1500));
-      pendingIdle.push(() => window.clearTimeout(handle));
-    }
-  };
+    },
+    () => disposed,
+  );
+  const scheduleIdle = idleScheduler.schedule;
 
   let lastPanel = 0;
   let fpsFrames = 0;
@@ -3662,7 +3677,7 @@ export async function startApp(): Promise<void> {
     if (passTimer != null) window.clearTimeout(passTimer);
     window.clearTimeout(radarTimer);
     if (remindTimer != null) window.clearTimeout(remindTimer);
-    while (pendingIdle.length) pendingIdle.pop()?.();
+    idleScheduler.cancelAll();
     radarRequest?.abort();
     feedList.forEach(feed => feed.dispose());
     disposeViewBar();
@@ -3672,6 +3687,7 @@ export async function startApp(): Promise<void> {
     earth?.dispose();
   }, lifeSignal);
   await catalog.init();
+  scheduleIdle(() => ensureLunarSystem(), 1500);
   scheduleIdle(() => void ensureCities(), 2500);
   scheduleIdle(() => void paintIp(), 2500);
   scheduleIdle(() => ensureSatcat(), 2500);

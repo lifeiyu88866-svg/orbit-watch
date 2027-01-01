@@ -1,4 +1,4 @@
-import { SOLAR_BODIES, type SolarBody, type SolarId } from '../orbit/solar-system';
+import { SOLAR_BODIES, type SolarBody, type SolarId } from '../orbit/solar-bodies';
 
 export interface UrlState {
   satId: number | null;

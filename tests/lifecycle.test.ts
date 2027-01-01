@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ScreeningClient } from '../src/orbit/screening-client';
-import { attachPageHideCleanup } from '../src/ui/lazy-modules';
+import { attachPageHideCleanup, createIdleScheduler, createLazyLoader } from '../src/ui/lazy-modules';
 import { mountSolarObservation } from '../src/ui/solar-observation';
+import { createCooldownGate } from '../src/data/retry';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -106,5 +107,114 @@ describe('mountSolarObservation ResizeObserver lifecycle', () => {
 
     observation.connect();
     expect(observe).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('createIdleScheduler', () => {
+  it('uses requestIdleCallback, skips disposed tasks, and cancels pending handles on cancelAll', () => {
+    let disposed = false;
+    let nextId = 1;
+    const callbacks = new Map<number, () => void>();
+    const cancelIdleCallback = vi.fn((id: number) => callbacks.delete(id));
+    const scheduler = createIdleScheduler(
+      {
+        requestIdleCallback: vi.fn((cb: () => void) => {
+          const id = nextId++;
+          callbacks.set(id, cb);
+          return id;
+        }),
+        cancelIdleCallback,
+        setTimeout: vi.fn(() => 0),
+        clearTimeout: vi.fn(),
+      },
+      () => disposed,
+    );
+
+    const taskA = vi.fn();
+    const taskB = vi.fn();
+    scheduler.schedule(taskA, 2500);
+    scheduler.schedule(taskB, 2500);
+    expect(callbacks.size).toBe(2);
+
+    // Cancel cancels both queued handles.
+    scheduler.cancelAll();
+    expect(cancelIdleCallback).toHaveBeenCalledTimes(2);
+    expect(callbacks.size).toBe(0);
+
+    // Once disposed, new tasks are ignored and previously queued callbacks do not fire.
+    scheduler.schedule(taskA, 2500);
+    expect(callbacks.size).toBe(1);
+    disposed = true;
+    const [lateCb] = [...callbacks.values()];
+    lateCb();
+    expect(taskA).not.toHaveBeenCalled();
+    scheduler.schedule(taskB, 2500);
+    expect(callbacks.size).toBe(1);
+  });
+
+  it('falls back to capped setTimeout and clears handles on cancelAll when requestIdleCallback is absent', () => {
+    const setTimeoutSpy = vi.fn(() => 42);
+    const clearTimeoutSpy = vi.fn();
+    const scheduler = createIdleScheduler(
+      {
+        setTimeout: setTimeoutSpy,
+        clearTimeout: clearTimeoutSpy,
+      },
+      () => false,
+    );
+
+    scheduler.schedule(vi.fn(), 2500);
+    expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 1500);
+    scheduler.cancelAll();
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(42);
+  });
+});
+
+describe('launch-sites lazy loader dedup and retry', () => {
+  it('deduplicates concurrent loads, retries after failure, and caches after success', async () => {
+    let attempts = 0;
+    let rejectFirst!: (err: Error) => void;
+    const load = createLazyLoader(() => {
+      attempts += 1;
+      if (attempts === 1) {
+        return new Promise<Map<string, string>>((_, reject) => {
+          rejectFirst = reject;
+        });
+      }
+      return Promise.resolve(new Map([['AFETR', 'Cape Canaveral']]));
+    });
+
+    const p1 = load();
+    const p2 = load();
+    expect(attempts).toBe(1);
+    rejectFirst(new Error('offline'));
+    await expect(p1).rejects.toThrow('offline');
+    await expect(p2).rejects.toThrow('offline');
+
+    const ok1 = await load();
+    const ok2 = await load();
+    expect(attempts).toBe(2);
+    expect(ok1.get('AFETR')).toBe('Cape Canaveral');
+    expect(ok2).toBe(ok1);
+  });
+});
+
+describe('createCooldownGate', () => {
+  it('blocks retries during 15s cooldown after failure and unlocks immediately on reset()', () => {
+    let clock = 1000;
+    const gate = createCooldownGate(15_000, () => clock);
+    expect(gate.canAttempt()).toBe(true);
+
+    gate.fail();
+    expect(gate.canAttempt()).toBe(false);
+    clock += 14_999;
+    expect(gate.canAttempt()).toBe(false);
+    clock += 1;
+    expect(gate.canAttempt()).toBe(true);
+
+    gate.fail();
+    expect(gate.canAttempt()).toBe(false);
+    gate.reset();
+    expect(gate.canAttempt()).toBe(true);
   });
 });
