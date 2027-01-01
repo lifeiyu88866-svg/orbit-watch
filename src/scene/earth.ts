@@ -7,7 +7,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import type { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 
 import { frameModel, loadModel, planetGeometry, spacecraftModelFor, type SpacecraftId, type ModelAssetId } from './model-library';
 import { imageTileUrl, mercatorPixel, metresPerPixel, pixelLatLon, runTileQueue, tileImage, TILE_SIZE, wrapTileX } from './imagery-tiles';
@@ -15,6 +15,17 @@ import type { GeoPoint } from '../types';
 import { EARTH_RADIUS_KM, adaptivePixelRatio, footprintRing, isVisibleFromCamera, latLonAltToScene } from '../orbit/geo';
 import { lunarFrameRotation, type LunarSystem } from '../orbit/lunar-system';
 import { shellColor } from '../orbit/shells';
+
+let smaaModulePromise: Promise<typeof import('three/addons/postprocessing/SMAAPass.js')> | null = null;
+function loadSmaaPass(): Promise<typeof import('three/addons/postprocessing/SMAAPass.js')> {
+  if (!smaaModulePromise) {
+    smaaModulePromise = import('three/addons/postprocessing/SMAAPass.js').catch((error) => {
+      smaaModulePromise = null;
+      throw error;
+    });
+  }
+  return smaaModulePromise;
+}
 
 export interface Marker {
   id: number;
@@ -723,6 +734,8 @@ export class EarthView {
   private readonly auroraMats: THREE.ShaderMaterial[] = [];
   private composer: EffectComposer | null = null;
   private smaaPass: SMAAPass | null = null;
+  private smaaLoading = false;
+  private smaaRetryAt = 0;
   private earthStdMat: THREE.MeshStandardMaterial | null = null;
   private earthBaseTex: THREE.Texture | null = null;
   private tileCanvas: HTMLCanvasElement | null = null;
@@ -1918,6 +1931,7 @@ export class EarthView {
     this.cloudMesh.visible = showClouds;
     this.cloudMesh2.visible = showClouds;
     this.atmosMesh.visible = this.atmosOn && this.qualityTier < 2;
+    if (high) this.smaaRetryAt = 0;
     if (this.smaaPass) this.smaaPass.enabled = postProcessProfile(this.qualityTier, this.highQuality).smaa;
     this.resize();
   }
@@ -2107,6 +2121,25 @@ export class EarthView {
     this.lastRenderAt = 0;
   }
 
+  private ensureSmaaPass(now: number): void {
+    if (this.smaaPass || this.smaaLoading || this.disposed || !this.composer || now < this.smaaRetryAt) return;
+    this.smaaLoading = true;
+    void loadSmaaPass()
+      .then(({ SMAAPass: SmaaPassCtor }) => {
+        if (this.disposed || !this.composer || this.smaaPass) return;
+        const pass = new SmaaPassCtor();
+        pass.enabled = postProcessProfile(this.qualityTier, this.highQuality).smaa;
+        this.smaaPass = pass;
+        this.composer.addPass(pass);
+      })
+      .catch(() => {
+        this.smaaRetryAt = performance.now() + 15_000;
+      })
+      .finally(() => {
+        this.smaaLoading = false;
+      });
+  }
+
   render(): void {
     const now = performance.now();
     if (this.flyFrom && this.flyToPos) {
@@ -2233,10 +2266,8 @@ export class EarthView {
           gl_FragColor=c; }`,
       });
       this.composer.addPass(vignette);
-      this.smaaPass = new SMAAPass();
-      this.smaaPass.enabled = pp.smaa;
-      this.composer.addPass(this.smaaPass);
     }
+    if (pp.smaa && !this.smaaPass) this.ensureSmaaPass(now);
     this.composer.render();
     this.labels.render(this.scene, this.camera);
   }

@@ -1214,7 +1214,6 @@ export async function startApp(): Promise<void> {
   };
   paintClock();
   const clockTimer = window.setInterval(paintClock, 1000);
-  void paintIp();
   const ipTimer = window.setInterval(() => void paintIp(), 60_000);
   let highQuality = false;
   let modelOn = true;
@@ -3161,9 +3160,29 @@ export async function startApp(): Promise<void> {
     field('ORBIT_TYPE', show(record?.orbitType));
   };
 
+  let launchSitesLoaded = false;
+  let launchSitesLoading = false;
+  const ensureLaunchSites = () => {
+    if (launchSitesLoaded || launchSitesLoading) return;
+    launchSitesLoading = true;
+    void loadLibraryModule()
+      .then(({ loadLaunchSites }) => loadLaunchSites())
+      .then((sites) => {
+        launchSitesLoaded = true;
+        if (disposed) return;
+        launchSites = sites;
+        paintLibrary();
+      })
+      .catch(() => {})
+      .finally(() => {
+        launchSitesLoading = false;
+      });
+  };
+
   const ensureSatcat = () => {
     const id = selectedId;
     if (!id) return;
+    ensureLaunchSites();
     if (satcatFor === id) {
       paintLibrary();
       return;
@@ -3385,10 +3404,23 @@ export async function startApp(): Promise<void> {
     },
   });
   const ensureCities = cityLoader.ensure;
+  const pendingIdle: Array<() => void> = [];
   const scheduleIdle = (task: () => void, timeoutMs: number) => {
-    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number }).requestIdleCallback;
-    if (typeof ric === 'function') ric(task, { timeout: timeoutMs });
-    else window.setTimeout(task, Math.min(timeoutMs, 1500));
+    if (disposed) return;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const run = () => {
+      if (!disposed) task();
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const handle = win.requestIdleCallback(run, { timeout: timeoutMs });
+      pendingIdle.push(() => win.cancelIdleCallback?.(handle));
+    } else {
+      const handle = window.setTimeout(run, Math.min(timeoutMs, 1500));
+      pendingIdle.push(() => window.clearTimeout(handle));
+    }
   };
 
   let lastPanel = 0;
@@ -3630,6 +3662,7 @@ export async function startApp(): Promise<void> {
     if (passTimer != null) window.clearTimeout(passTimer);
     window.clearTimeout(radarTimer);
     if (remindTimer != null) window.clearTimeout(remindTimer);
+    while (pendingIdle.length) pendingIdle.pop()?.();
     radarRequest?.abort();
     feedList.forEach(feed => feed.dispose());
     disposeViewBar();
@@ -3638,11 +3671,8 @@ export async function startApp(): Promise<void> {
     shellClient?.dispose();
     earth?.dispose();
   }, lifeSignal);
-  void loadLibraryModule().then(({ loadLaunchSites }) => loadLaunchSites()).then((sites) => {
-    launchSites = sites;
-    paintLibrary();
-  }).catch(() => {});
   await catalog.init();
   scheduleIdle(() => void ensureCities(), 2500);
-  ensureSatcat();
+  scheduleIdle(() => void paintIp(), 2500);
+  scheduleIdle(() => ensureSatcat(), 2500);
 }

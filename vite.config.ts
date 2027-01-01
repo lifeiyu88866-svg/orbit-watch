@@ -73,7 +73,9 @@ export default defineConfig({
           if (
             id.includes('node_modules/three/examples/jsm/loaders/') ||
             id.includes('node_modules/three/examples/jsm/libs/meshopt_decoder') ||
-            id.includes('node_modules/three/examples/jsm/environments/')
+            id.includes('node_modules/three/examples/jsm/environments/') ||
+            id.includes('node_modules/three/examples/jsm/postprocessing/SMAAPass') ||
+            id.includes('node_modules/three/examples/jsm/shaders/SMAAShader')
           ) {
             return undefined;
           }
