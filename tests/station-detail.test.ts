@@ -50,4 +50,38 @@ describe('ground station details', () => {
     expect(formatStationRowLabel(station!)).toBe(`Hackerspace.gr 1 · 1 · ${station!.status}`);
     expect(formatStationRowLabel({ name: '', id: 9, status: '' })).toBe('Unknown · 9 · Unknown');
   });
+
+  it('handles long names, empty metadata, boundary coordinates, and invalid rows', () => {
+    const longName = 'VeryLongGroundStationNameWithoutSpaces_'.repeat(3);
+    const longUrl = `https://example.org/${'segment/'.repeat(12)}stations.json`;
+    const detail = describeStation(
+      { id: 42, name: '', lat: 0, lon: -122.4194, altM: null, status: '' },
+      { source: 'SatNOGS', url: longUrl, retrieved: null },
+    );
+    expect(detail.name).toBe('Unknown');
+    expect(detail.status).toBe('Unknown');
+    expect(detail.online).toBe(false);
+
+    const formatted = formatStationDetailFields({ ...detail, name: longName }, () => 'NEVER');
+    expect(formatted.title).toBe(longName);
+    expect(formatted.fields).toEqual([
+      ['Name', longName],
+      ['ID', '42'],
+      ['Latitude', '0.00000'],
+      ['Longitude', '-122.41940'],
+      ['Status', 'Unknown'],
+    ]);
+    expect(formatted.sourceLine).toBe(`SatNOGS · — · ${longUrl}`);
+
+    const parsed = stationsFromRows([
+      [1, 'Valid', 90, -180, 10, 'Online'],
+      [2, 'BadLat', 91, 0, 0, 'Online'],
+      [3, 'BadLon', 0, 181, 0, 'Online'],
+      [4, 'NaNCoord', Number.NaN, 0, 0, 'Online'],
+      { id: 5, name: 'Obj', lat: -90, lng: 180, altitude: 'n/a', status: 'Offline' },
+      null,
+    ]);
+    expect(parsed.map((s) => s.id)).toEqual([1, 5]);
+    expect(parsed[1].altM).toBeNull();
+  });
 });

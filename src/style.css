@@ -196,7 +196,7 @@ button { cursor: pointer; }
 .library { margin-top: 10px; }
 .library h2, .passes h2, .stack h2 { margin: 0 0 8px; font-size: 14px; letter-spacing: 0.16em; font-weight: 600; color: var(--cyan); }
 .stack { margin-top: 16px; }
-#screen-list, #compare-body, #plan-body, #history-body { white-space: pre-wrap; }
+#screen-list, #compare-body, #plan-body, #history-body { white-space: pre-wrap; min-width: 0; overflow-wrap: anywhere; }
 .console-panel {
   position: absolute;
   top: 52px;
@@ -488,16 +488,16 @@ body.solid #city-go, body.solid .step {
 
 #layer-bar { grid-area: layers; min-width: 0; }
 #radar-note:not([hidden]) {
-  display: flex; align-items: center; gap: 10px; padding: 6px 12px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 12px;
   background: #0c2132; color: #d8e7f5; border-radius: 10px; font-size: 13px; line-height: 1.45;
 }
-#radar-status { color: #ffdc92; }
-#radar-credit { color: #95e9ff; }
+#radar-status { color: #ffdc92; min-width: 0; overflow-wrap: anywhere; }
+#radar-credit { color: #95e9ff; min-width: 0; overflow-wrap: anywhere; }
 #radar-retry { min-height: 44px; flex: none; }
 #feed-notes { display: flex; flex-wrap: wrap; gap: 4px; }
 #feed-notes > div {
   flex: 1 1 330px; min-width: 0; padding: 6px 10px; border-radius: 10px;
-  font-size: 13px; line-height: 1.45; color: #d8e7f5; background: #0c2132;
+  font-size: 13px; line-height: 1.45; color: #d8e7f5; background: #0c2132; overflow-wrap: anywhere;
 }
 #feed-notes .warn { color: #ffdc92; }
 @media (min-width: 1101px) {
@@ -964,8 +964,8 @@ body.solid #city-go, body.solid .step {
 .tonight-badge { font-size: 12px; color: #ffdda9; }
 .tonight-badge.possible { color: #9df3d8; }
 .tonight-peak { display: block; margin-top: 4px; font-size: clamp(20px, 5vw, 28px); font-variant-numeric: tabular-nums; }
-.tonight-pass p { margin: 3px 0; font-size: 13px; }
-.tonight-pass small { color: #a7c2d4; font-size: 11px; }
+.tonight-pass p { margin: 3px 0; font-size: 13px; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
+.tonight-pass small { color: #a7c2d4; font-size: 11px; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
 .tonight-pass-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .tonight-pass-actions button { min-height: 44px; font-size: 13px; }
 @media (max-width: 555px) {
