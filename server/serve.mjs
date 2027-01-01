@@ -131,7 +131,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const decoded = decodePathname(url.pathname);
-    if (decoded === null) {
+    if (decoded === null || /[\u0000-\u001f\u007f\\]/.test(decoded)) {
       res.writeHead(400, BASE_HEADERS).end('invalid path');
       return;
     }

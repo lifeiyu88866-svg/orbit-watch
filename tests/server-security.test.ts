@@ -81,6 +81,18 @@ describe('server HTTP and security helpers', () => {
     expect(
       safeProxyTarget('/api/satnogs/api/stations/', '?x=1', '/api/satnogs/', 'not a url'),
     ).toBeNull();
+    expect(
+      safeProxyTarget('/api/satnogs/%5cevil.example', '', '/api/satnogs/', 'https://network.satnogs.org'),
+    ).toBeNull();
+    expect(
+      safeProxyTarget('/api/satnogs/%2fevil.example', '', '/api/satnogs/', 'https://network.satnogs.org'),
+    ).toBeNull();
+    expect(
+      safeProxyTarget('/api/satnogs/api%00/stations/', '', '/api/satnogs/', 'https://network.satnogs.org'),
+    ).toBeNull();
+    expect(
+      safeProxyTarget('/api/satnogs/api/stations/', '?a=1\r\nX-Injected: 1', '/api/satnogs/', 'https://network.satnogs.org'),
+    ).toBeNull();
   });
 
   it('handles malformed percent-encoding gracefully', () => {
@@ -93,6 +105,11 @@ describe('server HTTP and security helpers', () => {
     expect(isAllowedExternalUrl('http://127.0.0.1:4173/')).toBe(true);
     expect(isAllowedExternalUrl('file:///etc/passwd')).toBe(false);
     expect(isAllowedExternalUrl('javascript:alert(1)')).toBe(false);
+    expect(isAllowedExternalUrl('data:text/html,<h1>x</h1>')).toBe(false);
+    expect(isAllowedExternalUrl('http://127.0.0.1:41739@evil.example/')).toBe(false);
+    expect(isAllowedExternalUrl('https://ex\tample.com/')).toBe(false);
+    expect(isAllowedExternalUrl('https://example.com/\r\n')).toBe(false);
+    expect(isAllowedExternalUrl('https://example.com/\0')).toBe(false);
     expect(isAllowedExternalUrl('not a url')).toBe(false);
   });
 
@@ -112,6 +129,9 @@ describe('server HTTP and security helpers', () => {
     expect(isAppOriginUrl('file:///etc/passwd', origin)).toBe(false);
     expect(isAppOriginUrl('data:text/html,<h1>x</h1>', origin)).toBe(false);
     expect(isAppOriginUrl('not a url', origin)).toBe(false);
+    expect(isAppOriginUrl('http://127.0.0.1:41739/\r\n', origin)).toBe(false);
+    expect(isAppOriginUrl('http://127.0.0.1:41739/\tindex.html', origin)).toBe(false);
+    expect(isAppOriginUrl('http://127.0.0.1:41739/\0', origin)).toBe(false);
     expect(isAppOriginUrl('http://127.0.0.1:41739/', 'file:///app')).toBe(false);
   });
 

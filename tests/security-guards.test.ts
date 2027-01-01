@@ -15,6 +15,10 @@ function walkSourceFiles(dir: string): string[] {
   return out;
 }
 
+function stripComments(source: string): string {
+  return source.replace(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/.*$/gm, (_m, str) => str ?? '');
+}
+
 describe('permanent security regression guards', () => {
   it('ensures every target="_blank" anchor in index.html includes rel tokens noopener and noreferrer', () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -33,7 +37,22 @@ describe('permanent security regression guards', () => {
     const pattern = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new\s+Function\b/;
     const hits: string[] = [];
     for (const file of walkSourceFiles(path.join(ROOT, 'src'))) {
-      const content = fs.readFileSync(file, 'utf8');
+      const content = stripComments(fs.readFileSync(file, 'utf8'));
+      if (pattern.test(content)) hits.push(path.relative(ROOT, file));
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('keeps server/, electron/, and src/sw.js free of dynamic exec, shell, and injection sinks', () => {
+    const pattern = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new\s+Function\b|child_process|\bexecSync\s*\(|\bspawn(?:Sync)?\s*\(|\bexecFile(?:Sync)?\s*\(|(?<![.\w])exec\s*\(|\bvm\.runIn|\bimportScripts\s*\(|\bexecuteJavaScript\s*\(/;
+    const files = [
+      ...walkSourceFiles(path.join(ROOT, 'server')),
+      ...walkSourceFiles(path.join(ROOT, 'electron')),
+      path.join(ROOT, 'src/sw.js'),
+    ];
+    const hits: string[] = [];
+    for (const file of files) {
+      const content = stripComments(fs.readFileSync(file, 'utf8'));
       if (pattern.test(content)) hits.push(path.relative(ROOT, file));
     }
     expect(hits).toEqual([]);

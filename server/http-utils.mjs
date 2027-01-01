@@ -75,13 +75,21 @@ export function cacheControlFor(relativePath) {
  * Safely resolve a proxy subpath against a fixed upstream origin.
  * Returns null if the resulting URL escapes the upstream origin or uses a non-HTTPS scheme.
  */
+const HAS_CTRL_CHAR = /[\u0000-\u001f\u007f]/;
+
 export function safeProxyTarget(pathname, search, prefix, baseOrigin) {
-  if (!pathname.startsWith(prefix)) return null;
+  if (typeof pathname !== 'string' || !pathname.startsWith(prefix)) return null;
+  const query = typeof search === 'string' ? search : '';
+  if (HAS_CTRL_CHAR.test(pathname) || HAS_CTRL_CHAR.test(query)) return null;
   let rel = pathname.slice(prefix.length - 1);
   if (!rel.startsWith('/') || rel.startsWith('//') || rel.includes('\\')) return null;
+  const decodedRel = decodePathname(rel);
+  if (decodedRel === null || HAS_CTRL_CHAR.test(decodedRel) || decodedRel.includes('\\') || decodedRel.startsWith('//')) {
+    return null;
+  }
   try {
     const base = new URL(baseOrigin);
-    const target = new URL(rel + (search || ''), base);
+    const target = new URL(rel + query, base);
     if (target.protocol !== 'https:' || target.origin !== base.origin) return null;
     return target.toString();
   } catch {
@@ -98,6 +106,7 @@ export function decodePathname(rawPathname) {
 }
 
 export function isAllowedExternalUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || HAS_CTRL_CHAR.test(rawUrl)) return false;
   try {
     const parsed = new URL(rawUrl);
     if (parsed.username || parsed.password) return false;
@@ -112,6 +121,8 @@ export function isAllowedExternalUrl(rawUrl) {
  * (scheme + hostname + port), rejecting userinfo tricks, subdomains, and malformed URLs.
  */
 export function isAppOriginUrl(rawUrl, appOrigin) {
+  if (typeof rawUrl !== 'string' || typeof appOrigin !== 'string') return false;
+  if (HAS_CTRL_CHAR.test(rawUrl) || HAS_CTRL_CHAR.test(appOrigin)) return false;
   try {
     const base = new URL(appOrigin);
     if (base.protocol !== 'http:' && base.protocol !== 'https:') return false;
