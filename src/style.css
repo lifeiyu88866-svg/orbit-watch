@@ -537,6 +537,7 @@ body.solid #city-go, body.solid .step {
   overscroll-behavior: contain; padding: clamp(12px, 3vw, 24px);
   color: var(--text); background: #0a1726; border: 1px solid #415f7a;
   border-radius: 18px; box-shadow: 0 25px 80px #000b;
+  overflow-wrap: anywhere;
 }
 #models-dialog::backdrop { background: #020711ca; }
 #models-dialog :focus-visible, #models-open:focus-visible { outline: 2px solid #a9e7fd; outline-offset: 2px; }
@@ -554,7 +555,7 @@ body.solid #city-go, body.solid .step {
 .model-viewport canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 #models-status { position: absolute; z-index: 1; inset: 42% 14px auto; text-align: center; pointer-events: none; }
 .model-footer { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 12px; }
-#models-dimensions { flex: 1 1 auto; margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+#models-dimensions { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 #models-controls { display: flex; flex-wrap: wrap; gap: 5px; }
 #models-controls[hidden] { display: none; }
 #models-controls button { min-height: 40px; }
@@ -651,6 +652,7 @@ body.solid #city-go, body.solid .step {
   padding: clamp(12px, 2.5vw, 25px); overflow: auto; overscroll-behavior: contain;
   color: var(--text); background: #091420; border: 1px solid #465c72;
   border-radius: 19px; box-shadow: 0 24px 100px #000b;
+  overflow-wrap: anywhere;
 }
 #solar-dialog::backdrop { background: #020610cf; }
 #solar-dialog :focus-visible, #solar-open:focus-visible { outline: 2px solid #ffcf91; outline-offset: 3px; }
@@ -1032,6 +1034,7 @@ body.solid #city-go, body.solid .step {
   padding: clamp(12px, 3vw, 22px); overflow: auto; overscroll-behavior: contain;
   color: var(--field-text); background: var(--field-bg); border: 1px solid var(--field-edge); border-radius: 19px;
   box-shadow: 0 22px 90px #000a;
+  overflow-wrap: anywhere;
 }
 #field-dialog::backdrop { background: #03070dec; }
 #field-dialog[data-night="on"] {
@@ -1062,7 +1065,7 @@ body.solid #city-go, body.solid .step {
 }
 .field-bearing-panel span { display: block; color: var(--field-sub); font-size: 12px; }
 .field-bearing-panel strong { display: block; font-size: clamp(25px, 7vw, 36px); letter-spacing: -.035em; font-variant-numeric: tabular-nums; line-height: 1.17; }
-#field-instruction, #field-lighting { grid-column: 1 / -1; margin: 0; font-size: 13px; }
+#field-instruction, #field-lighting { grid-column: 1 / -1; margin: 0; font-size: 13px; min-width: 0; }
 #field-instruction { min-height: 1.2em; }
 #field-lighting { color: var(--field-sub); }
 #field-lighting[data-good="true"] { color: var(--field-accent); }
@@ -1121,6 +1124,7 @@ body.solid #city-go, body.solid .step {
   color: var(--text); border: 1px solid #416b80; border-radius: 18px;
   background: radial-gradient(ellipse at top right, #163443, transparent 65%), #0a1723;
   box-shadow: 0 24px 80px #000a;
+  overflow-wrap: anywhere;
 }
 #observe-dialog::backdrop { background: #020910e8; }
 #observe-dialog :focus-visible, #view-bar #observe-shortcut:focus-visible { outline: 2px solid #b8ffdf; outline-offset: 2px; }
@@ -1132,7 +1136,7 @@ body.solid #city-go, body.solid .step {
 #observe-future > .ghost { justify-self: start; min-height: 44px; }
 #observe-dialog section > h3 { margin: 10px 0 6px; font-size: 15px; color: #a9efdc; }
 .observe-results { display: grid; gap: 8px; color: #bad1dc; font-size: 13px; }
-.observe-card { border: 1px solid #345367; border-radius: 11px; padding: 10px 12px; background: #0d2130; }
+.observe-card { min-width: 0; border: 1px solid #345367; border-radius: 11px; padding: 10px 12px; background: #0d2130; }
 .observe-card h3 { margin: 0 0 4px; font-size: 16px; color: var(--text); overflow-wrap: anywhere; }
 .observe-site, .observe-window { margin: 3px 0; color: #a9c4d5; font-size: 12px; }
 .observe-time { display: block; margin: 6px 0 3px; color: #edfcff; font-size: clamp(16px,4.5vw,24px); font-variant-numeric: tabular-nums; }
@@ -1155,6 +1159,7 @@ body.solid #city-go, body.solid .step {
   padding: clamp(12px, 3vw, 19px); overflow: auto; overscroll-behavior: contain;
   color: var(--text); background: #0a1927; border: 1px solid #416b80;
   border-radius: 18px; box-shadow: 0 24px 75px #000b;
+  overflow-wrap: anywhere;
 }
 #offline-card-dialog::backdrop { background: #020912e9; }
 #offline-card-dialog :focus-visible { outline: 2px solid #b8ffdf; outline-offset: 2px; }

@@ -614,44 +614,35 @@ export async function startApp(): Promise<void> {
       ].filter(Boolean);
       title.textContent = `${translate(lang, 'next')} ${index + 1}${flags.length ? ` · ${flags.join(' · ')}` : ''}`;
       card.append(title);
-      const add = (name: string, ms: number | null) => {
+      const addRow = (name: string, text: string) => {
         const row = document.createElement('div');
         row.className = 'pass-row';
         const label = document.createElement('span');
         label.textContent = name;
         const value = document.createElement('span');
-        if (ms == null) value.textContent = '—';
-        else {
-          const formatted = formatInstant(ms, view.tz);
-          value.textContent = view.tz && formatted.local ? `${formatted.local} · ${formatted.utc}` : formatted.utc;
-        }
+        value.textContent = text;
         row.append(label, value);
         card.append(row);
+      };
+      const add = (name: string, ms: number | null) => {
+        if (ms == null) addRow(name, '—');
+        else {
+          const formatted = formatInstant(ms, view.tz);
+          addRow(name, view.tz && formatted.local ? `${formatted.local} · ${formatted.utc}` : formatted.utc);
+        }
       };
       add(sky ? translate(lang, 'rise') : translate(lang, 'enters'), pass.riseMs);
       add(sky ? translate(lang, 'culmination') : translate(lang, 'closest'), pass.culminationMs);
       add(sky ? translate(lang, 'set') : translate(lang, 'leaves'), pass.setMs);
-      const duration = document.createElement('div');
-      duration.className = 'pass-row';
-      duration.innerHTML = `<span>${translate(lang, 'duration')}</span><span>${pass.durationSec == null ? '—' : formatDuration(pass.durationSec, lang)}</span>`;
-      const elevation = document.createElement('div');
-      elevation.className = 'pass-row';
-      elevation.innerHTML = `<span>${translate(lang, 'maxEl')}</span><span>${formatNumber(pass.maxElevationDeg, 1)}° · ${translate(lang, 'azimuth')} ${formatNumber(pass.azimuthDeg, 0)}°</span>`;
-      const visibility = document.createElement('div');
-      visibility.className = 'pass-row';
+      addRow(translate(lang, 'duration'), pass.durationSec == null ? '—' : formatDuration(pass.durationSec, lang));
+      addRow(translate(lang, 'maxEl'), `${formatNumber(pass.maxElevationDeg, 1)}° · ${translate(lang, 'azimuth')} ${formatNumber(pass.azimuthDeg, 0)}°`);
       const visText = pass.visibleLikely
         ? translate(lang, 'visibleLikely')
         : !pass.sunlit
           ? translate(lang, 'eclipsed')
           : translate(lang, 'daylight');
-      visibility.innerHTML = `<span>${translate(lang, 'visibility')}</span><span>${visText} · ${lang === 'zh' ? '太阳高度' : 'sun'} ${formatNumber(pass.observerSunElDeg, 1)}°</span>`;
-      card.append(duration, elevation, visibility);
-      if (!sky) {
-        const range = document.createElement('div');
-        range.className = 'pass-row';
-        range.innerHTML = `<span>${translate(lang, 'minRange')}</span><span>${formatNumber(pass.minGroundKm, 0)} km</span>`;
-        card.append(range);
-      }
+      addRow(translate(lang, 'visibility'), `${visText} · ${lang === 'zh' ? '太阳高度' : 'sun'} ${formatNumber(pass.observerSunElDeg, 1)}°`);
+      if (!sky) addRow(translate(lang, 'minRange'), `${formatNumber(pass.minGroundKm, 0)} km`);
       els.passList.append(card);
     });
     drawSkyChart(shownPasses[0] ?? null, view, sky);
