@@ -1859,7 +1859,7 @@ export async function startApp(): Promise<void> {
     tonight.localize();
     paintLunar();
     if (activeStationId !== null) paintStationDetail(activeStationId);
-    else els.stationTitle.textContent = lang === 'zh' ? '地面站' : 'Station';
+    else els.stationTitle.textContent = translate(lang, 'stations');
     renderConsole();
     paintChrome();
     paintBanner();

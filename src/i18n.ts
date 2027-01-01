@@ -457,7 +457,7 @@ export function applyLanguage(lang: Lang): void {
   const inc = translate(lang, 'incRange');
   const [minSuffix, maxSuffix] = zh ? [' 最小', ' 最大'] : [' min', ' max'];
   const filterLabel = zh ? '筛选地面站' : 'Find a station';
-  const closeLabel = zh ? '关闭' : 'Close';
+  const closeLabel = translate(lang, 'close');
   for (const [id, label] of [
     ['view-prev', prev],
     ['view-next', next],

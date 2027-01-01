@@ -136,9 +136,20 @@ describe('i18n tables', () => {
       expect(attrs.get('coord-h')?.['aria-label']).toBe(ja.height);
       expect(attrs.get('add-group')?.['aria-label']).toBe('Load group');
       expect(attrs.get('station-filter')?.['aria-label']).toBe('Find a station');
-      expect(attrs.get('station-close')?.['aria-label']).toBe('Close');
+      expect(attrs.get('station-close')?.['aria-label']).toBe(ja.close);
+      expect(els.get('station-close')?.textContent).toBe(ja.close);
       expect(consoleClose.textContent).toBe(ja.close);
       expect(helpClose.textContent).toBe(ja.close);
+
+      for (const [code, table] of Object.entries({ ja, ko, ru, es, pt, fr }) as Array<['ja' | 'ko' | 'ru' | 'es' | 'pt' | 'fr', typeof ja]>) {
+        applyLanguage(code);
+        expect(els.get('station-close')?.textContent, `${code} station-close text`).toBe(table.close);
+        expect(attrs.get('station-close')?.['aria-label'], `${code} station-close aria`).toBe(table.close);
+        expect(els.get('station-filter')?.placeholder, `${code} station-filter`).toBe('Find a station');
+        expect(els.get('station-filter')?.placeholder, `${code} station-filter zh residue`).not.toMatch(/[\u4e00-\u9fff]/);
+        expect(consoleClose.textContent, `${code} console-close`).toBe(table.close);
+        expect(helpClose.textContent, `${code} help-close`).toBe(table.close);
+      }
     } finally {
       vi.unstubAllGlobals();
     }

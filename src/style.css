@@ -171,7 +171,7 @@ button { cursor: pointer; }
 .station-card dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 #station-source { overflow-wrap: anywhere; }
 #station-filter { width: 100%; margin-bottom: 6px; }
-#station-results button { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px solid rgba(198, 255, 106, 0.15); padding: 4px 0; font-size: 12px; }
+#station-results button { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px solid rgba(198, 255, 106, 0.15); padding: 4px 0; font-size: 12px; overflow-wrap: anywhere; }
 #layer-note {
   position: absolute;
   left: 12px;
