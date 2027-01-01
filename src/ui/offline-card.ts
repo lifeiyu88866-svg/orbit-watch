@@ -15,6 +15,7 @@ export function mountOfflineCard(language: () => Lang) {
   let entry: OpenCard | null = null;
   let file: File | null = null;
   let url: string | null = null;
+  let urlUsed = false;
   let token = 0;
   let night = false;
   let renderTimer: number | undefined;
@@ -24,18 +25,21 @@ export function mountOfflineCard(language: () => Lang) {
     window.clearTimeout(renderTimer);
     renderTimer = undefined;
     file = null;
-    if (url) {
-      const old = url;
-      // A just-clicked browser download may still be opening the blob.
-      window.setTimeout(() => URL.revokeObjectURL(old), 15000);
-      url = null;
-    }
     preview.hidden = true;
     preview.removeAttribute('src');
     download.hidden = true;
     download.removeAttribute('href');
     share.hidden = true;
     share.disabled = true;
+    if (url) {
+      const old = url;
+      const keepOpen = urlUsed;
+      url = null;
+      urlUsed = false;
+      // Keep a short grace window only if the user may have started saving the blob URL.
+      if (keepOpen) window.setTimeout(() => URL.revokeObjectURL(old), 15000);
+      else URL.revokeObjectURL(old);
+    }
   }
 
   function make() {
@@ -55,6 +59,7 @@ export function mountOfflineCard(language: () => Lang) {
     };
     const show = (prepared: File) => {
       url=URL.createObjectURL(prepared);
+      urlUsed=false;
       file=prepared;
       preview.src=url;preview.hidden=false;
       download.download=prepared.name;download.href=url;download.hidden=false;
@@ -93,6 +98,11 @@ export function mountOfflineCard(language: () => Lang) {
     },48);
   }
 
+  const markUrlUsed = () => { if (url) urlUsed = true; };
+  download.addEventListener('click', markUrlUsed);
+  download.addEventListener('auxclick', markUrlUsed);
+  download.addEventListener('contextmenu', markUrlUsed);
+  preview.addEventListener('contextmenu', markUrlUsed);
   theme.addEventListener('click',()=>{night=!night;make();});
   share.addEventListener('click',()=>{
     const image=file;

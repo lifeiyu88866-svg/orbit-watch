@@ -22,23 +22,16 @@ export interface LazyModalOptions {
   onError?: (message: string | null) => void;
 }
 
+const errCopy = (zh: string, en: string) => ({
+  zh: `${zh}加载失败，请重试或刷新页面。`,
+  en: `Failed to load ${en}. Click again to retry or reload the page.`,
+});
+
 const ERROR_COPY: Record<LazyModalKey, { zh: string; en: string }> = {
-  'model-viewer': {
-    zh: '3D 模型图鉴加载失败，请重试或刷新页面。',
-    en: 'Failed to load 3D model gallery. Click again to retry or reload the page.',
-  },
-  'surface-imagery': {
-    zh: '街道影像模块加载失败，请重试或刷新页面。',
-    en: 'Failed to load Street imagery. Click again to retry or reload the page.',
-  },
-  'solar-view': {
-    zh: '太阳系视图加载失败，请重试或刷新页面。',
-    en: 'Failed to load Solar system view. Click again to retry or reload the page.',
-  },
-  tonight: {
-    zh: '今晚观测模块加载失败，请重试或刷新页面。',
-    en: 'Failed to load Tonight’s sky. Click again to retry or reload the page.',
-  },
+  'model-viewer': errCopy('3D 模型图鉴', '3D model gallery'),
+  'surface-imagery': errCopy('街道影像模块', 'Street imagery'),
+  'solar-view': errCopy('太阳系视图', 'Solar system view'),
+  tonight: errCopy('今晚观测模块', 'Tonight’s sky'),
 };
 
 const LAZY_STATUS_ID = 'lazy-modal-status';
@@ -105,6 +98,95 @@ function makeErrorReporter(
   };
 }
 
+interface ErrorReporter {
+  showError: () => void;
+  clearError: () => void;
+  syncLanguage: () => void;
+}
+
+function createLazyMountController<TMod, TApi>(config: {
+  buttons: Array<HTMLButtonElement | null>;
+  load: () => Promise<TMod>;
+  mount: (mod: TMod) => TApi;
+  reporter: ErrorReporter;
+  onMounted?: () => void;
+  onError?: () => void;
+}) {
+  let api: TApi | null = null;
+  let pending: Promise<TApi> | null = null;
+
+  const ensureLoaded = (): Promise<TApi> => {
+    if (api) return Promise.resolve(api);
+    if (!pending) {
+      for (const btn of config.buttons) btn?.setAttribute('aria-busy', 'true');
+      pending = config.load()
+        .then((mod) => {
+          api = config.mount(mod);
+          config.reporter.clearError();
+          config.onMounted?.();
+          return api;
+        })
+        .catch((error) => {
+          pending = null;
+          config.onError?.();
+          config.reporter.showError();
+          throw error;
+        })
+        .finally(() => {
+          for (const btn of config.buttons) btn?.removeAttribute('aria-busy');
+        });
+    }
+    return pending;
+  };
+
+  return {
+    getApi: () => api,
+    isPending: () => pending !== null,
+    ensureLoaded,
+  };
+}
+
+function createLazyButtonModal<TMod, TApi extends { isOpen: () => boolean }>(config: {
+  key: LazyModalKey;
+  buttonId: string;
+  language: () => Lang;
+  label: [zh: string, en: string];
+  load: () => Promise<TMod>;
+  mount: (mod: TMod) => TApi;
+  options?: LazyModalOptions;
+}) {
+  const button = document.getElementById(config.buttonId) as HTMLButtonElement | null;
+  const reporter = makeErrorReporter(config.key, config.language, [button], config.options);
+  const loadModule = createLazyLoader(config.load);
+  const paintLabel = () => {
+    if (button) button.textContent = config.language() === 'zh' ? config.label[0] : config.label[1];
+  };
+  const loader = createLazyMountController({
+    buttons: [button],
+    load: loadModule,
+    mount: config.mount,
+    reporter,
+    onMounted: () => button?.removeEventListener('click', onFirstClick),
+  });
+  const onFirstClick = () => {
+    if (loader.getApi() || loader.isPending()) return;
+    button?.focus({ preventScroll: true });
+    void loader.ensureLoaded()
+      .then(() => { button?.click(); })
+      .catch(() => { /* error notice displayed; allow retry on next click */ });
+  };
+  button?.addEventListener('click', onFirstClick);
+  paintLabel();
+  return {
+    getApi: loader.getApi,
+    sync: () => {
+      paintLabel();
+      reporter.syncLanguage();
+    },
+    isOpen: () => loader.getApi()?.isOpen() ?? false,
+  };
+}
+
 function upcomingCount(): number {
   try {
     const items = parseObservingList(localStorage.getItem(OBSERVING_LIST_KEY));
@@ -114,129 +196,48 @@ function upcomingCount(): number {
   }
 }
 
+function assertMountFn<T extends (...args: never[]) => unknown>(fn: unknown, name: string): T {
+  if (typeof fn !== 'function') throw new Error(`lazy modal missing ${name} export`);
+  return fn as T;
+}
+
 export function createLazyModelViewer(hooks: ModelViewerHooks, options?: LazyModalOptions): ModelViewerApi {
-  const trigger = document.getElementById('models-open') as HTMLButtonElement | null;
-  const reporter = makeErrorReporter('model-viewer', hooks.language, [trigger], options);
-  const loadModule = createLazyLoader(() => import('./model-viewer'));
-  let api: ModelViewerApi | null = null;
-  let pending: Promise<ModelViewerApi> | null = null;
-
-  const paintLabel = () => {
-    if (!trigger) return;
-    trigger.textContent = hooks.language() === 'zh' ? '3D 模型图鉴' : '3D model gallery';
-  };
-
-  const ensureLoaded = (): Promise<ModelViewerApi> => {
-    if (api) return Promise.resolve(api);
-    if (!pending) {
-      trigger?.setAttribute('aria-busy', 'true');
-      pending = loadModule()
-        .then((mod) => {
-          if (typeof mod.mountModelViewer !== 'function') {
-            throw new Error('model-viewer module missing mountModelViewer export');
-          }
-          api = mod.mountModelViewer(hooks);
-          reporter.clearError();
-          trigger?.removeEventListener('click', onFirstClick);
-          return api;
-        })
-        .catch((error) => {
-          pending = null;
-          reporter.showError();
-          throw error;
-        })
-        .finally(() => {
-          trigger?.removeAttribute('aria-busy');
-        });
-    }
-    return pending;
-  };
-
-  const onFirstClick = () => {
-    if (api || pending) return;
-    trigger?.focus({ preventScroll: true });
-    void ensureLoaded()
-      .then(() => {
-        trigger?.click();
-      })
-      .catch(() => { /* error notice displayed; allow retry on next click */ });
-  };
-
-  trigger?.addEventListener('click', onFirstClick);
-  paintLabel();
-
+  const modal = createLazyButtonModal({
+    key: 'model-viewer',
+    buttonId: 'models-open',
+    language: hooks.language,
+    label: ['3D 模型图鉴', '3D model gallery'],
+    load: () => import('./model-viewer'),
+    mount: (mod) => assertMountFn<typeof mountModelViewer>(mod.mountModelViewer, 'mountModelViewer')(hooks),
+    options,
+  });
   return {
     translate: () => {
+      const api = modal.getApi();
       if (api) api.translate();
-      else {
-        paintLabel();
-        reporter.syncLanguage();
-      }
+      else modal.sync();
     },
-    isOpen: () => api?.isOpen() ?? false,
+    isOpen: modal.isOpen,
   };
 }
 
 export function createLazySurfaceImagery(hooks: SurfaceImageryHooks, options?: LazyModalOptions): SurfaceImageryApi {
-  const button = document.getElementById('surface-open') as HTMLButtonElement | null;
-  const reporter = makeErrorReporter('surface-imagery', hooks.language, [button], options);
-  const loadModule = createLazyLoader(() => import('./surface-imagery'));
-  let api: SurfaceImageryApi | null = null;
-  let pending: Promise<SurfaceImageryApi> | null = null;
-
-  const paintLabel = () => {
-    if (!button) return;
-    button.textContent = hooks.language() === 'zh' ? '街道影像' : 'Street imagery';
-  };
-
-  const ensureLoaded = (): Promise<SurfaceImageryApi> => {
-    if (api) return Promise.resolve(api);
-    if (!pending) {
-      button?.setAttribute('aria-busy', 'true');
-      pending = loadModule()
-        .then((mod) => {
-          if (typeof mod.mountSurfaceImagery !== 'function') {
-            throw new Error('surface-imagery module missing mountSurfaceImagery export');
-          }
-          api = mod.mountSurfaceImagery(hooks);
-          reporter.clearError();
-          button?.removeEventListener('click', onFirstClick);
-          return api;
-        })
-        .catch((error) => {
-          pending = null;
-          reporter.showError();
-          throw error;
-        })
-        .finally(() => {
-          button?.removeAttribute('aria-busy');
-        });
-    }
-    return pending;
-  };
-
-  const onFirstClick = () => {
-    if (api || pending) return;
-    button?.focus({ preventScroll: true });
-    void ensureLoaded()
-      .then(() => {
-        button?.click();
-      })
-      .catch(() => { /* error notice displayed; allow retry on next click */ });
-  };
-
-  button?.addEventListener('click', onFirstClick);
-  paintLabel();
-
+  const modal = createLazyButtonModal({
+    key: 'surface-imagery',
+    buttonId: 'surface-open',
+    language: hooks.language,
+    label: ['街道影像', 'Street imagery'],
+    load: () => import('./surface-imagery'),
+    mount: (mod) => assertMountFn<typeof mountSurfaceImagery>(mod.mountSurfaceImagery, 'mountSurfaceImagery')(hooks),
+    options,
+  });
   return {
     localize: () => {
+      const api = modal.getApi();
       if (api) api.localize();
-      else {
-        paintLabel();
-        reporter.syncLanguage();
-      }
+      else modal.sync();
     },
-    isOpen: () => api?.isOpen() ?? false,
+    isOpen: modal.isOpen,
   };
 }
 
@@ -244,48 +245,27 @@ export function createLazySolarView(hooks: SolarViewHooks, options?: LazyModalOp
   const open = document.getElementById('solar-open') as HTMLButtonElement | null;
   const reporter = makeErrorReporter('solar-view', hooks.language, [open], options);
   const loadModule = createLazyLoader(() => import('./solar-view'));
-  let api: SolarViewApi | null = null;
-  let pending: Promise<SolarViewApi> | null = null;
   let showToken = 0;
   let hasPendingShow = false;
   let pendingBody: SolarBody | undefined;
 
   const paintLabel = () => {
-    if (!open) return;
-    open.textContent = hooks.language() === 'zh' ? '太阳系' : 'Solar system';
+    if (open) open.textContent = hooks.language() === 'zh' ? '太阳系' : 'Solar system';
   };
 
-  const ensureLoaded = (): Promise<SolarViewApi> => {
-    if (api) return Promise.resolve(api);
-    if (!pending) {
-      open?.setAttribute('aria-busy', 'true');
-      pending = loadModule()
-        .then((mod) => {
-          if (typeof mod.mountSolarView !== 'function') {
-            throw new Error('solar-view module missing mountSolarView export');
-          }
-          api = mod.mountSolarView(hooks);
-          reporter.clearError();
-          open?.removeEventListener('click', onFirstClick);
-          return api;
-        })
-        .catch((error) => {
-          pending = null;
-          reporter.showError();
-          throw error;
-        })
-        .finally(() => {
-          open?.removeAttribute('aria-busy');
-        });
-    }
-    return pending;
-  };
+  const loader = createLazyMountController({
+    buttons: [open],
+    load: loadModule,
+    mount: (mod) => assertMountFn<typeof mountSolarView>(mod.mountSolarView, 'mountSolarView')(hooks),
+    reporter,
+    onMounted: () => open?.removeEventListener('click', onFirstClick),
+  });
 
   const requestShow = (body?: SolarBody) => {
     const token = ++showToken;
     hasPendingShow = true;
     pendingBody = body;
-    void ensureLoaded()
+    void loader.ensureLoaded()
       .then((loaded) => {
         if (token !== showToken) return;
         const target = pendingBody;
@@ -301,7 +281,7 @@ export function createLazySolarView(hooks: SolarViewHooks, options?: LazyModalOp
   };
 
   const onFirstClick = () => {
-    if (api || hasPendingShow) return;
+    if (loader.getApi() || hasPendingShow) return;
     open?.focus({ preventScroll: true });
     requestShow(undefined);
   };
@@ -311,30 +291,29 @@ export function createLazySolarView(hooks: SolarViewHooks, options?: LazyModalOp
 
   return {
     show: (body?: SolarBody) => {
-      if (api) {
-        api.show(body);
-        return;
-      }
-      requestShow(body);
+      const api = loader.getApi();
+      if (api) api.show(body);
+      else requestShow(body);
     },
     close: () => {
       showToken += 1;
       hasPendingShow = false;
       pendingBody = undefined;
       reporter.clearError();
-      api?.close();
+      loader.getApi()?.close();
     },
     refresh: (timeMs: number, force?: boolean) => {
-      api?.refresh(timeMs, force);
+      loader.getApi()?.refresh(timeMs, force);
     },
     localize: () => {
+      const api = loader.getApi();
       if (api) api.localize();
       else {
         paintLabel();
         reporter.syncLanguage();
       }
     },
-    isOpen: () => api?.isOpen() ?? hasPendingShow,
+    isOpen: () => loader.getApi()?.isOpen() ?? hasPendingShow,
   };
 }
 
@@ -345,8 +324,6 @@ export function createLazyTonight(hooks: TonightHooks, options?: LazyModalOption
   const triggers = [open, current, shortcut].filter((el): el is HTMLButtonElement => el !== null);
   const reporter = makeErrorReporter('tonight', hooks.language, triggers, options);
   const loadModule = createLazyLoader(() => import('./tonight'));
-  let api: TonightApi | null = null;
-  let pending: Promise<TonightApi> | null = null;
   let pendingTrigger: HTMLButtonElement | null = null;
 
   const t = (lang: Lang, zh: string, en: string) => (lang === 'zh' ? zh : en);
@@ -362,46 +339,28 @@ export function createLazyTonight(hooks: TonightHooks, options?: LazyModalOption
   };
 
   const onWindowFocus = () => {
-    if (!api) paintLabels();
+    if (!loader.getApi()) paintLabels();
   };
 
-  const detachStubs = () => {
-    for (const button of triggers) button.removeEventListener('click', onFirstClick);
-    window.removeEventListener('focus', onWindowFocus);
-  };
-
-  const ensureLoaded = (): Promise<TonightApi> => {
-    if (api) return Promise.resolve(api);
-    if (!pending) {
-      for (const button of triggers) button.setAttribute('aria-busy', 'true');
-      pending = loadModule()
-        .then((mod) => {
-          if (typeof mod.mountTonight !== 'function') {
-            throw new Error('tonight module missing mountTonight export');
-          }
-          api = mod.mountTonight(hooks);
-          reporter.clearError();
-          detachStubs();
-          return api;
-        })
-        .catch((error) => {
-          pending = null;
-          pendingTrigger = null;
-          reporter.showError();
-          throw error;
-        })
-        .finally(() => {
-          for (const button of triggers) button.removeAttribute('aria-busy');
-        });
-    }
-    return pending;
-  };
+  const loader = createLazyMountController({
+    buttons: triggers,
+    load: loadModule,
+    mount: (mod) => assertMountFn<typeof mountTonight>(mod.mountTonight, 'mountTonight')(hooks),
+    reporter,
+    onMounted: () => {
+      for (const button of triggers) button.removeEventListener('click', onFirstClick);
+      window.removeEventListener('focus', onWindowFocus);
+    },
+    onError: () => {
+      pendingTrigger = null;
+    },
+  });
 
   function onFirstClick(this: HTMLButtonElement) {
-    if (api) return;
+    if (loader.getApi()) return;
     pendingTrigger = this;
     this.focus({ preventScroll: true });
-    void ensureLoaded()
+    void loader.ensureLoaded()
       .then(() => {
         const target = pendingTrigger;
         pendingTrigger = null;
@@ -416,15 +375,16 @@ export function createLazyTonight(hooks: TonightHooks, options?: LazyModalOption
 
   return {
     localize: () => {
+      const api = loader.getApi();
       if (api) api.localize();
       else {
         paintLabels();
         reporter.syncLanguage();
       }
     },
-    isOpen: () => api?.isOpen() ?? false,
-    isStandaloneListOpen: () => api?.isStandaloneListOpen() ?? false,
-    catalogReady: () => api?.catalogReady(),
-    citiesReady: () => api?.citiesReady(),
+    isOpen: () => loader.getApi()?.isOpen() ?? false,
+    isStandaloneListOpen: () => loader.getApi()?.isStandaloneListOpen() ?? false,
+    catalogReady: () => loader.getApi()?.catalogReady(),
+    citiesReady: () => loader.getApi()?.citiesReady(),
   };
 }

@@ -183,3 +183,5 @@ server.listen(port, '127.0.0.1', () => {
   const actualPort = typeof addr === 'object' && addr ? addr.port : port;
   console.log(`ORBIT WATCH http://127.0.0.1:${actualPort}`);
 });
+
+export { server };

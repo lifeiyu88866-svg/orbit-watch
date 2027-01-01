@@ -1,0 +1,152 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+type Listener = () => void;
+
+class FakeNode {
+  textContent = '';
+  hidden = false;
+  disabled = false;
+  open = false;
+  src = '';
+  href = '';
+  download = '';
+  alt = '';
+  dataset: Record<string, string> = {};
+  attrs = new Map<string, string>();
+  listeners = new Map<string, Listener[]>();
+  events: string[] = [];
+
+  setAttribute(name: string, value: string): void {
+    this.attrs.set(name, value);
+  }
+
+  removeAttribute(name: string): void {
+    this.attrs.delete(name);
+    if (name === 'src') this.src = '';
+    if (name === 'href') this.href = '';
+    this.events.push(`remove:${name}`);
+  }
+
+  addEventListener(type: string, fn: Listener): void {
+    const list = this.listeners.get(type) ?? [];
+    list.push(fn);
+    this.listeners.set(type, list);
+  }
+
+  dispatch(type: string): void {
+    for (const fn of [...(this.listeners.get(type) ?? [])]) fn();
+  }
+
+  showModal(): void {
+    this.open = true;
+  }
+
+  close(): void {
+    this.open = false;
+    this.dispatch('close');
+  }
+
+  focus(): void {}
+}
+
+describe('offline-card blob URL lifecycle', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.resetModules();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.doUnmock('../src/ui/offline-card-image');
+    vi.unstubAllGlobals();
+  });
+
+  function setup() {
+    const ids = ['dialog', 'preview', 'download', 'share', 'theme', 'status', 'close', 'title', 'intro'];
+    const nodes = new Map<string, FakeNode>();
+    for (const id of ids) nodes.set(`offline-card-${id}`, new FakeNode());
+    const callOrder: string[] = [];
+    const revoked: string[] = [];
+    let urlSeq = 0;
+
+    vi.stubGlobal('document', {
+      getElementById: (id: string) => nodes.get(id) ?? null,
+      createElement: () => ({
+        toBlob: (cb: (blob: Blob | null) => void) => cb(new Blob(['png'], { type: 'image/png' })),
+      }),
+    });
+    vi.stubGlobal('window', {
+      setTimeout: (cb: () => void, ms: number) => globalThis.setTimeout(cb, ms) as unknown as number,
+      clearTimeout: (id: number | undefined) => {
+        if (id !== undefined) globalThis.clearTimeout(id);
+      },
+    });
+    vi.stubGlobal('navigator', {});
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:offline-${++urlSeq}`);
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation((u: string) => {
+      const preview = nodes.get('offline-card-preview')!;
+      callOrder.push(`revoke:${u}:src=${preview.src}`);
+      revoked.push(u);
+    });
+    vi.doMock('../src/ui/offline-card-image', () => ({
+      drawOfflineCard: () => {},
+    }));
+
+    return {
+      nodes,
+      revoked,
+      callOrder,
+      details: {
+        track: { peak: { tMs: Date.UTC(2027, 0, 1, 12, 0) } },
+      } as never,
+    };
+  }
+
+  it('revokes unused preview blob URL immediately on theme switch and dialog close after clearing src/href', async () => {
+    const { nodes, revoked, callOrder, details } = setup();
+    const { mountOfflineCard } = await import('../src/ui/offline-card');
+    const card = mountOfflineCard(() => 'en');
+    const opener = new FakeNode() as unknown as HTMLElement;
+
+    card.open({ details, opener, night: false });
+    vi.advanceTimersByTime(50);
+    expect(nodes.get('offline-card-preview')!.src).toBe('blob:offline-1');
+    expect(revoked).toEqual([]);
+
+    // Toggle theme without downloading -> revoke immediately after clearing preview.src
+    nodes.get('offline-card-theme')!.dispatch('click');
+    expect(revoked).toEqual(['blob:offline-1']);
+    expect(callOrder[0]).toBe('revoke:blob:offline-1:src=');
+
+    vi.advanceTimersByTime(50);
+    expect(nodes.get('offline-card-preview')!.src).toBe('blob:offline-2');
+
+    // Close without downloading -> revoke immediately
+    card.close();
+    expect(revoked).toEqual(['blob:offline-1', 'blob:offline-2']);
+    expect(callOrder[1]).toBe('revoke:blob:offline-2:src=');
+  });
+
+  it('keeps 15s grace window after download click before revoking blob URL', async () => {
+    const { nodes, revoked, details } = setup();
+    const { mountOfflineCard } = await import('../src/ui/offline-card');
+    const card = mountOfflineCard(() => 'zh');
+    const opener = new FakeNode() as unknown as HTMLElement;
+
+    card.open({ details, opener, night: false });
+    vi.advanceTimersByTime(50);
+    expect(nodes.get('offline-card-download')!.href).toBe('blob:offline-1');
+
+    nodes.get('offline-card-download')!.dispatch('click');
+    card.close();
+    expect(nodes.get('offline-card-download')!.href).toBe('');
+    expect(revoked).toEqual([]);
+
+    vi.advanceTimersByTime(14_999);
+    expect(revoked).toEqual([]);
+
+    vi.advanceTimersByTime(1);
+    expect(revoked).toEqual(['blob:offline-1']);
+  });
+});

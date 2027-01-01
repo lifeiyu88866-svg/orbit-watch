@@ -5,13 +5,19 @@ const PORT = 41739;
 process.env.PORT = String(PORT);
 
 async function createWindow() {
-  await import('../server/serve.mjs');
+  const { server } = await import('../server/serve.mjs');
+  if (server && !server.listening) {
+    await new Promise((resolve, reject) => {
+      server.once('listening', resolve);
+      server.once('error', reject);
+    });
+  }
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
     autoHideMenuBar: true,
     title: 'ORBIT WATCH',
-    webPreferences: { contextIsolation: true, nodeIntegration: false },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (isAllowedExternalUrl(url)) void shell.openExternal(url);
@@ -27,4 +33,8 @@ async function createWindow() {
 }
 
 app.whenReady().then(createWindow);
+app.whenReady().then(createWindow).catch((err) => {
+  console.error('ORBIT WATCH failed to start:', err);
+  app.exit(1);
+});
 app.on('window-all-closed', () => app.quit());
