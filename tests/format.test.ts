@@ -6,6 +6,8 @@ import {
   readJsonStorage,
   readStorage,
   reminderDelayMs,
+  runKeyAction,
+  setPressed,
   triggerBlobDownload,
   writeStorage,
 } from '../src/ui/format';
@@ -162,5 +164,28 @@ describe('createTogglePrefs', () => {
       'clouds:false',
       'clouds:true',
     ]);
+  });
+});
+
+describe('setPressed and runKeyAction', () => {
+  it('writes stringified aria-pressed attribute', () => {
+    const attrs = new Map<string, string>();
+    const el = { setAttribute: (name: string, value: string) => { attrs.set(name, value); } };
+    setPressed(el, true);
+    expect(attrs.get('aria-pressed')).toBe('true');
+    setPressed(el, false);
+    expect(attrs.get('aria-pressed')).toBe('false');
+  });
+
+  it('dispatches hotkeys case-insensitively and returns false on misses', () => {
+    const calls: string[] = [];
+    const table = {
+      f: () => calls.push('fullscreen'),
+      u: () => calls.push('aurora'),
+    };
+    expect(runKeyAction('F', table)).toBe(true);
+    expect(runKeyAction('u', table)).toBe(true);
+    expect(runKeyAction('x', table)).toBe(false);
+    expect(calls).toEqual(['fullscreen', 'aurora']);
   });
 });

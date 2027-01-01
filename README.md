@@ -154,4 +154,11 @@ Vitest checks:
 - `npm run typecheck` · `npm test` · `npm run build` — 类型检查、单元测试与生产构建 / Type-check, unit tests, and production build.
 - `npm run dist:win` — 本地构建 Windows 便携版 / Build the portable Windows app locally.
 
+### 运维与发版提示 / Operations & release notes
+
+- **CSP 开关（`server/http-utils.mjs`）**：默认下发 `content-security-policy-report-only`；启动服务时设置 `CSP_ENFORCE=1`（或 `true` / `yes` / `on`）切换为强制 `content-security-policy`，设置 `CSP_ENFORCE=0`、`false`、`off` 或取消该环境变量即可即时回滚至 `Report-Only`。
+- **Android 发版核对**：当前 `android/app/build.gradle` 为 `versionCode 1` / `versionName "1.0"`，与 `package.json`（`2.5.0`）不一致；正式发版前需同步版本号，并复核 `android/app/src/main/AndroidManifest.xml` 中的 `android:allowBackup="true"` 是否符合目标发布策略。
+- **CSP toggle (`server/http-utils.mjs`)**: The server defaults to `content-security-policy-report-only`. Set `CSP_ENFORCE=1` (`true` / `yes` / `on`) to enforce `content-security-policy`, and set `CSP_ENFORCE=0`, `false`, `off`, or unset it to roll back immediately to `Report-Only`.
+- **Android release checklist**: `android/app/build.gradle` currently declares `versionCode 1` / `versionName "1.0"` while `package.json` is `2.5.0`; sync the version before releasing and review `android:allowBackup="true"` in `android/app/src/main/AndroidManifest.xml`.
+
 [Design notes](docs/TECHNICAL_PLAN.md) · [Earlier run notes](docs/RUN_3.0.md) · [Changelog](CHANGELOG.md)

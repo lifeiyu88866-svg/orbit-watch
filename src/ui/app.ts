@@ -32,7 +32,7 @@ import type { drawDistribution as DrawDistributionFn, DistroPoint } from './dist
 import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } from '../data/status';
 import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, translate, type Lang } from '../i18n';
 import type { IpLocation } from '../data/ip-location';
-import { createTogglePrefs, formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, readJsonStorage, readStorage, reminderDelayMs, triggerBlobDownload, writeStorage } from './format';
+import { createTogglePrefs, formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, readJsonStorage, readStorage, reminderDelayMs, runKeyAction, setPressed, triggerBlobDownload, writeStorage } from './format';
 import type { Feed, FeedPoint } from '../data/point-feeds';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
@@ -1438,7 +1438,7 @@ export async function startApp(): Promise<void> {
     document.querySelectorAll<HTMLButtonElement>('.layer-btn[data-layer]').forEach((btn) => {
       const active = Boolean(state[btn.dataset.layer ?? '']);
       btn.classList.toggle('active', active);
-      btn.setAttribute('aria-pressed', String(active));
+      setPressed(btn, active);
     });
   };
   const toggleLayer = (name: string) => {
@@ -1972,7 +1972,7 @@ export async function startApp(): Promise<void> {
     const mode = lunarMode();
     lunar.panel.hidden = mode === 'globe' || mapOn;
     dockLunarPanel(!lunar.panel.hidden);
-    lunar.open.setAttribute('aria-pressed', String(!lunar.panel.hidden));
+    setPressed(lunar.open, !lunar.panel.hidden);
     lunar.open.textContent = zh ? '地月系统' : 'Earth–Moon';
     siteToggle.hidden = mode !== 'moon' || !earth?.moonReady || mapOn;
     if (siteToggle.hidden) guide.hidden = true;
@@ -1984,7 +1984,7 @@ export async function startApp(): Promise<void> {
       sites.forEach((site, i) => {
         const button = missions.children[i];
         button.setAttribute('aria-label', zh ? `居中查看阿波罗${site[0]}号着陆点` : `Center Apollo ${site[0]} landing site`);
-        button.setAttribute('aria-pressed', String(site === landing));
+        setPressed(button, site === landing);
       });
       const location = must<HTMLElement>('lunar-location');
       const text = formatApolloLocation(landing, zh);
@@ -1997,7 +1997,7 @@ export async function startApp(): Promise<void> {
     lunar.moon.textContent = zh ? '月球近景' : 'Moon close-up';
     lunar.earlier.setAttribute('aria-label', zh ? '后退一天' : 'Back one day');
     lunar.later.setAttribute('aria-label', zh ? '前进一天' : 'Forward one day');
-    for (const key of ['pair', 'orbit', 'moon'] as const) lunar[key].setAttribute('aria-pressed', String(mode === key));
+    for (const key of ['pair', 'orbit', 'moon'] as const) setPressed(lunar[key], mode === key);
     lunar.note.textContent = zh
       ? '地月大小和中心距离同尺度；地形增强显示。月相为地球中心所见，未模拟日食或月食。'
       : 'Earth, Moon and centre distance share one scale; terrain is enhanced. Illumination is as seen from Earth’s centre and does not simulate eclipses.';
@@ -2119,6 +2119,20 @@ export async function startApp(): Promise<void> {
     }, 2000);
   });
 
+  const globalHotkeys: Record<string, () => void> = {
+    f: () => els.fullscreen.click(),
+    t: () => els.themeToggle.click(),
+    q: () => els.qualityToggle.click(),
+    l: () => showLunar('moon'),
+    p: () => must<HTMLButtonElement>('snapshot').click(),
+    r: () => showLunar('globe'),
+  };
+  const layerHotkeys: Record<string, () => void> = {
+    u: () => toggleLayer('aurora'),
+    j: () => toggleLayer('flights'),
+    e: () => toggleLayer('quakes'),
+    v: () => toggleLayer('radar'),
+  };
   window.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || modelViewer.isOpen() || surfaceImagery.isOpen() || solarViewer.isOpen() || tonight.isOpen()) return;
     const target = event.target as HTMLElement | null;
@@ -2135,35 +2149,14 @@ export async function startApp(): Promise<void> {
       if (playing && speed !== 1) followNow = false;
       paintChrome();
     }
-    if (event.key === 'f' || event.key === 'F') {
-      els.fullscreen.click();
-    }
-    if (event.key === 't' || event.key === 'T') {
-      els.themeToggle.click();
-    }
-    if (event.key === 'q' || event.key === 'Q') {
-      els.qualityToggle.click();
-    }
+    runKeyAction(event.key, globalHotkeys);
     const sceneId = SCENE_HOTKEYS[event.key.toLowerCase()];
     if (sceneId) sceneToggles.toggle(sceneId);
-    if (event.key === 'l' || event.key === 'L') {
-      showLunar('moon');
-    }
-    if (event.key === 'p' || event.key === 'P') {
-      must<HTMLButtonElement>('snapshot').click();
-    }
     if (rotateKey && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
       els.autoRotate.click();
     }
-    if (event.key === 'r' || event.key === 'R') {
-      showLunar('globe');
-    }
     if (!event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      const key = event.key.toLowerCase();
-      if (key === 'u') toggleLayer('aurora');
-      if (key === 'j') toggleLayer('flights');
-      if (key === 'e') toggleLayer('quakes');
-      if (key === 'v') toggleLayer('radar');
+      runKeyAction(event.key, layerHotkeys);
     }
     if (/^[1-9]$/.test(event.key) && earth) {
       const slot = `orbit-watch-view-${event.key}`;

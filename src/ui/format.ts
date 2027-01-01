@@ -160,3 +160,14 @@ export function createTogglePrefs<K extends string>(specs: ReadonlyArray<ToggleP
     },
   };
 }
+
+export function setPressed(el: Pick<Element, 'setAttribute'>, active: boolean): void {
+  el.setAttribute('aria-pressed', String(active));
+}
+
+export function runKeyAction(key: string, table: Readonly<Record<string, () => void>>): boolean {
+  const fn = table[key.toLowerCase()];
+  if (!fn) return false;
+  fn();
+  return true;
+}
