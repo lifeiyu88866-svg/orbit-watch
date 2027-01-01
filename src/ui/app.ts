@@ -17,7 +17,7 @@ import type { ApproachEvent } from '../orbit/screening';
 import { sanitizeWatchlist, toggleWatchlist } from './watchlist';
 import { parsePrefs, serializePrefs } from './prefs-io';
 import type { ObservationPlan } from '../orbit/plan';
-import { propagate } from '../orbit/sgp4';
+import { gstime, propagate } from '../orbit/sgp4';
 import { runScreening, separationSeries } from '../orbit/screening';
 import { ScreeningClient } from '../orbit/screening-client';
 import { ShellClient } from '../orbit/shell-client';
@@ -725,13 +725,20 @@ export async function startApp(): Promise<void> {
     return ids;
   };
 
+  let lastGmstMs = NaN;
+  let lastGmst = 0;
   const propOne = (id: number, date: Date) => {
     const satrec = catalog.satrecFor(id);
     if (!satrec) {
       states.delete(id);
       return;
     }
-    const state = propagateState(satrec, date);
+    const ms = date.getTime();
+    if (ms !== lastGmstMs) {
+      lastGmstMs = ms;
+      lastGmst = gstime(date);
+    }
+    const state = propagateState(satrec, date, lastGmst);
     if (state) states.set(id, state);
     else states.delete(id);
   };

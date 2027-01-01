@@ -35,11 +35,11 @@ export function satrecFromOmm(omm: Omm): SatRec {
   return json2satrec(omm as OMMJsonObject);
 }
 
-export function propagateState(satrec: SatRec, date: Date): StateVector | null {
+export function propagateState(satrec: SatRec, date: Date, gmst = gstime(date)): StateVector | null {
   const pv = propagate(satrec, date);
   if (!pv || !isVec(pv.position) || !isVec(pv.velocity)) return null;
   if (satrec.error) return null;
-  const geo = eciToGeodetic(pv.position, gstime(date));
+  const geo = eciToGeodetic(pv.position, gmst);
   const altKm = geo.height;
   if (!Number.isFinite(altKm) || altKm < -10) return null;
   return {

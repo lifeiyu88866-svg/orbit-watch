@@ -12,6 +12,9 @@ export function safeProxyTarget(
 ): string | null;
 export function decodePathname(rawPathname: string): string | null;
 export function isAllowedExternalUrl(rawUrl: string): boolean;
+export const CSP_POLICY: string;
+export function isTruthyEnvFlag(value: unknown): boolean;
+export function buildSecurityHeaders(env?: Record<string, string | undefined>): Record<string, string>;
 export interface GzipCache {
   get(key: string, version: string): Buffer | null;
   set(key: string, version: string, buffer: Buffer): void;

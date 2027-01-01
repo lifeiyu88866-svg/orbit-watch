@@ -3,7 +3,7 @@ import { binDensity } from './density';
 import { runForecast, runPlan, type PlanInputItem, type RunPlanOptions } from './plan-run';
 import { propagateState, satrecFromOmm } from './propagate';
 import type { Omm } from '../types';
-import type { SatRec } from './sgp4';
+import { gstime, type SatRec } from './sgp4';
 
 interface ScreenRequest {
   type: 'screen';
@@ -56,9 +56,10 @@ self.onmessage = (event: MessageEvent<ScreenRequest | DensityInit | DensityReque
     try {
       if (message.gen !== densityGen) throw new Error('density catalog not initialized');
       const date = new Date(message.timeMs);
+      const gmst = gstime(date);
       const positions: { lat: number; lon: number }[] = [];
       for (const record of densityRecords) {
-        const state = propagateState(record, date);
+        const state = propagateState(record, date, gmst);
         if (state) positions.push({ lat: state.latDeg, lon: state.lonDeg });
       }
       const catalogCount = positions.length;

@@ -106,6 +106,37 @@ export function isAllowedExternalUrl(rawUrl) {
   }
 }
 
+export const CSP_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "worker-src 'self' blob:",
+  "img-src 'self' data: blob: https://tilecache.rainviewer.com https://server.arcgisonline.com https://www.ign.es https://service.pdok.nl https://wmts.geo.admin.ch https://unpkg.com",
+  "connect-src 'self' blob: https://celestrak.org https://services.swpc.noaa.gov https://api.open-meteo.com https://api.rainviewer.com https://tilecache.rainviewer.com https://earthquake.usgs.gov https://opensky-network.org https://ipapi.co https://ipwho.is https://nominatim.openstreetmap.org https://network.satnogs.org https://server.arcgisonline.com https://www.ign.es https://service.pdok.nl https://wmts.geo.admin.ch https://asc-planetarynames-data.s3.us-west-2.amazonaws.com https://unpkg.com",
+  "font-src 'self' data:",
+  "media-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+export function isTruthyEnvFlag(value) {
+  return /^(1|true|yes|on)$/i.test(String(value ?? '').trim());
+}
+
+export function buildSecurityHeaders(env = {}) {
+  const cspHeader = isTruthyEnvFlag(env.CSP_ENFORCE)
+    ? 'content-security-policy'
+    : 'content-security-policy-report-only';
+  return {
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    'x-frame-options': 'DENY',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=(self), payment=(), usb=()',
+    [cspHeader]: CSP_POLICY,
+  };
+}
+
 /** Small bounded LRU cache for gzipped static assets so repeat requests avoid sync zlib work. */
 export function createGzipCache(maxEntries = 64, maxBytes = 16 * 1024 * 1024) {
   const entries = new Map();

@@ -2089,10 +2089,16 @@ export class EarthView {
     if (!this.composer) {
       this.composer = new EffectComposer(this.renderer);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
+      const bloomW = Math.max(1, Math.floor((this.canvas.clientWidth || 1280) / 2));
+      const bloomH = Math.max(1, Math.floor((this.canvas.clientHeight || 800) / 2));
       const bloom = new UnrealBloomPass(
-        new THREE.Vector2(this.canvas.clientWidth || 1280, this.canvas.clientHeight || 800),
+        new THREE.Vector2(bloomW, bloomH),
         0.55, 0.65, 0.82,
       );
+      const resizeBloom = bloom.setSize.bind(bloom);
+      bloom.setSize = (w: number, h: number) => {
+        resizeBloom(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
+      };
       this.composer.addPass(bloom);
       const vignette = new ShaderPass({
         uniforms: { tDiffuse: { value: null } },

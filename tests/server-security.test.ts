@@ -2,12 +2,15 @@ import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   APP_VERSION,
+  buildSecurityHeaders,
   cacheControlFor,
   contentTypeFor,
   createGzipCache,
+  CSP_POLICY,
   decodePathname,
   isAllowedExternalUrl,
   isCompressibleType,
+  isTruthyEnvFlag,
   safeProxyTarget,
 } from '../server/http-utils.mjs';
 import { unzipText } from '../server/legacy.mjs';
@@ -106,6 +109,35 @@ describe('server HTTP and security helpers', () => {
     expect(cache.size()).toBe(1);
     expect(cache.get('a', 'v1')).toBeNull();
     expect(cache.get('b', 'v1')?.toString()).toBe('5678');
+  });
+
+  it('switches CSP between Report-Only (default) and enforced mode via CSP_ENFORCE', () => {
+    expect(isTruthyEnvFlag(undefined)).toBe(false);
+    expect(isTruthyEnvFlag('0')).toBe(false);
+    expect(isTruthyEnvFlag('false')).toBe(false);
+    expect(isTruthyEnvFlag('1')).toBe(true);
+    expect(isTruthyEnvFlag('TRUE')).toBe(true);
+
+    const reportOnly = buildSecurityHeaders({});
+    expect(reportOnly['content-security-policy-report-only']).toBe(CSP_POLICY);
+    expect(reportOnly['content-security-policy']).toBeUndefined();
+
+    const enforced = buildSecurityHeaders({ CSP_ENFORCE: '1' });
+    expect(enforced['content-security-policy']).toBe(CSP_POLICY);
+    expect(enforced['content-security-policy-report-only']).toBeUndefined();
+  });
+
+  it('removes non-runtime CSP origins while preserving required live sources', () => {
+    expect(CSP_POLICY).not.toContain('pnoa.ign.es');
+    expect(CSP_POLICY).not.toContain('ssd-api.jpl.nasa.gov');
+    expect(CSP_POLICY).toContain("'wasm-unsafe-eval'");
+    expect(CSP_POLICY).toContain('https://www.ign.es');
+    expect(CSP_POLICY).toContain('https://service.pdok.nl');
+    expect(CSP_POLICY).toContain('https://wmts.geo.admin.ch');
+    expect(CSP_POLICY).toContain('https://tilecache.rainviewer.com');
+    expect(CSP_POLICY).toContain('https://network.satnogs.org');
+    expect(CSP_POLICY).toContain('https://asc-planetarynames-data.s3.us-west-2.amazonaws.com');
+    expect(CSP_POLICY).toContain('https://unpkg.com');
   });
 });
 
