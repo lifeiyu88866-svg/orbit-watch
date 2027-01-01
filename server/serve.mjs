@@ -1,5 +1,5 @@
 /**
- * Serves the production build and proxies Nominatim with an identifying User-Agent.
+ * Serves the production build and proxies Nominatim/SatNOGS with an identifying User-Agent.
  * Chrome and Edge on Windows can open http://127.0.0.1:4173
  */
 import http from 'node:http';
@@ -7,65 +7,99 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import {
+  APP_VERSION,
+  cacheControlFor,
+  contentTypeFor,
+  createGzipCache,
+  decodePathname,
+  isCompressibleType,
+  safeProxyTarget,
+} from './http-utils.mjs';
 import { legacyTextCached } from './legacy.mjs';
 import { serveMp4 } from './media.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
 const port = Number(process.env.PORT || 4173);
-const types = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.png': 'image/png',
-  '.webp': 'image/webp',
-  '.ico': 'image/x-icon',
-  '.txt': 'text/plain; charset=utf-8',
-};
-const compressible = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt']);
+const PROXY_TIMEOUT_MS = 15_000;
+const gzipCache = createGzipCache(64);
+const BASE_HEADERS = { 'x-content-type-options': 'nosniff' };
 
-function send(req, res, status, body, headers) {
+function send(req, res, status, body, headers, cacheKey, cacheVersion) {
   const buffer = Buffer.isBuffer(body) ? body : Buffer.from(body);
   const type = headers['content-type'] || '';
-  const ext = Object.keys(types).find((key) => types[key] === type) || '';
   const acceptsGzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
-  if (acceptsGzip && buffer.length > 1024 && compressible.has(ext)) {
-    const gzipped = gzipSync(buffer);
+  const merged = { ...BASE_HEADERS, ...headers };
+  if (acceptsGzip && buffer.length > 1024 && isCompressibleType(type)) {
+    let gzipped = cacheKey && cacheVersion ? gzipCache.get(cacheKey, cacheVersion) : null;
+    if (!gzipped) {
+      gzipped = gzipSync(buffer);
+      if (cacheKey && cacheVersion) gzipCache.set(cacheKey, cacheVersion, gzipped);
+    }
     res.writeHead(status, {
-      ...headers,
+      ...merged,
       'content-encoding': 'gzip',
       'content-length': gzipped.length,
       vary: 'accept-encoding',
     });
-    res.end(gzipped);
+    if (req.method === 'HEAD') res.end();
+    else res.end(gzipped);
     return;
   }
-  res.writeHead(status, { ...headers, 'content-length': buffer.length });
-  res.end(buffer);
+  res.writeHead(status, { ...merged, 'content-length': buffer.length });
+  if (req.method === 'HEAD') res.end();
+  else res.end(buffer);
+}
+
+async function proxyJson(req, res, target, userAgent) {
+  try {
+    const upstream = await fetch(target, {
+      headers: {
+        'User-Agent': userAgent,
+        Accept: 'application/json',
+        ...(target.includes('nominatim.openstreetmap.org') ? { 'Accept-Language': 'zh,en' } : {}),
+      },
+      signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
+    });
+    const body = Buffer.from(await upstream.arrayBuffer());
+    send(req, res, upstream.status, body, {
+      'content-type': upstream.headers.get('content-type') || 'application/json',
+    });
+  } catch (error) {
+    const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+    send(
+      req,
+      res,
+      timedOut ? 504 : 502,
+      timedOut ? 'upstream timeout' : 'upstream unavailable',
+      { 'content-type': 'text/plain; charset=utf-8' },
+    );
+  }
 }
 
 const server = http.createServer(async (req, res) => {
   try {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { ...BASE_HEADERS, allow: 'GET, HEAD' }).end('method not allowed');
+      return;
+    }
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     if (url.pathname.startsWith('/api/satnogs/')) {
-      const target = 'https://network.satnogs.org' + url.pathname.replace(/^\/api\/satnogs/, '') + url.search;
-      const upstream = await fetch(target, {
-        headers: {
-          'User-Agent': 'ORBIT-WATCH/3.9 (educational satellite monitor)',
-          Accept: 'application/json',
-        },
-      });
-      const body = Buffer.from(await upstream.arrayBuffer());
-      send(req, res, upstream.status, body, {
-        'content-type': upstream.headers.get('content-type') || 'application/json',
-      });
+      const target = safeProxyTarget(url.pathname, url.search, '/api/satnogs/', 'https://network.satnogs.org');
+      if (!target) {
+        res.writeHead(400, BASE_HEADERS).end('invalid proxy path');
+        return;
+      }
+      await proxyJson(req, res, target, `ORBIT-WATCH/${APP_VERSION} (educational satellite monitor)`);
       return;
     }
     if (url.pathname.startsWith('/api/legacy/')) {
-      const slug = decodeURIComponent(url.pathname.slice('/api/legacy/'.length)).replace(/\.txt$/, '');
+      const decoded = decodePathname(url.pathname.slice('/api/legacy/'.length));
+      if (decoded === null) {
+        res.writeHead(400, BASE_HEADERS).end('invalid archive path');
+        return;
+      }
+      const slug = decoded.replace(/\.txt$/, '');
       try {
         const { text, cached } = await legacyTextCached(slug);
         send(req, res, 200, text, {
@@ -76,62 +110,75 @@ const server = http.createServer(async (req, res) => {
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : 'legacy fetch failed';
-        res.writeHead(502).end(message);
+        const status = message === 'invalid archive name' ? 400 : 502;
+        res.writeHead(status, BASE_HEADERS).end(message);
       }
       return;
     }
     if (url.pathname.startsWith('/api/nominatim/')) {
-      const target =
-        'https://nominatim.openstreetmap.org' +
-        url.pathname.replace(/^\/api\/nominatim/, '') +
-        url.search;
-      const upstream = await fetch(target, {
-        headers: {
-          'User-Agent': 'ORBIT-WATCH/3.9 (educational satellite pass predictor)',
-          Accept: 'application/json',
-          'Accept-Language': 'zh,en',
-        },
-      });
-      const body = Buffer.from(await upstream.arrayBuffer());
-      send(req, res, upstream.status, body, {
-        'content-type': upstream.headers.get('content-type') || 'application/json',
-      });
+      const target = safeProxyTarget(
+        url.pathname,
+        url.search,
+        '/api/nominatim/',
+        'https://nominatim.openstreetmap.org',
+      );
+      if (!target) {
+        res.writeHead(400, BASE_HEADERS).end('invalid proxy path');
+        return;
+      }
+      await proxyJson(req, res, target, `ORBIT-WATCH/${APP_VERSION} (educational satellite pass predictor)`);
       return;
     }
-    let rel = decodeURIComponent(url.pathname);
+    const decoded = decodePathname(url.pathname);
+    if (decoded === null) {
+      res.writeHead(400, BASE_HEADERS).end('invalid path');
+      return;
+    }
+    let rel = decoded;
     if (rel.endsWith('/')) rel += 'index.html';
     if (rel === '/') rel = '/index.html';
     const file = path.normalize(path.join(root, rel));
     if (file !== root && !file.startsWith(root + path.sep)) {
-      res.writeHead(403).end('forbidden');
+      res.writeHead(403, BASE_HEADERS).end('forbidden');
       return;
     }
-    if (path.extname(file) === '.mp4') {
+    if (path.extname(file).toLowerCase() === '.mp4') {
       serveMp4(req, res, file);
       return;
     }
-    fs.readFile(file, (error, data) => {
-      if (error) {
-        res.writeHead(404).end('not found');
+    fs.stat(file, (statError, info) => {
+      if (statError || !info.isFile()) {
+        res.writeHead(404, BASE_HEADERS).end('not found');
         return;
       }
-      // Vite asset filenames carry a content hash; data/textures change rarely.
-      const cacheControl = rel.startsWith('/assets/')
-        ? 'public, max-age=31536000, immutable'
-        : rel.startsWith('/data/') || rel.startsWith('/textures/')
-          ? 'public, max-age=3600'
-          : 'no-cache';
-      send(req, res, 200, data, {
-        'content-type': types[path.extname(file)] || 'application/octet-stream',
-        'cache-control': cacheControl,
+      fs.readFile(file, (error, data) => {
+        if (error) {
+          res.writeHead(404, BASE_HEADERS).end('not found');
+          return;
+        }
+        const version = `${info.size}:${info.mtimeMs}`;
+        send(
+          req,
+          res,
+          200,
+          data,
+          {
+            'content-type': contentTypeFor(file),
+            'cache-control': cacheControlFor(rel),
+          },
+          file,
+          version,
+        );
       });
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'error';
-    res.writeHead(500).end(message);
+    res.writeHead(500, BASE_HEADERS).end(message);
   }
 });
 
 server.listen(port, '127.0.0.1', () => {
-  console.log(`ORBIT WATCH http://127.0.0.1:${server.address().port}`);
+  const addr = server.address();
+  const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+  console.log(`ORBIT WATCH http://127.0.0.1:${actualPort}`);
 });

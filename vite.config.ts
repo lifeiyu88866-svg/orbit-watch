@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
+import { APP_VERSION, decodePathname } from './server/http-utils.mjs';
 import { legacyTextCached } from './server/legacy.mjs';
 
 function legacyArchivePlugin(): Plugin {
@@ -13,17 +14,31 @@ function legacyArchivePlugin(): Plugin {
           next();
           return;
         }
-        const slug = decodeURIComponent(path.slice('/api/legacy/'.length)).replace(/\.txt$/, '');
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.statusCode = 405;
+          res.setHeader('allow', 'GET, HEAD');
+          res.end('method not allowed');
+          return;
+        }
+        const decoded = decodePathname(path.slice('/api/legacy/'.length));
+        if (decoded === null) {
+          res.statusCode = 400;
+          res.end('invalid archive path');
+          return;
+        }
+        const slug = decoded.replace(/\.txt$/, '');
         void legacyTextCached(slug)
           .then(({ text, cached }) => {
             res.statusCode = 200;
             res.setHeader('content-type', 'text/plain; charset=utf-8');
+            res.setHeader('x-content-type-options', 'nosniff');
             res.setHeader('x-orbit-cache', cached ? 'hit' : 'miss');
-            res.end(text);
+            res.end(req.method === 'HEAD' ? undefined : text);
           })
           .catch((error: unknown) => {
-            res.statusCode = 502;
-            res.end(error instanceof Error ? error.message : 'legacy fetch failed');
+            const message = error instanceof Error ? error.message : 'legacy fetch failed';
+            res.statusCode = message === 'invalid archive name' ? 400 : 502;
+            res.end(message);
           });
       });
     },
@@ -72,7 +87,7 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/satnogs/, ''),
         headers: {
-          'User-Agent': 'ORBIT-WATCH/2.0 (educational satellite monitor)',
+          'User-Agent': `ORBIT-WATCH/${APP_VERSION} (educational satellite monitor)`,
           Accept: 'application/json',
         },
       },
@@ -81,7 +96,7 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/nominatim/, ''),
         headers: {
-          'User-Agent': 'ORBIT-WATCH/1.0 (educational satellite pass predictor)',
+          'User-Agent': `ORBIT-WATCH/${APP_VERSION} (educational satellite pass predictor)`,
           Accept: 'application/json',
           'Accept-Language': 'zh,en',
         },

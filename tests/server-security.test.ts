@@ -1,0 +1,105 @@
+import { deflateRawSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import {
+  APP_VERSION,
+  cacheControlFor,
+  contentTypeFor,
+  createGzipCache,
+  decodePathname,
+  isAllowedExternalUrl,
+  isCompressibleType,
+  safeProxyTarget,
+} from '../server/http-utils.mjs';
+import { unzipText } from '../server/legacy.mjs';
+
+function makeZip(payload: Buffer, method: 0 | 8 = 0, name = 'test.txt') {
+  const nameBuf = Buffer.from(name, 'utf8');
+  const data = method === 8 ? deflateRawSync(payload) : payload;
+  const header = Buffer.alloc(30);
+  header.writeUInt32LE(0x04034b50, 0);
+  header.writeUInt16LE(0, 6);
+  header.writeUInt16LE(method, 8);
+  header.writeUInt32LE(data.length, 18);
+  header.writeUInt32LE(payload.length, 22);
+  header.writeUInt16LE(nameBuf.length, 26);
+  header.writeUInt16LE(0, 28);
+  return Buffer.concat([header, nameBuf, data]);
+}
+
+describe('server HTTP and security helpers', () => {
+  it('exposes the package version consistently', () => {
+    expect(APP_VERSION).toMatch(/^\d+\.\d+\.\d+/);
+  });
+
+  it('maps asset MIME types and compressibility accurately', () => {
+    expect(contentTypeFor('/models/iss.glb')).toBe('model/gltf-binary');
+    expect(contentTypeFor('/manifest.webmanifest')).toBe('application/manifest+json; charset=utf-8');
+    expect(contentTypeFor('/assets/app.JS')).toBe('text/javascript; charset=utf-8');
+    expect(contentTypeFor('/unknown.bin')).toBe('application/octet-stream');
+    expect(isCompressibleType(contentTypeFor('/assets/app.js'))).toBe(true);
+    expect(isCompressibleType(contentTypeFor('/models/iss.glb'))).toBe(false);
+    expect(isCompressibleType(contentTypeFor('/textures/earth.webp'))).toBe(false);
+  });
+
+  it('caches immutable bundles and static models/textures/data', () => {
+    expect(cacheControlFor('/assets/index-123.js')).toBe('public, max-age=31536000, immutable');
+    expect(cacheControlFor('/models/iss.glb')).toBe('public, max-age=3600');
+    expect(cacheControlFor('/textures/earth-day.jpg')).toBe('public, max-age=3600');
+    expect(cacheControlFor('/data/cities.json')).toBe('public, max-age=3600');
+    expect(cacheControlFor('/index.html')).toBe('no-cache');
+    expect(cacheControlFor('/sw.js')).toBe('no-cache');
+  });
+
+  it('prevents proxy path confusion and origin escapes', () => {
+    expect(
+      safeProxyTarget('/api/satnogs/api/stations/', '?status=2', '/api/satnogs/', 'https://network.satnogs.org'),
+    ).toBe('https://network.satnogs.org/api/stations/?status=2');
+    expect(
+      safeProxyTarget('/api/satnogs//evil.example/x', '', '/api/satnogs/', 'https://network.satnogs.org'),
+    ).toBeNull();
+    expect(
+      safeProxyTarget('/api/satnogs/\\evil.example', '', '/api/satnogs/', 'https://network.satnogs.org'),
+    ).toBeNull();
+    expect(
+      safeProxyTarget('/other/path', '', '/api/satnogs/', 'https://network.satnogs.org'),
+    ).toBeNull();
+  });
+
+  it('handles malformed percent-encoding gracefully', () => {
+    expect(decodePathname('/assets/ok%20file.js')).toBe('/assets/ok file.js');
+    expect(decodePathname('/%E0%A4%A')).toBeNull();
+  });
+
+  it('allows only http and https external URLs in Electron', () => {
+    expect(isAllowedExternalUrl('https://celestrak.org/')).toBe(true);
+    expect(isAllowedExternalUrl('http://127.0.0.1:4173/')).toBe(true);
+    expect(isAllowedExternalUrl('file:///etc/passwd')).toBe(false);
+    expect(isAllowedExternalUrl('javascript:alert(1)')).toBe(false);
+    expect(isAllowedExternalUrl('not a url')).toBe(false);
+  });
+
+  it('evicts oldest entries and invalidates version changes in gzip cache', () => {
+    const cache = createGzipCache(2);
+    cache.set('a', 'v1', Buffer.from('a1'));
+    cache.set('b', 'v1', Buffer.from('b1'));
+    expect(cache.get('a', 'v1')?.toString()).toBe('a1');
+    cache.set('c', 'v1', Buffer.from('c1'));
+    expect(cache.size()).toBe(2);
+    expect(cache.get('b', 'v1')).toBeNull();
+    expect(cache.get('a', 'v2')).toBeNull();
+  });
+});
+
+describe('legacy archive unzip guards', () => {
+  it('reads valid stored and deflated zip entries', () => {
+    expect(unzipText(makeZip(Buffer.from('hello orbit', 'utf8'), 0))).toBe('hello orbit');
+    expect(unzipText(makeZip(Buffer.from('hello deflated', 'utf8'), 8))).toBe('hello deflated');
+  });
+
+  it('rejects short, non-zip, and truncated buffers cleanly', () => {
+    expect(() => unzipText(Buffer.from('tiny'))).toThrow('not a zip');
+    expect(() => unzipText(Buffer.alloc(40))).toThrow('not a zip');
+    const valid = makeZip(Buffer.from('hello orbit', 'utf8'), 0);
+    expect(() => unzipText(valid.subarray(0, valid.length - 3))).toThrow('truncated zip');
+  });
+});

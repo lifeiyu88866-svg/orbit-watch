@@ -1,0 +1,20 @@
+export const APP_VERSION: string;
+export const MIME_TYPES: Record<string, string>;
+export const COMPRESSIBLE_EXTS: Set<string>;
+export function contentTypeFor(filePath: string): string;
+export function isCompressibleType(contentType: string): boolean;
+export function cacheControlFor(relativePath: string): string;
+export function safeProxyTarget(
+  pathname: string,
+  search: string,
+  prefix: string,
+  baseOrigin: string,
+): string | null;
+export function decodePathname(rawPathname: string): string | null;
+export function isAllowedExternalUrl(rawUrl: string): boolean;
+export interface GzipCache {
+  get(key: string, version: string): Buffer | null;
+  set(key: string, version: string, buffer: Buffer): void;
+  size(): number;
+}
+export function createGzipCache(maxEntries?: number): GzipCache;

@@ -1,4 +1,5 @@
 import { app, BrowserWindow, shell } from 'electron';
+import { isAllowedExternalUrl } from '../server/http-utils.mjs';
 
 const PORT = 41739;
 process.env.PORT = String(PORT);
@@ -13,7 +14,7 @@ async function createWindow() {
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url);
+    if (isAllowedExternalUrl(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
   await win.loadURL(`http://127.0.0.1:${PORT}/`);
