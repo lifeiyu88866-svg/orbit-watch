@@ -70,6 +70,13 @@ export default defineConfig({
         // Keep the big stable libraries in their own chunks so app updates
         // do not invalidate them in the browser cache.
         manualChunks(id) {
+          if (
+            id.includes('node_modules/three/examples/jsm/loaders/') ||
+            id.includes('node_modules/three/examples/jsm/libs/meshopt_decoder') ||
+            id.includes('node_modules/three/examples/jsm/environments/')
+          ) {
+            return undefined;
+          }
           if (id.includes('node_modules/three')) return 'three';
           if (id.includes('node_modules/satellite.js')) return 'satellite';
           return undefined;

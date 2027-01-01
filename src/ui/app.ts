@@ -387,6 +387,7 @@ export async function startApp(): Promise<void> {
   let starlinkLon = new Float32Array();
   let starlinkAlt = new Float32Array();
   let starlinkReady = new Uint8Array();
+  let starlinkXyz = new Float32Array();
   let starlinkCursor = 0;
   let starlinkError: string | null = null;
   let starlinkPhase: 'idle' | 'loading' | 'success' | 'failure' | 'cached' = 'idle';
@@ -3439,6 +3440,7 @@ export async function startApp(): Promise<void> {
     if (resumeShell || (!globeCovered && !shellEnabled && shellApplied !== null)) {
       // Keep the catalog live while waiting for fresh shell coordinates.
       starlinkReady.fill(0);
+      starlinkXyz.fill(0);
       invalidateShellMap();
       if (densityOn) els.distro.getContext('2d')?.clearRect(0, 0, els.distro.width, els.distro.height);
       shellApplied = null;
@@ -3461,15 +3463,15 @@ export async function startApp(): Promise<void> {
         starlinkAlt[index] = state.altKm;
         starlinkReady[index] = 1;
       }
-      const xyz = new Float32Array(starlinkIds.length * 3);
+      if (starlinkXyz.length !== starlinkIds.length * 3) starlinkXyz = new Float32Array(starlinkIds.length * 3);
       for (let i = 0; i < starlinkIds.length; i += 1) {
         if (!starlinkReady[i]) continue;
         const scene = latLonAltToScene(starlinkLat[i], starlinkLon[i], starlinkAlt[i]);
-        xyz[i * 3] = scene.x;
-        xyz[i * 3 + 1] = scene.y;
-        xyz[i * 3 + 2] = scene.z;
+        starlinkXyz[i * 3] = scene.x;
+        starlinkXyz[i * 3 + 1] = scene.y;
+        starlinkXyz[i * 3 + 2] = scene.z;
       }
-      earth?.setShellPositions(xyz, starlinkIncl);
+      earth?.setShellPositions(starlinkXyz, starlinkIncl);
       shellApplied = simMs;
     }
     if (now - lastCountAt > 200) {

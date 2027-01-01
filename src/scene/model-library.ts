@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export interface ModelInfo {
   id: string;
@@ -47,13 +46,28 @@ export function spacecraftModelFor(noradId: number, name = ''): SpacecraftId {
 
 export type ModelAssetId = ModelId | 'iss-preview';
 
-const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+let loaderTask: Promise<GLTFLoader> | null = null;
 const assets = new Map<ModelAssetId, Promise<THREE.Group>>();
+
+function getLoader(): Promise<GLTFLoader> {
+  if (!loaderTask) {
+    loaderTask = Promise.all([
+      import('three/addons/loaders/GLTFLoader.js'),
+      import('three/addons/libs/meshopt_decoder.module.js'),
+    ])
+      .then(([{ GLTFLoader: Loader }, { MeshoptDecoder }]) => new Loader().setMeshoptDecoder(MeshoptDecoder))
+      .catch((error) => {
+        loaderTask = null;
+        throw error;
+      });
+  }
+  return loaderTask;
+}
 
 export async function loadModel(id: ModelAssetId): Promise<THREE.Group> {
   let task = assets.get(id);
   if (!task) {
-    task = loader.loadAsync(`/models/${id}.glb?v=2`).then(({ scene }) => scene).catch((error) => {
+    task = getLoader().then((loader) => loader.loadAsync(`/models/${id}.glb?v=2`)).then(({ scene }) => scene).catch((error) => {
       assets.delete(id);
       throw error;
     });

@@ -588,6 +588,7 @@ export class EarthView {
   private readonly canvas: HTMLCanvasElement;
   private readonly stage: HTMLElement;
   private readonly sunDir = new THREE.Vector3(1, 0.2, 0.4);
+  private readonly tempEye = new THREE.Vector3();
   private readonly earthMat: THREE.ShaderMaterial;
   private readonly earthSurface: THREE.Mesh;
   private earthDetailStarted = false;
@@ -2022,7 +2023,7 @@ export class EarthView {
       if (this.sitePin) {
         // CSS labels have no depth test. Withdraw the ring before the limb.
         const site = this.sitePin.position;
-        const eye = this.moon.worldToLocal(this.camera.position.clone()).sub(site).normalize();
+        const eye = this.moon.worldToLocal(this.tempEye.copy(this.camera.position)).sub(site).normalize();
         this.sitePin.visible = site.dot(eye) > .2 * site.length();
         this.moonLabel.visible = !this.sitePin.visible;
       }
