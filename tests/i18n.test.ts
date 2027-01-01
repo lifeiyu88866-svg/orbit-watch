@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ensureLanguage, isLanguageLoaded, LANGS, translate } from '../src/i18n';
+import { ensureLanguage, isLanguageLoaded, LANGS, translate, type I18nKey } from '../src/i18n';
+import ja from '../src/i18n-locales/ja';
+import ko from '../src/i18n-locales/ko';
+import ru from '../src/i18n-locales/ru';
+import es from '../src/i18n-locales/es';
+import pt from '../src/i18n-locales/pt';
+import fr from '../src/i18n-locales/fr';
 
 describe('i18n tables', () => {
   it('keeps en and zh built in and loads extra locales on demand', async () => {
@@ -39,5 +45,30 @@ describe('i18n tables', () => {
     });
     expect(second).toBe(true);
     expect(attempts).toBe(2);
+  });
+
+  it('keeps all 8 locales non-empty, leak-free, and placeholder-aligned with en', () => {
+    const extras = { ja, ko, ru, es, pt, fr } as const;
+    const keys = Object.keys(ja) as I18nKey[];
+    expect(keys.length).toBeGreaterThan(150);
+    const placeholders = (text: string) =>
+      [...text.matchAll(/\{[a-zA-Z0-9_]+\}/g)].map((m) => m[0]).sort().join(',');
+
+    for (const key of keys) {
+      const enText = translate('en', key);
+      const enPh = placeholders(enText);
+      for (const lang of ['zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const) {
+        const value = lang === 'zh' ? translate('zh', key) : extras[lang][key];
+        expect(typeof value, `${lang}.${key}`).toBe('string');
+        expect(value.trim().length, `${lang}.${key} empty`).toBeGreaterThan(0);
+        expect(value, `${lang}.${key} leak`).not.toMatch(/undefined|NaN|\[object /);
+        expect(placeholders(value), `${lang}.${key} placeholders`).toBe(enPh);
+      }
+    }
+
+    for (const [lang, table] of Object.entries(extras)) {
+      expect(table.passTitle, `${lang}.passTitle`).not.toBe(translate('en', 'passTitle'));
+      expect(Object.keys(table).length, `${lang} key count`).toBe(keys.length);
+    }
   });
 });
