@@ -265,3 +265,75 @@ export async function loadLegacyArchive(
     }
   }
 }
+
+export interface LegacyReportOptions {
+  load: LegacyLoad;
+  ordered: TleSet[];
+  lang: string;
+  currentOrigin: string;
+  currentEpochMs: number;
+  currentInclinationDeg: number;
+  formatUtc: (ms: number) => string;
+  formatNumber: (value: number, digits: number) => string;
+}
+
+export function formatLegacyArchiveReport(options: LegacyReportOptions): string {
+  const {
+    load,
+    ordered,
+    lang,
+    currentOrigin,
+    currentEpochMs,
+    currentInclinationDeg,
+    formatUtc,
+    formatNumber,
+  } = options;
+  const compared = compareLegacySets(ordered[0], ordered[ordered.length - 1]);
+  const middle = ordered[Math.floor(ordered.length / 2)];
+  const summary = summarizeLegacySets(ordered);
+  const zh = lang === 'zh';
+  const lines = [
+    `${load.source}.`,
+    load.note,
+    zh
+      ? `名称：${load.name}。来源：${load.url}。状态：${load.origin}。`
+      : `Name: ${load.name}. Source: ${load.url}. Status: ${load.origin}.`,
+    zh
+      ? `共 ${ordered.length} 套根数。历元 ${formatUtc(ordered[0].epochMs)} 至 ${formatUtc(ordered[ordered.length - 1].epochMs)}。`
+      : `${ordered.length} element sets. Epochs ${formatUtc(ordered[0].epochMs)} through ${formatUtc(ordered[ordered.length - 1].epochMs)}.`,
+    zh
+      ? '公开历史档案到 2004 年左右为止，当前根数不在档案内。'
+      : 'The public legacy archive ends around 2004. The current element set is not part of this archive.',
+    zh
+      ? `最早一套 ${formatUtc(compared.older.epochMs)}：倾角 ${formatNumber(compared.older.inclinationDeg, 4)}°，偏心率 ${formatNumber(compared.older.eccentricity, 7)}，平均运动 ${formatNumber(compared.older.meanMotion, 8)} rev/day。`
+      : `First set ${formatUtc(compared.older.epochMs)}: inclination ${formatNumber(compared.older.inclinationDeg, 4)}°, eccentricity ${formatNumber(compared.older.eccentricity, 7)}, mean motion ${formatNumber(compared.older.meanMotion, 8)} rev/day.`,
+    zh
+      ? `中间一套 ${formatUtc(middle.epochMs)}：倾角 ${formatNumber(middle.inclinationDeg, 4)}°，平均运动 ${formatNumber(middle.meanMotion, 8)} rev/day。`
+      : `Middle set ${formatUtc(middle.epochMs)}: inclination ${formatNumber(middle.inclinationDeg, 4)}°, mean motion ${formatNumber(middle.meanMotion, 8)} rev/day.`,
+    zh
+      ? `最晚一套 ${formatUtc(compared.newer.epochMs)}：倾角 ${formatNumber(compared.newer.inclinationDeg, 4)}°，偏心率 ${formatNumber(compared.newer.eccentricity, 7)}，平均运动 ${formatNumber(compared.newer.meanMotion, 8)} rev/day。`
+      : `Last set ${formatUtc(compared.newer.epochMs)}: inclination ${formatNumber(compared.newer.inclinationDeg, 4)}°, eccentricity ${formatNumber(compared.newer.eccentricity, 7)}, mean motion ${formatNumber(compared.newer.meanMotion, 8)} rev/day.`,
+    zh
+      ? `变化（最晚减最早）：倾角 ${formatNumber(compared.dInclinationDeg, 4)}°，偏心率 ${formatNumber(compared.dEccentricity, 7)}，平均运动 ${formatNumber(compared.dMeanMotion, 8)} rev/day。`
+      : `Change, last minus first: inclination ${formatNumber(compared.dInclinationDeg, 4)}°, eccentricity ${formatNumber(compared.dEccentricity, 7)}, mean motion ${formatNumber(compared.dMeanMotion, 8)} rev/day.`,
+    summary
+      ? zh
+        ? `全档案 ${summary.count} 套范围：倾角 ${formatNumber(summary.inclinationDeg.min, 4)}°–${formatNumber(summary.inclinationDeg.max, 4)}°，平均运动 ${formatNumber(summary.meanMotion.min, 8)}–${formatNumber(summary.meanMotion.max, 8)} rev/day，偏心率 ${formatNumber(summary.eccentricity.min, 7)}–${formatNumber(summary.eccentricity.max, 7)}。`
+        : `Archive-wide ranges over ${summary.count} sets: inclination ${formatNumber(summary.inclinationDeg.min, 4)}°–${formatNumber(summary.inclinationDeg.max, 4)}°, mean motion ${formatNumber(summary.meanMotion.min, 8)}–${formatNumber(summary.meanMotion.max, 8)} rev/day, eccentricity ${formatNumber(summary.eccentricity.min, 7)}–${formatNumber(summary.eccentricity.max, 7)}.`
+      : '',
+    zh ? '逐年首套（倾角 / 平均运动）：' : 'First set of each year (inclination / mean motion):',
+    ...yearlyFirstSets(ordered).map(({ year, set }) =>
+      `${year}: ${formatNumber(set.inclinationDeg, 4)}° / ${formatNumber(set.meanMotion, 8)} rev/day (${formatUtc(set.epochMs)})`),
+    compared.separationKm == null
+      ? zh
+        ? 'SGP4 无法把两套根数都推算到较晚历元，因此不显示位置差。'
+        : 'SGP4 could not propagate both sets at the later epoch, so no position separation is shown.'
+      : zh
+        ? `SGP4 ECI 位置差（较晚历元 ${formatUtc(compared.comparedAtMs)}）：${formatNumber(compared.separationKm, 1)} km。较早一套向前推算到该历元，较晚一套取其自身历元。这是两套历史根数之间的距离，不是碰撞最近距离。`
+        : `SGP4 ECI separation at the later epoch ${formatUtc(compared.comparedAtMs)}: ${formatNumber(compared.separationKm, 1)} km. The older set is propagated forward to that epoch; the newer set is at its own epoch. This is the distance between two historical element sets, not a collision miss distance.`,
+    zh
+      ? `当前 ${currentOrigin} 根数历元 ${formatUtc(currentEpochMs)}，倾角 ${formatNumber(currentInclinationDeg, 4)}°。该套不在历史档案内，不用作替代历史。`
+      : `Current ${currentOrigin} set epoch ${formatUtc(currentEpochMs)}, inclination ${formatNumber(currentInclinationDeg, 4)}°. That set is outside the legacy archive and is not used as a substitute history.`,
+  ];
+  return lines.join('\n');
+}

@@ -23,6 +23,7 @@ import { createCityLoader, loadCityIndexInWorker, nearestCity, resolveLocal, sug
 import { EXTRA_GROUPS, searchNominatim, type OsmPlace } from '../data/celestrak';
 import { Catalog, filterSatellites, type CatalogSort, type OrbitRegime } from '../data/catalog';
 import type { SatcatRecord } from '../data/library';
+import type { formatSatcatFields as FormatSatcatFieldsFn } from '../data/library';
 import type { GroundStation, StationLoad } from '../data/stations';
 import { formatGroupLoadStatus } from '../data/retry';
 import { CONSOLE_KEY, CONSOLE_MODULES, loadConsole, saveConsole, type ConsoleModule, type ConsoleState } from './console';
@@ -31,7 +32,7 @@ import type { drawDistribution as DrawDistributionFn, DistroPoint } from './dist
 import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } from '../data/status';
 import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, translate, type Lang } from '../i18n';
 import type { IpLocation } from '../data/ip-location';
-import { formatDuration, formatInstant, formatNumber, formatOffset , nextPassInMs, reminderDelayMs } from './format';
+import { formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset , nextPassInMs, reminderDelayMs } from './format';
 import type { Feed, FeedPoint } from '../data/point-feeds';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
@@ -44,7 +45,6 @@ import {
 } from './view-bar-math';
 import {
   buildOrbitSnapshot,
-  formatCompareReport,
   hasCompareChartData,
 } from './compare-panel';
 import {
@@ -69,6 +69,7 @@ import {
 import {
   RADAR_STALE_MS,
   createIdleScheduler,
+  createLatestSlot,
   createLazyLoader,
   loadChartsModule,
   loadCompareModule,
@@ -394,6 +395,7 @@ export async function startApp(): Promise<void> {
   let satcatFor = 0;
   let satcatState: 'idle' | 'live' | 'unavailable' = 'idle';
   let satcatError: string | null = null;
+  let formatSatcatFieldsFn: typeof FormatSatcatFieldsFn | null = null;
   let stationLoad: StationLoad | null = null;
   let stationsOn = false;
   let mapOn = false;
@@ -423,7 +425,7 @@ export async function startApp(): Promise<void> {
   let starlinkStatusText = '';
   let shellClient: ShellClient | null = null;
   let shellClientLoading = false;
-  let shellInitGen = 0;
+  const pendingShellOmm = createLatestSlot<Parameters<ShellClient['init']>[0]>();
   let screeningClient: ScreeningClient | null = null;
   let screeningClientPromise: Promise<ScreeningClient> | null = null;
   const ensureScreeningClient = (): Promise<ScreeningClient> => {
@@ -1213,7 +1215,6 @@ export async function startApp(): Promise<void> {
   let clockDateText = '';
   let clockDateFmt: Intl.DateTimeFormat | null = null;
   let clockFmtLocale = '';
-  const pad2 = (n: number) => String(n).padStart(2, '0');
   const paintClock = () => {
     const now = new Date();
     const locale = lang === 'zh' ? 'zh-CN' : lang;
@@ -1226,7 +1227,7 @@ export async function startApp(): Promise<void> {
       clockDateKey = dateKey;
       clockDateText = clockDateFmt.format(now);
     }
-    els.wallClock.textContent = `${clockDateText} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())} · UTC ${pad2(now.getUTCHours())}:${pad2(now.getUTCMinutes())}:${pad2(now.getUTCSeconds())}`;
+    els.wallClock.textContent = formatClockLine(now, clockDateText);
   };
   paintClock();
   const clockTimer = window.setInterval(paintClock, 1000);
@@ -2403,7 +2404,7 @@ export async function startApp(): Promise<void> {
     }
     const token = ++compareToken;
     void loadCompareModule()
-      .then(({ compareOrbits }) => {
+      .then(({ compareOrbits, formatCompareReport }) => {
         if (disposed || token !== compareToken) return;
         const compared = compareOrbits(rows);
         els.compareBody.textContent = formatCompareReport(compared.rows, compared.pairs);
@@ -2809,39 +2810,16 @@ export async function startApp(): Promise<void> {
       return;
     }
     const ordered = [...load.sets].sort((a, b) => a.epochMs - b.epochMs);
-    const compared = legacy.compareLegacySets(ordered[0], ordered[ordered.length - 1]);
-    const middle = ordered[Math.floor(ordered.length / 2)];
-    const summary = legacy.summarizeLegacySets(ordered);
-    const lines = [
-      `${load.source}.`,
-      load.note,
-      lang === 'zh' ? `名称：${load.name}。来源：${load.url}。状态：${load.origin}。` : `Name: ${load.name}. Source: ${load.url}. Status: ${load.origin}.`,
-      lang === 'zh' ? `共 ${ordered.length} 套根数。历元 ${formatUtc(ordered[0].epochMs)} 至 ${formatUtc(ordered[ordered.length - 1].epochMs)}。` : `${ordered.length} element sets. Epochs ${formatUtc(ordered[0].epochMs)} through ${formatUtc(ordered[ordered.length - 1].epochMs)}.`,
-      lang === 'zh' ? '公开历史档案到 2004 年左右为止，当前根数不在档案内。' : 'The public legacy archive ends around 2004. The current element set is not part of this archive.',
-      lang === 'zh' ? `最早一套 ${formatUtc(compared.older.epochMs)}：倾角 ${formatNumber(compared.older.inclinationDeg, 4)}°，偏心率 ${formatNumber(compared.older.eccentricity, 7)}，平均运动 ${formatNumber(compared.older.meanMotion, 8)} rev/day。` : `First set ${formatUtc(compared.older.epochMs)}: inclination ${formatNumber(compared.older.inclinationDeg, 4)}°, eccentricity ${formatNumber(compared.older.eccentricity, 7)}, mean motion ${formatNumber(compared.older.meanMotion, 8)} rev/day.`,
-      lang === 'zh' ? `中间一套 ${formatUtc(middle.epochMs)}：倾角 ${formatNumber(middle.inclinationDeg, 4)}°，平均运动 ${formatNumber(middle.meanMotion, 8)} rev/day。` : `Middle set ${formatUtc(middle.epochMs)}: inclination ${formatNumber(middle.inclinationDeg, 4)}°, mean motion ${formatNumber(middle.meanMotion, 8)} rev/day.`,
-      lang === 'zh' ? `最晚一套 ${formatUtc(compared.newer.epochMs)}：倾角 ${formatNumber(compared.newer.inclinationDeg, 4)}°，偏心率 ${formatNumber(compared.newer.eccentricity, 7)}，平均运动 ${formatNumber(compared.newer.meanMotion, 8)} rev/day。` : `Last set ${formatUtc(compared.newer.epochMs)}: inclination ${formatNumber(compared.newer.inclinationDeg, 4)}°, eccentricity ${formatNumber(compared.newer.eccentricity, 7)}, mean motion ${formatNumber(compared.newer.meanMotion, 8)} rev/day.`,
-      lang === 'zh' ? `变化（最晚减最早）：倾角 ${formatNumber(compared.dInclinationDeg, 4)}°，偏心率 ${formatNumber(compared.dEccentricity, 7)}，平均运动 ${formatNumber(compared.dMeanMotion, 8)} rev/day。` : `Change, last minus first: inclination ${formatNumber(compared.dInclinationDeg, 4)}°, eccentricity ${formatNumber(compared.dEccentricity, 7)}, mean motion ${formatNumber(compared.dMeanMotion, 8)} rev/day.`,
-      summary
-        ? lang === 'zh'
-          ? `全档案 ${summary.count} 套范围：倾角 ${formatNumber(summary.inclinationDeg.min, 4)}°–${formatNumber(summary.inclinationDeg.max, 4)}°，平均运动 ${formatNumber(summary.meanMotion.min, 8)}–${formatNumber(summary.meanMotion.max, 8)} rev/day，偏心率 ${formatNumber(summary.eccentricity.min, 7)}–${formatNumber(summary.eccentricity.max, 7)}。`
-          : `Archive-wide ranges over ${summary.count} sets: inclination ${formatNumber(summary.inclinationDeg.min, 4)}°–${formatNumber(summary.inclinationDeg.max, 4)}°, mean motion ${formatNumber(summary.meanMotion.min, 8)}–${formatNumber(summary.meanMotion.max, 8)} rev/day, eccentricity ${formatNumber(summary.eccentricity.min, 7)}–${formatNumber(summary.eccentricity.max, 7)}.`
-        : '',
-      (lang === 'zh' ? '逐年首套（倾角 / 平均运动）：' : 'First set of each year (inclination / mean motion):'),
-      ...legacy.yearlyFirstSets(ordered).map(({ year, set }) =>
-        `${year}: ${formatNumber(set.inclinationDeg, 4)}° / ${formatNumber(set.meanMotion, 8)} rev/day (${formatUtc(set.epochMs)})`),
-      compared.separationKm == null
-        ? lang === 'zh'
-          ? 'SGP4 无法把两套根数都推算到较晚历元，因此不显示位置差。'
-          : 'SGP4 could not propagate both sets at the later epoch, so no position separation is shown.'
-        : lang === 'zh'
-          ? `SGP4 ECI 位置差（较晚历元 ${formatUtc(compared.comparedAtMs)}）：${formatNumber(compared.separationKm, 1)} km。较早一套向前推算到该历元，较晚一套取其自身历元。这是两套历史根数之间的距离，不是碰撞最近距离。`
-          : `SGP4 ECI separation at the later epoch ${formatUtc(compared.comparedAtMs)}: ${formatNumber(compared.separationKm, 1)} km. The older set is propagated forward to that epoch; the newer set is at its own epoch. This is the distance between two historical element sets, not a collision miss distance.`,
-      lang === 'zh'
-        ? `当前 ${entry.origin} 根数历元 ${formatUtc(entry.epochMs)}，倾角 ${formatNumber(asNumber(entry.omm.INCLINATION), 4)}°。该套不在历史档案内，不用作替代历史。`
-        : `Current ${entry.origin} set epoch ${formatUtc(entry.epochMs)}, inclination ${formatNumber(asNumber(entry.omm.INCLINATION), 4)}°. That set is outside the legacy archive and is not used as a substitute history.`,
-    ];
-    els.historyBody.textContent = lines.join('\n');
+    els.historyBody.textContent = legacy.formatLegacyArchiveReport({
+      load,
+      ordered,
+      lang,
+      currentOrigin: entry.origin,
+      currentEpochMs: entry.epochMs,
+      currentInclinationDeg: asNumber(entry.omm.INCLINATION),
+      formatUtc,
+      formatNumber,
+    });
     drawHistoryChart(ordered, legacy);
   });
   let describeStationFn: typeof import('../data/stations')['describeStation'] | null = null;
@@ -3026,13 +3004,11 @@ export async function startApp(): Promise<void> {
     starlinkReady = new Uint8Array(list.length);
     starlinkCursor = 0;
     shellApplied = null;
-    const initGen = ++shellInitGen;
-    const initShell = (client: ShellClient) => {
-      if (disposed || initGen !== shellInitGen) return;
-      client.init(list.map((entry) => entry.omm));
-    };
+    const ommList = list.map((entry) => entry.omm);
+    pendingShellOmm.set(ommList);
     if (shellClient) {
-      initShell(shellClient);
+      const latest = pendingShellOmm.take();
+      if (!disposed && latest) shellClient.init(latest);
       return;
     }
     if (shellClientLoading) return;
@@ -3067,7 +3043,8 @@ export async function startApp(): Promise<void> {
             paintLayers();
           }
         }
-        initShell(shellClient);
+        const latest = pendingShellOmm.take();
+        if (latest) shellClient.init(latest);
       })
       .catch(() => {
         if (!disposed) starlinkError = null;
@@ -3148,19 +3125,9 @@ export async function startApp(): Promise<void> {
       els.libraryStatus.textContent = 'CelesTrak SATCAT · live';
     }
     const record = satcatFor === entry.noradId ? satcat : null;
-    const site = record?.launchSite ? launchSites.get(record.launchSite) : undefined;
-    field('OBJECT_TYPE', show(record?.objectType));
-    field('OPS_STATUS_CODE', show(record?.opsStatus));
-    field('OWNER', show(record?.owner));
-    field('LAUNCH_DATE', show(record?.launchDate));
-    field('LAUNCH_SITE', record?.launchSite ? (site ? `${record.launchSite} · ${site}` : record.launchSite) : unknown);
-    field('DECAY_DATE', show(record?.decayDate));
-    field('SATCAT_PERIOD', record?.periodMin == null ? unknown : `${formatNumber(record.periodMin, 2)} min`);
-    field('APOGEE', record?.apogeeKm == null ? unknown : `${formatNumber(record.apogeeKm, 0)} km`);
-    field('PERIGEE', record?.perigeeKm == null ? unknown : `${formatNumber(record.perigeeKm, 0)} km`);
-    field('RCS', record?.rcsM2 == null ? unknown : `${formatNumber(record.rcsM2, 4)} m²`);
-    field('ORBIT_CENTER', show(record?.orbitCenter));
-    field('ORBIT_TYPE', show(record?.orbitType));
+    if (formatSatcatFieldsFn) {
+      for (const [name, value] of formatSatcatFieldsFn(record, launchSites, unknown, formatNumber)) field(name, value);
+    }
   };
 
   let launchSitesLoaded = false;
@@ -3189,7 +3156,10 @@ export async function startApp(): Promise<void> {
     satcat = null;
     satcatState = 'idle';
     paintLibrary();
-    void loadLibraryModule().then(({ fetchSatcat }) => fetchSatcat(id)).then((result) => {
+    void loadLibraryModule().then(({ fetchSatcat, formatSatcatFields }) => {
+      formatSatcatFieldsFn = formatSatcatFields;
+      return fetchSatcat(id);
+    }).then((result) => {
       if (satcatFor !== id) return;
       satcat = result.record;
       satcatState = result.state;
@@ -3354,9 +3324,12 @@ export async function startApp(): Promise<void> {
 
   let drawDensityFn: typeof DrawDensityFn | null = null;
   let densityViewLoading = false;
+  const pendingDensity = createLatestSlot<{ cells: DensityCell[]; title: string }>();
   const paintDensity = (cells: DensityCell[], title: string) => {
+    pendingDensity.set({ cells, title });
     if (drawDensityFn) {
-      drawDensityFn(els.distro, cells, title, 10, 10, lang);
+      const latest = pendingDensity.take();
+      if (latest) drawDensityFn(els.distro, latest.cells, latest.title, 10, 10, lang);
       return;
     }
     if (densityViewLoading) return;
@@ -3364,18 +3337,20 @@ export async function startApp(): Promise<void> {
     void loadDensityViewModule()
       .then(({ drawDensity }) => {
         drawDensityFn = drawDensity;
-        if (!disposed && densityOn && densityCache) drawDensity(els.distro, densityCache.cells, densityCache.title, 10, 10, lang);
+        const latest = pendingDensity.take();
+        if (!disposed && densityOn && latest) drawDensity(els.distro, latest.cells, latest.title, 10, 10, lang);
       })
       .catch(() => {})
       .finally(() => { densityViewLoading = false; });
   };
   let drawDistributionFn: typeof DrawDistributionFn | null = null;
   let distributionLoading = false;
-  let pendingDistribution: { points: DistroPoint[]; title: string } | null = null;
+  const pendingDistribution = createLatestSlot<{ points: DistroPoint[]; title: string }>();
   const paintDistribution = (points: DistroPoint[], title: string) => {
-    pendingDistribution = { points, title };
+    pendingDistribution.set({ points, title });
     if (drawDistributionFn) {
-      drawDistributionFn(els.distro, points, title);
+      const latest = pendingDistribution.take();
+      if (latest) drawDistributionFn(els.distro, latest.points, latest.title);
       return;
     }
     if (distributionLoading) return;
@@ -3383,8 +3358,9 @@ export async function startApp(): Promise<void> {
     void loadDistributionModule()
       .then(({ drawDistribution }) => {
         drawDistributionFn = drawDistribution;
-        if (!disposed && mapOn && !densityOn && !trackOn && pendingDistribution) {
-          drawDistribution(els.distro, pendingDistribution.points, pendingDistribution.title);
+        const latest = pendingDistribution.take();
+        if (!disposed && mapOn && !densityOn && !trackOn && latest) {
+          drawDistribution(els.distro, latest.points, latest.title);
         }
       })
       .catch(() => {})
@@ -3661,6 +3637,9 @@ export async function startApp(): Promise<void> {
     disposeViewBar();
     lifecycle.abort();
     screeningClient?.dispose();
+    pendingShellOmm.clear();
+    pendingDensity.clear();
+    pendingDistribution.clear();
     shellClient?.dispose();
     earth?.dispose();
   }, lifeSignal);

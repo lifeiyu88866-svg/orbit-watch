@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildOrbitSnapshot,
-  formatCompareReport,
   hasCompareChartData,
 } from '../src/ui/compare-panel';
+import { formatCompareReport } from '../src/orbit/compare';
 
 describe('compare-panel helpers', () => {
   it('builds an OrbitSnapshot with and without propagated state', () => {

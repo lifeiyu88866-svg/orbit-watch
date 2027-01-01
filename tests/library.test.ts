@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { fetchSatcat, satcatFromJson } from '../src/data/library';
+import { fetchSatcat, formatSatcatFields, satcatFromJson } from '../src/data/library';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -35,4 +35,33 @@ it('only displays metadata for the requested ID', async () => {
     request.mockResolvedValueOnce(Response.json(data));
     expect(await fetchSatcat(43)).toMatchObject({ state: 'unavailable', record: null });
   }
+});
+
+it('formats SATCAT detail rows with launch-site lookup and unknown fallback', () => {
+  const record = satcatFromJson({
+    NORAD_CAT_ID: 25544,
+    OBJECT_TYPE: 'PAY',
+    OPS_STATUS_CODE: '+',
+    OWNER: 'ISS',
+    LAUNCH_DATE: '1998-11-20',
+    LAUNCH_SITE: 'TTMTR',
+    PERIOD: 92.91,
+    APOGEE: 420.4,
+    PERIGEE: 416.2,
+    RCS: 391.23456,
+    ORBIT_CENTER: 'EA',
+    ORBIT_TYPE: 'ORB',
+  });
+  const sites = new Map([['TTMTR', 'Baikonur Cosmodrome']]);
+  const fmt = (value: number, digits: number) => value.toFixed(digits);
+  const rows = Object.fromEntries(formatSatcatFields(record, sites, '—', fmt));
+  expect(rows.LAUNCH_SITE).toBe('TTMTR · Baikonur Cosmodrome');
+  expect(rows.DECAY_DATE).toBe('—');
+  expect(rows.SATCAT_PERIOD).toBe('92.91 min');
+  expect(rows.APOGEE).toBe('420 km');
+  expect(rows.RCS).toBe('391.2346 m²');
+
+  const empty = Object.fromEntries(formatSatcatFields(null, sites, '?', fmt));
+  expect(empty.OBJECT_TYPE).toBe('?');
+  expect(empty.LAUNCH_SITE).toBe('?');
 });

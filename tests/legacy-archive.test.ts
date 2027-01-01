@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { compareLegacySets, legacyEntry, loadLegacyArchive, parseLegacyTle, summarizeLegacySets, tleEpochMs, yearlyFirstSets, downsampleSets } from '../src/orbit/legacy';
+import { compareLegacySets, formatLegacyArchiveReport, legacyEntry, loadLegacyArchive, parseLegacyTle, summarizeLegacySets, tleEpochMs, yearlyFirstSets, downsampleSets } from '../src/orbit/legacy';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const text = readFileSync(resolve(root, 'public/data/legacy/zarya.txt'), 'utf8');
@@ -89,16 +89,51 @@ describe('CelesTrak legacy ISS archive', () => {
   });
 });
 
-describe('downsampleSets', () => {
-  it('keeps first, last, and the requested count', () => {
-    const sets = parseLegacyTle(text);
-    const sampled = downsampleSets(sets, 400);
-    expect(sampled).toHaveLength(400);
-    expect(sampled[0]).toBe(sets[0]);
-    expect(sampled[sampled.length - 1]).toBe(sets[sets.length - 1]);
+  describe('downsampleSets', () => {
+    it('keeps first, last, and the requested count', () => {
+      const sets = parseLegacyTle(text);
+      const sampled = downsampleSets(sets, 400);
+      expect(sampled).toHaveLength(400);
+      expect(sampled[0]).toBe(sets[0]);
+      expect(sampled[sampled.length - 1]).toBe(sets[sets.length - 1]);
     for (let i = 1; i < sampled.length; i += 1) {
       expect(sampled[i].epochMs).toBeGreaterThanOrEqual(sampled[i - 1].epochMs);
     }
     expect(downsampleSets(sets.slice(0, 3), 400)).toHaveLength(3);
+  });
+});
+
+describe('formatLegacyArchiveReport', () => {
+  it('formats bilingual summary text for archived element sets', () => {
+    const ordered = parseLegacyTle(text).slice(0, 5);
+    const load = {
+      noradId: 25544,
+      available: true,
+      origin: 'bundled' as const,
+      source: 'CelesTrak legacy TLE archive',
+      url: 'https://celestrak.org/NORAD/archives/legacy/zarya.zip',
+      name: 'ISS (ZARYA)',
+      sets: ordered,
+      error: null,
+      note: 'Bundled note',
+    };
+    const base = {
+      load,
+      ordered,
+      currentOrigin: 'live',
+      currentEpochMs: Date.UTC(2026, 0, 1, 0, 0, 0),
+      currentInclinationDeg: 51.64,
+      formatUtc: (ms: number) => new Date(ms).toISOString(),
+      formatNumber: (value: number, digits: number) => value.toFixed(digits),
+    };
+    const en = formatLegacyArchiveReport({ ...base, lang: 'en' });
+    expect(en).toContain('5 element sets.');
+    expect(en).toContain('Archive-wide ranges over 5 sets');
+    expect(en).toContain('Current live set epoch 2026-01-01T00:00:00.000Z');
+
+    const zh = formatLegacyArchiveReport({ ...base, lang: 'zh' });
+    expect(zh).toContain('共 5 套根数。');
+    expect(zh).toContain('全档案 5 套范围');
+    expect(zh).toContain('当前 live 根数历元 2026-01-01T00:00:00.000Z');
   });
 });

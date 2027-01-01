@@ -85,3 +85,8 @@ export function reminderDelayMs(
   }
   return null;
 }
+
+export function formatClockLine(now: Date, dateText: string): string {
+  const p = (value: number) => String(value).padStart(2, '0');
+  return `${dateText} ${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())} · UTC ${p(now.getUTCHours())}:${p(now.getUTCMinutes())}:${p(now.getUTCSeconds())}`;
+}

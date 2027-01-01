@@ -101,3 +101,28 @@ export async function loadLaunchSites(): Promise<Map<string, string>> {
   }
   return map;
 }
+
+export function formatSatcatFields(
+  record: SatcatRecord | null,
+  launchSites: ReadonlyMap<string, string>,
+  unknown: string,
+  formatNumber: (value: number, digits: number) => string,
+): Array<[string, string]> {
+  const show = (value: string | number | null | undefined) =>
+    value == null || value === '' ? unknown : String(value);
+  const site = record?.launchSite ? launchSites.get(record.launchSite) : undefined;
+  return [
+    ['OBJECT_TYPE', show(record?.objectType)],
+    ['OPS_STATUS_CODE', show(record?.opsStatus)],
+    ['OWNER', show(record?.owner)],
+    ['LAUNCH_DATE', show(record?.launchDate)],
+    ['LAUNCH_SITE', record?.launchSite ? (site ? `${record.launchSite} · ${site}` : record.launchSite) : unknown],
+    ['DECAY_DATE', show(record?.decayDate)],
+    ['SATCAT_PERIOD', record?.periodMin == null ? unknown : `${formatNumber(record.periodMin, 2)} min`],
+    ['APOGEE', record?.apogeeKm == null ? unknown : `${formatNumber(record.apogeeKm, 0)} km`],
+    ['PERIGEE', record?.perigeeKm == null ? unknown : `${formatNumber(record.perigeeKm, 0)} km`],
+    ['RCS', record?.rcsM2 == null ? unknown : `${formatNumber(record.rcsM2, 4)} m²`],
+    ['ORBIT_CENTER', show(record?.orbitCenter)],
+    ['ORBIT_TYPE', show(record?.orbitType)],
+  ];
+}

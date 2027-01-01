@@ -17,6 +17,37 @@ export function createLazyLoader<T>(load: () => Promise<T>): LazyLoader<T> {
   };
 }
 
+export interface LatestSlot<T> {
+  set: (value: T) => void;
+  get: () => T | null;
+  take: () => T | null;
+  clear: () => void;
+}
+
+/**
+ * Keep only the most recent pending payload while an async chunk or worker initializes,
+ * so rapid toggles or updates replay the latest intent instead of dropping it.
+ */
+export function createLatestSlot<T>(): LatestSlot<T> {
+  let current: T | null = null;
+  return {
+    set(value) {
+      current = value;
+    },
+    get() {
+      return current;
+    },
+    take() {
+      const value = current;
+      current = null;
+      return value;
+    },
+    clear() {
+      current = null;
+    },
+  };
+}
+
 /** Matches STALE in src/scene/radar.ts; asserted equal in tests/lazy-modules.test.ts. */
 export const RADAR_STALE_MS = 20 * 60_000;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLazyLoader, RADAR_STALE_MS } from '../src/ui/lazy-modules';
+import { createLatestSlot, createLazyLoader, RADAR_STALE_MS } from '../src/ui/lazy-modules';
 import { STALE } from '../src/scene/radar';
 
 describe('createLazyLoader', () => {
@@ -38,5 +38,24 @@ describe('createLazyLoader', () => {
 
   it('keeps RADAR_STALE_MS aligned with src/scene/radar.ts STALE', () => {
     expect(RADAR_STALE_MS).toBe(STALE);
+  });
+});
+
+describe('createLatestSlot', () => {
+  it('keeps only the latest payload, replays it once via take(), and supports clear()', () => {
+    const slot = createLatestSlot<{ id: number; label: string }>();
+    expect(slot.get()).toBeNull();
+    expect(slot.take()).toBeNull();
+
+    slot.set({ id: 1, label: 'first' });
+    slot.set({ id: 2, label: 'latest' });
+    expect(slot.get()).toEqual({ id: 2, label: 'latest' });
+    expect(slot.take()).toEqual({ id: 2, label: 'latest' });
+    expect(slot.get()).toBeNull();
+    expect(slot.take()).toBeNull();
+
+    slot.set({ id: 3, label: 'cancelled' });
+    slot.clear();
+    expect(slot.take()).toBeNull();
   });
 });
