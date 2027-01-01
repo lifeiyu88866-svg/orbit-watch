@@ -141,7 +141,7 @@ export function mountObservingList(opts: Options) {
         }
         const request=++token;
         checking=item.id;
-        check.disabled=true;
+        check.setAttribute('aria-disabled','true');
         report(t('用当前轨道数据复核…','Checking the available orbital elements…'));
         try {
           const result=await opts.recheck(item);
@@ -151,11 +151,12 @@ export function mountObservingList(opts: Options) {
             return;
           }
           report(t('复核最高点：','Rechecked peak: ') + clock(item,result.row.pass.culminationMs,true));
+          check.removeAttribute('aria-disabled');
           opts.guide(item,result,check);
         } catch {
           if (request===token) report(t('暂时无法复核；保存记录没有改变。','Could not recheck. The saved record is unchanged.'));
         } finally {
-          if (request===token) {checking=null;check.disabled=false;}
+          if (request===token) {checking=null;check.removeAttribute('aria-disabled');}
         }
       });
       check.classList.add('observe-guide');

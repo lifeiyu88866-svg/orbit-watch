@@ -39,7 +39,9 @@ describe('lunar-panel helpers', () => {
   });
 
   it('adds an Apollo sites hint in non-moon views and omits it in moon close-up or map mode', () => {
-    expect(formatLunarNote('pair', false, true)).toContain('切换至「月球近景」可查看阿波罗着陆点。');
+    expect(formatLunarNote('pair', false, true)).toContain('月食。切换至「月球近景」可查看阿波罗着陆点。');
+    expect(formatLunarNote('orbit', false, true)).toContain('月食。切换至「月球近景」可查看阿波罗着陆点。');
+    expect(formatLunarNote('pair', false, true)).not.toContain('。 切换至');
     expect(formatLunarNote('orbit', false, false)).toContain('Switch to Moon close-up for Apollo sites.');
     expect(formatLunarNote('moon', false, true)).not.toContain('切换至「月球近景」');
     expect(formatLunarNote('pair', true, false)).not.toContain('Moon close-up');

@@ -64,7 +64,7 @@ export function formatLunarNote(mode: string, mapOn: boolean, zh: boolean): stri
     : 'Earth, Moon and centre distance share one scale; terrain is enhanced. Illumination is as seen from Earth’s centre and does not simulate eclipses.';
   if (mode === 'moon' || mapOn) return base;
   const hint = zh
-    ? ' 切换至「月球近景」可查看阿波罗着陆点。'
+    ? '切换至「月球近景」可查看阿波罗着陆点。'
     : ' Switch to Moon close-up for Apollo sites.';
   return base + hint;
 }
