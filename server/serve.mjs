@@ -23,7 +23,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist
 const port = Number(process.env.PORT || 4173);
 const PROXY_TIMEOUT_MS = 15_000;
 const gzipCache = createGzipCache(64);
-const BASE_HEADERS = { 'x-content-type-options': 'nosniff' };
+const BASE_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'x-frame-options': 'DENY',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(self), payment=(), usb=()',
+};
 
 function send(req, res, status, body, headers, cacheKey, cacheVersion) {
   const buffer = Buffer.isBuffer(body) ? body : Buffer.from(body);

@@ -19,7 +19,6 @@ import {
 } from '../scene/solar-materials';
 import {
   applyPlanetTerrain, DEFAULT_TERRAIN_FACTOR, setTerrainFactor, SOLAR_TERRAIN, terrainLocation,
-  type TerrainFactor,
 } from '../scene/solar-terrain';
 import { mountSolarObservation } from './solar-observation';
 import { formatSolarHash, isLocalViewHost, parseSolarUtc } from './url-state';

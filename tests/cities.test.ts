@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveLocal } from '../src/data/cities';
+import { resolveLocal, suggestCities } from '../src/data/cities';
 import { formatInstant } from '../src/ui/format';
 import { loadCityIndex } from './helpers';
 
@@ -44,5 +44,19 @@ describe('GeoNames city resolution', () => {
     const formatted = formatInstant(Date.parse('2026-12-12T00:00:00Z'), 'Asia/Shanghai');
     expect(formatted.utc.startsWith('2026-12-12 00:00:00')).toBe(true);
     expect(formatted.local?.startsWith('2026-12-12 08:00:00')).toBe(true);
+  });
+
+  it('suggests unique matches for exact, prefix, compact, and CJK queries', () => {
+    const byPrefix = suggestCities(index, 'beij', 5);
+    expect(byPrefix.some((city) => city.id === 1816670)).toBe(true);
+    expect(new Set(byPrefix.map((city) => city.id)).size).toBe(byPrefix.length);
+
+    const byCompact = suggestCities(index, 'NewYork', 5);
+    expect(byCompact.some((city) => city.name === 'New York City' || city.name === 'New York')).toBe(true);
+
+    const byCjk = suggestCities(index, '新加', 5);
+    expect(byCjk[0]?.id).toBe(1880252);
+
+    expect(suggestCities(index, '   ')).toEqual([]);
   });
 });

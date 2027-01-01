@@ -28,7 +28,7 @@ import { EXTRA_GROUPS, searchNominatim, type OsmPlace } from '../data/celestrak'
 import { Catalog, filterSatellites, type CatalogSort, type OrbitRegime } from '../data/catalog';
 import { fetchSatcat, loadLaunchSites, type SatcatRecord } from '../data/library';
 import { describeStation, loadStations, type GroundStation, type StationLoad } from '../data/stations';
-import { formatGroupLoadStatus, type GroupLoadStatus } from '../data/retry';
+import { formatGroupLoadStatus } from '../data/retry';
 import { CONSOLE_KEY, CONSOLE_MODULES, loadConsole, saveConsole, type ConsoleModule, type ConsoleState } from './console';
 import { drawDensity } from './density-view';
 import { drawDistribution, type DistroPoint } from './distribution';
@@ -1191,12 +1191,24 @@ export async function startApp(): Promise<void> {
     }
     void paintIp();
   });
+  let clockDateKey = '';
+  let clockDateText = '';
+  let clockDateFmt: Intl.DateTimeFormat | null = null;
+  let clockFmtLocale = '';
+  const pad2 = (n: number) => String(n).padStart(2, '0');
   const paintClock = () => {
     const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
     const locale = lang === 'zh' ? 'zh-CN' : lang;
-    const date = now.toLocaleDateString(locale, { month: 'short', day: 'numeric', weekday: 'short' });
-    els.wallClock.textContent = `${date} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} · UTC ${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}:${pad(now.getUTCSeconds())}`;
+    const dateKey = `${locale}:${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+    if (dateKey !== clockDateKey) {
+      if (locale !== clockFmtLocale || !clockDateFmt) {
+        clockFmtLocale = locale;
+        clockDateFmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', weekday: 'short' });
+      }
+      clockDateKey = dateKey;
+      clockDateText = clockDateFmt.format(now);
+    }
+    els.wallClock.textContent = `${clockDateText} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())} · UTC ${pad2(now.getUTCHours())}:${pad2(now.getUTCMinutes())}:${pad2(now.getUTCSeconds())}`;
   };
   paintClock();
   window.setInterval(paintClock, 1000);
@@ -1208,7 +1220,14 @@ export async function startApp(): Promise<void> {
   let labelsOn = true;
   const loadKp = async () => {
     try {
-      const rows = await (await fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json')).json();
+      const response = await fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json', {
+        signal: AbortSignal.timeout(15_000),
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      });
+      if (!response.ok) throw Error(`Kp HTTP ${response.status}`);
+      const rows: unknown = await response.json();
+      if (!Array.isArray(rows) || rows.length === 0) throw Error('Invalid Kp rows');
       const last = rows[rows.length - 1];
       const kp = Number(last?.Kp);
       if (last?.Kp == null || !Number.isFinite(kp) || kp < 0 || kp > 9) throw Error('Invalid Kp');
@@ -3345,9 +3364,8 @@ export async function startApp(): Promise<void> {
       marker.name = catalog.byId.get(id)?.name ?? '';
       markerCount += 1;
     }
-    const markers = markerPool.slice(0, markerCount);
     updateLunar(date);
-    earth?.syncMarkers(markers);
+    earth?.syncMarkers(markerPool, markerCount);
     updateTracks(date);
     const historyMinutes = Number(els.historyWindow.value) || 90;
     const historyKey = `${selectedId}:${Math.round(simMs / 20000)}:${historyMinutes}:${historyAnchor ?? 0}`;

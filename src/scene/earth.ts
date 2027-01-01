@@ -496,58 +496,6 @@ function buildSatelliteModel(): THREE.Group {
   return group;
 }
 
-function moonTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#c9ccd0';
-  ctx.fillRect(0, 0, 1024, 512);
-  const rand = mulberry32(7);
-  // Maria: large soft dark plains.
-  for (let i = 0; i < 46; i += 1) {
-    const x = rand() * 1024;
-    const y = 60 + rand() * 392;
-    const r = 40 + rand() * 130;
-    const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, `rgba(96,102,110,${0.16 + rand() * 0.18})`);
-    grad.addColorStop(1, 'rgba(96,102,110,0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Fine regolith speckle.
-  for (let i = 0; i < 9000; i += 1) {
-    const v = 150 + Math.floor(rand() * 90);
-    ctx.fillStyle = `rgba(${v},${v + 3},${v + 7},${0.12 + rand() * 0.2})`;
-    ctx.fillRect(rand() * 1024, rand() * 512, 1.6, 1.6);
-  }
-  // Craters with soft rims.
-  for (let i = 0; i < 650; i += 1) {
-    const x = rand() * 1024;
-    const y = rand() * 512;
-    const r = 1.5 + rand() * rand() * 16;
-    const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, `rgba(84,90,98,${0.18 + rand() * 0.22})`);
-    grad.addColorStop(0.8, 'rgba(120,126,134,0.10)');
-    grad.addColorStop(1, 'rgba(235,238,240,0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(240,243,246,0.28)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(x, y, r, Math.PI * 0.9, Math.PI * 1.7);
-    ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
 function sunSprite(): THREE.Sprite {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -593,6 +541,8 @@ export class EarthView {
   private readonly stage: HTMLElement;
   private readonly sunDir = new THREE.Vector3(1, 0.2, 0.4);
   private readonly tempEye = new THREE.Vector3();
+  private readonly tempFocusPos = new THREE.Vector3();
+  private readonly tempFocusLook = new THREE.Vector3();
   private readonly earthMat: THREE.ShaderMaterial;
   private readonly earthSurface: THREE.Mesh;
   private earthDetailStarted = false;
@@ -1121,14 +1071,23 @@ export class EarthView {
     }
   }
 
-  syncMarkers(markers: Marker[]): void {
-    const same =
-      markers.length === this.ids.length &&
-      markers.every((marker, index) => marker.id === this.ids[index] && marker.role === this.roles[index] && marker.selected === this.selectedFlags[index]);
-    if (!same) this.rebuildMarkers(markers);
+  syncMarkers(markers: Marker[], count = markers.length): void {
+    let same = count === this.ids.length;
+    if (same) {
+      for (let i = 0; i < count; i += 1) {
+        const marker = markers[i];
+        if (marker.id !== this.ids[i] || marker.role !== this.roles[i] || marker.selected !== this.selectedFlags[i]) {
+          same = false;
+          break;
+        }
+      }
+    }
+    if (!same) this.rebuildMarkers(markers, count);
     const position = this.satGeom.getAttribute('position') as THREE.BufferAttribute;
     const array = position.array as Float32Array;
-    for (let i = 0; i < markers.length; i += 1) {
+    let focusSelected: Marker | undefined;
+    let focusIss: Marker | undefined;
+    for (let i = 0; i < count; i += 1) {
       // Inline latLonAltToScene: this runs for every marker every frame.
       const marker = markers[i];
       const radius = (EARTH_RADIUS_KM + marker.altKm) / EARTH_RADIUS_KM;
@@ -1138,18 +1097,27 @@ export class EarthView {
       array[i * 3] = cosLat * Math.cos(lon) * radius;
       array[i * 3 + 1] = Math.sin(lat) * radius;
       array[i * 3 + 2] = -cosLat * Math.sin(lon) * radius;
+      if (!focusSelected && marker.selected) focusSelected = marker;
+      if (!focusIss && marker.role === 'iss') focusIss = marker;
     }
     position.needsUpdate = true;
-    const focus = markers.find((m) => m.selected) ?? markers.find((m) => m.role === 'iss');
+    const focus = focusSelected ?? focusIss;
     if (focus && this.modelOn && this.lunarView === 'globe') {
       this.showSpacecraft(spacecraftModelFor(focus.id, focus.name));
-      const v = vec3(focus.lat, focus.lon, focus.altKm);
+      const radius = (EARTH_RADIUS_KM + focus.altKm) / EARTH_RADIUS_KM;
+      const lat = (focus.lat * Math.PI) / 180;
+      const lon = (focus.lon * Math.PI) / 180;
+      const cosLat = Math.cos(lat);
+      this.tempFocusPos.set(cosLat * Math.cos(lon) * radius, Math.sin(lat) * radius, -cosLat * Math.sin(lon) * radius);
       this.satModel.visible = true;
-      this.satModel.position.copy(v);
-      const normal = v.clone().normalize();
-      this.satModel.up.copy(normal);
-      const east = new THREE.Vector3(-Math.sin((focus.lon * Math.PI) / 180), 0, -Math.cos((focus.lon * Math.PI) / 180));
-      this.satModel.lookAt(v.clone().add(east));
+      this.satModel.position.copy(this.tempFocusPos);
+      this.satModel.up.copy(this.tempFocusPos).normalize();
+      this.tempFocusLook.set(
+        this.tempFocusPos.x - Math.sin(lon),
+        this.tempFocusPos.y,
+        this.tempFocusPos.z - Math.cos(lon),
+      );
+      this.satModel.lookAt(this.tempFocusLook);
     } else {
       this.satModel.visible = false;
     }
@@ -1174,14 +1142,18 @@ export class EarthView {
     }).catch(() => { this.satFailed.add(asset); }).finally(() => { this.satLoading.delete(asset); });
   }
 
-  private rebuildMarkers(markers: Marker[]): void {
-    this.ids = markers.map((marker) => marker.id);
-    this.roles = markers.map((marker) => marker.role);
-    this.selectedFlags = markers.map((marker) => marker.selected);
-    const positions = new Float32Array(markers.length * 3);
-    const colors = new Float32Array(markers.length * 3);
-    const sizes = new Float32Array(markers.length);
-    markers.forEach((marker, index) => {
+  private rebuildMarkers(markers: Marker[], count = markers.length): void {
+    this.ids = new Array<number>(count);
+    this.roles = new Array<Marker['role']>(count);
+    this.selectedFlags = new Array<boolean>(count);
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    for (let index = 0; index < count; index += 1) {
+      const marker = markers[index];
+      this.ids[index] = marker.id;
+      this.roles[index] = marker.role;
+      this.selectedFlags[index] = marker.selected;
       const iss = marker.role === 'iss';
       const size = iss && marker.selected ? 0.48 : iss ? 0.36 : marker.selected ? 0.26 : 0.14;
       sizes[index] = size;
@@ -1189,7 +1161,7 @@ export class EarthView {
       colors[index * 3] = color.r;
       colors[index * 3 + 1] = color.g;
       colors[index * 3 + 2] = color.b;
-    });
+    }
     this.satGeom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     this.satGeom.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
     this.satGeom.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
