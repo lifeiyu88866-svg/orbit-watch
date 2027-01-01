@@ -152,4 +152,82 @@ describe('formatPlanReport', () => {
     expect(formatted.text).toContain('main-thread fallback');
     expect(formatted.text).toContain('ISS · 25544 · live');
   });
+
+  it('handles empty rows, cap > 12, null rise/duration, long unspaced names/URLs, and special chars', async () => {
+    const { formatPlanReport } = await import('../src/orbit/plan-run');
+    const emptyPlan = observationPlan({
+      observerLabel: 'Beijing',
+      nowMs: 0,
+      windowHours: 12,
+      minElevationDeg: 10,
+      mode: 'sky',
+      items: [],
+      lang: 'zh',
+    });
+    const emptyFormatted = formatPlanReport({
+      plan: emptyPlan,
+      visibleOnly: false,
+      requestedCount: 0,
+      computedCount: 0,
+      elapsedMs: 0,
+      viaWorker: true,
+      lang: 'zh',
+      timeZone: null,
+      labels: { visibleLikely: '可能可见', eclipsed: '地影中', daylight: '白天' },
+      formatUtc: (ms) => `U${ms}`,
+      formatInstant: (ms) => ({ utc: `U${ms}`, local: null }),
+      formatNumber: (v, d) => v.toFixed(d),
+      formatDuration: (s) => `${s}s`,
+    });
+    expect(emptyFormatted.visibleRows).toEqual([]);
+    expect(emptyFormatted.text).toContain('这个窗口里没有过境。');
+    expect(emptyFormatted.text).toContain('Worker');
+
+    const longName = `TARGET_${'Z'.repeat(72)}_https://example.org/${'path/'.repeat(6)}<script>alert(1)</script> & 'x'`;
+    const items = Array.from({ length: 14 }, (_, idx) => ({
+      noradId: 40000 + idx,
+      name: idx === 0 ? longName : `SAT-${idx}`,
+      origin: 'live',
+      epochMs: 100 + idx,
+      ageHours: 0.5,
+      passes: [{
+        ...pass,
+        riseMs: idx === 0 ? null : 1_000 + idx * 100,
+        durationSec: idx === 0 ? null : 120,
+        visibleLikely: idx === 0 ? false : true,
+        sunlit: idx === 0 ? true : true,
+      }],
+    }));
+    const plan = observationPlan({
+      observerLabel: 'Beijing',
+      nowMs: 0,
+      windowHours: 24,
+      minElevationDeg: 10,
+      mode: 'sky',
+      items,
+      lang: 'en',
+    });
+    const formatted = formatPlanReport({
+      plan,
+      visibleOnly: false,
+      requestedCount: 14,
+      computedCount: 14,
+      elapsedMs: 9.6,
+      viaWorker: true,
+      lang: 'en',
+      timeZone: 'UTC',
+      labels: { visibleLikely: 'visible', eclipsed: 'eclipsed', daylight: 'daylight' },
+      formatUtc: (ms) => `U${ms}`,
+      formatInstant: (ms) => ({ utc: `U${ms}`, local: null }),
+      formatNumber: (v, d) => v.toFixed(d),
+      formatDuration: (s) => `${s}s`,
+    });
+    expect(formatted.visibleRows).toHaveLength(14);
+    expect(formatted.text).toContain('14 passes found; showing the first 12.');
+    expect(formatted.text).toContain(`${longName} · 40000 · live`);
+    expect(formatted.text).toContain('rise —');
+    expect(formatted.text).toContain('max el 40.0°');
+    expect(formatted.text).toContain('daylight');
+    expect(formatted.text).toContain('— · daylight');
+  });
 });

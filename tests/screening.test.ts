@@ -151,4 +151,84 @@ describe('formatScreeningReport', () => {
     expect(formatted.rows[0].bId).toBe(25545);
     expect(formatted.rows[0].text).toContain('ISS copy · 25545');
   });
+
+  it('handles empty events, cap > 12, long unspaced names/URLs, special chars, and invalid limits', async () => {
+    const { formatScreeningReport, separationSeries } = await import('../src/orbit/screening');
+    const iss = omm(25544);
+    const epoch = Date.parse(`${iss.EPOCH}Z`);
+    const primary = { id: 25544, name: 'ISS', satrec: satrecFromOmm(iss), epochMs: epoch };
+
+    expect(selectScreenCandidates(primary, [primary], { startMs: epoch, windowMinutes: 30, limit: 0 })).toEqual([]);
+    expect(separationSeries(satrecFromOmm(iss), satrecFromOmm(iss), epoch, 0)).toEqual([]);
+    expect(separationSeries(satrecFromOmm(iss), satrecFromOmm(iss), epoch, 30, 1)).toEqual([]);
+
+    const empty = formatScreeningReport({
+      report: {
+        kind: 'screening',
+        notAWarning: true,
+        thresholdKm: 10,
+        windowMinutes: 60,
+        stepSec: 60,
+        refineStepSec: 15,
+        startMs: epoch,
+        primaryId: 25544,
+        compared: 0,
+        events: [],
+        notes: ['note'],
+      },
+      poolLength: 0,
+      coarseStepSec: 600,
+      elapsedMs: 1,
+      viaWorker: false,
+      lang: 'en',
+      formatUtc: (ms) => `T${ms}`,
+      formatNumber: (v, d) => v.toFixed(d),
+    });
+    expect(empty.rows).toEqual([]);
+    expect(empty.emptyText).toBe('No approach inside this threshold.');
+    expect(empty.header).toContain('main-thread fallback');
+
+    const longName = `SAT_${'X'.repeat(80)}_https://example.org/${'seg/'.repeat(6)}<img src=x onerror=alert(1)> & "q"`;
+    const events = Array.from({ length: 14 }, (_, idx) => ({
+      aId: 25544,
+      bId: 50000 + idx,
+      aName: 'ISS',
+      bName: idx === 0 ? longName : `OBJ-${idx}`,
+      tMs: epoch + idx * 1000,
+      missKm: idx * 0.5,
+      stepSec: 15,
+      refined: true,
+      aEpochMs: epoch,
+      bEpochMs: epoch,
+      aAgeHours: 0,
+      bAgeHours: 0,
+    }));
+    const capped = formatScreeningReport({
+      report: {
+        kind: 'screening',
+        notAWarning: true,
+        thresholdKm: 20,
+        windowMinutes: 60,
+        stepSec: 60,
+        refineStepSec: 15,
+        startMs: epoch,
+        primaryId: 25544,
+        compared: 14,
+        events,
+        notes: ['note'],
+      },
+      poolLength: 14,
+      coarseStepSec: 600,
+      elapsedMs: 3.4,
+      viaWorker: true,
+      lang: 'zh',
+      formatUtc: (ms) => `T${ms}`,
+      formatNumber: (v, d) => v.toFixed(d),
+    });
+    expect(capped.rows).toHaveLength(12);
+    expect(capped.header).toContain('共 14 条接近记录，下面只显示最近的 12 条。');
+    expect(capped.rows[0].text).toContain(longName);
+    expect(capped.rows[0].text).toContain('50000');
+    expect(capped.rows[0].text).toContain('miss 0.00 km');
+  });
 });

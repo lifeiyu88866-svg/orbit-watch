@@ -156,6 +156,7 @@ button { cursor: pointer; }
   width: min(320px, calc(100% - 24px));
   max-height: 46%;
   overflow: auto;
+  overscroll-behavior: contain;
   z-index: 5;
   background: rgba(6, 16, 28, 0.94);
   border: 1px solid rgba(198, 255, 106, 0.55);
@@ -169,7 +170,7 @@ button { cursor: pointer; }
 .station-card dl { display: grid; grid-template-columns: minmax(64px, auto) minmax(0, 1fr); gap: 3px 8px; font-size: 12px; margin: 8px 0; }
 .station-card dt { color: var(--muted); }
 .station-card dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-#station-source { overflow-wrap: anywhere; }
+#station-source { overflow-wrap: anywhere; line-height: 1.45; }
 #station-filter { width: 100%; margin-bottom: 6px; }
 #station-results button { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px solid rgba(198, 255, 106, 0.15); padding: 4px 0; font-size: 12px; overflow-wrap: anywhere; }
 #layer-note {
@@ -204,6 +205,7 @@ button { cursor: pointer; }
   width: min(280px, calc(100% - 24px));
   max-height: calc(100% - 64px);
   overflow: auto;
+  overscroll-behavior: contain;
   z-index: 6;
   background: rgba(6, 16, 28, 0.96);
   border: 1px solid var(--line);
@@ -218,9 +220,9 @@ button { cursor: pointer; }
 #app.console-hide-left #left,
 #app.console-hide-right #right { visibility: hidden; }
 #app.console-hide-time #timebar { display: none; }
-.library-body { display: grid; grid-template-columns: 140px 1fr; gap: 4px 8px; font-size: 12px; }
+.library-body { display: grid; grid-template-columns: minmax(96px, 140px) minmax(0, 1fr); gap: 4px 8px; font-size: 12px; }
 .library-body dt { color: var(--muted); }
-.library-body dd { margin: 0; }
+.library-body dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 #hud {
   position: absolute;
   left: 12px;
@@ -342,8 +344,9 @@ body.region .mode-fields label.sky-only { display: none; }
   margin-top: 8px;
 }
 .pass h3 { margin: 0 0 6px; font-size: 13px; }
-.pass-row { display: grid; grid-template-columns: 92px 1fr; gap: 4px 8px; font-size: 12px; margin-top: 3px; }
+.pass-row { display: grid; grid-template-columns: minmax(72px, 92px) minmax(0, 1fr); gap: 4px 8px; font-size: 12px; margin-top: 3px; }
 .pass-row span:first-child { color: var(--muted); }
+.pass-row span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .flag { color: var(--amber); font-size: 12px; }
 
 #timebar {
@@ -573,8 +576,8 @@ body.solid #city-go, body.solid .step {
 #lunar-panel #lunar-missions button { min-height: 44px; padding: 0; font-weight: 700; }
 #lunar-panel #lunar-missions button[aria-pressed="true"] { background: #ffda79; color: #16243d; }
 #lunar-sites:focus-visible, #lunar-missions :focus-visible { outline: 2px solid #ffcf91; outline-offset: 1px; }
-#lunar-location { display: block; color: #ffe1ac; font-size: 14px; }
-#lunar-source { color: #c2d5eb; font-size: 12px; }
+#lunar-location { display: block; color: #ffe1ac; font-size: 14px; overflow-wrap: anywhere; }
+#lunar-source { color: #c2d5eb; font-size: 12px; overflow-wrap: anywhere; }
 .lunar-site-pin {
   width: 16px; height: 16px; border: 2px solid #ffda79; border-radius: 50%;
   box-shadow: 0 0 0 1px #0a1424, inset 0 0 0 1px #0a1424;
@@ -631,7 +634,7 @@ body.solid #city-go, body.solid .step {
 #surface-status { position: absolute; z-index: 1; left: 8px; bottom: 5px; margin: 0; pointer-events: none;
   background: #061619d9; color: #d8fee9; border-radius: 5px; padding: 5px; }
 #surface-status:empty { display: none; }
-.surface-footer p { margin: 7px 0 0; font-size: 12px; color: #add2d3; line-height: 1.4; }
+.surface-footer p { margin: 7px 0 0; font-size: 12px; color: #add2d3; line-height: 1.4; overflow-wrap: anywhere; }
 
 .surface-overlay { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; font-size: 13px; }
 .surface-reference { z-index: 1; }
@@ -1091,12 +1094,13 @@ body.solid #city-go, body.solid .step {
 .field-heading-buttons button { min-width: 44px; }
 
 .tonight-weather {
-  display: flex; align-items: center; gap: 8px; padding: 7px 9px; margin: 3px 0 6px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 9px; margin: 3px 0 6px;
   border: 1px solid #35566a; background: #0a2232; border-radius: 9px;
 }
 .tonight-weather > button { min-height: 44px; flex: 0 0 auto; font-size: 13px; }
-#tonight-cloud-status { margin: 0 0 2px; color: #b3ccd8; font-size: 12px; line-height: 1.35; }
-#tonight-cloud-source { color: #9ad8f3; font-size: 12px; white-space: nowrap; }
+.tonight-weather > div { min-width: 0; flex: 1 1 160px; }
+#tonight-cloud-status { margin: 0 0 2px; color: #b3ccd8; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+#tonight-cloud-source { color: #9ad8f3; font-size: 12px; overflow-wrap: anywhere; }
 .tonight-weather[data-state="error"] #tonight-cloud-status { color: #f2c893; }
 .tonight-pass p.tonight-cloud {
   display: inline-block; margin: 2px 0 5px; padding: 3px 7px;
