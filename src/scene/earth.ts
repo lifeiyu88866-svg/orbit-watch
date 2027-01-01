@@ -578,6 +578,10 @@ function sunSprite(): THREE.Sprite {
   return sprite;
 }
 
+const MARKER_COLOR_ISS = new THREE.Color('#ffc14a');
+const MARKER_COLOR_SELECTED = new THREE.Color('#ffffff');
+const MARKER_COLOR_DEFAULT = new THREE.Color('#7eebff');
+
 export class EarthView {
   readonly renderer: THREE.WebGLRenderer;
   readonly dayPreview: Promise<HTMLImageElement | null>;
@@ -1181,7 +1185,7 @@ export class EarthView {
       const iss = marker.role === 'iss';
       const size = iss && marker.selected ? 0.48 : iss ? 0.36 : marker.selected ? 0.26 : 0.14;
       sizes[index] = size;
-      const color = iss ? new THREE.Color('#ffc14a') : marker.selected ? new THREE.Color('#ffffff') : new THREE.Color('#7eebff');
+      const color = iss ? MARKER_COLOR_ISS : marker.selected ? MARKER_COLOR_SELECTED : MARKER_COLOR_DEFAULT;
       colors[index * 3] = color.r;
       colors[index * 3 + 1] = color.g;
       colors[index * 3 + 2] = color.b;

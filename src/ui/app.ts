@@ -1810,8 +1810,12 @@ export async function startApp(): Promise<void> {
   els.fullscreen.addEventListener('click', async () => {
     const root = document.getElementById('app');
     if (!root) return;
-    if (!document.fullscreenElement) await root.requestFullscreen();
-    else await document.exitFullscreen();
+    try {
+      if (!document.fullscreenElement) await root.requestFullscreen();
+      else await document.exitFullscreen();
+    } catch {
+      // Fullscreen may be denied or unsupported in embedded webviews.
+    }
     paintChrome();
   });
   document.addEventListener('fullscreenchange', () => paintChrome());

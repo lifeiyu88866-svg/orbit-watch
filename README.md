@@ -109,7 +109,7 @@ A browser run on 12 December 2026 loaded live ISS elements with epoch `2026-12-1
 
 ## Tests
 
-```bat
+```sh
 npm test
 ```
 
@@ -148,9 +148,10 @@ Vitest checks:
 
 ## 开发说明 / Development notes
 
-- `npm start` 会构建并启动本地服务，也会转发 Nominatim 城市查询。请通过本地地址访问，勿直接打开 `index.html`。
-- `npm start` builds and serves the app locally and proxies Nominatim city lookups. Open the local URL instead of double-clicking `index.html`.
+- `npm start` 会构建并启动本地服务（默认 `http://127.0.0.1:4173`），并转发 Nominatim 城市查询、SatNOGS 地面站与历史根数归档接口。请通过本地地址访问，勿直接打开 `index.html`。
+- `npm start` builds and serves the app locally (`http://127.0.0.1:4173` by default) and proxies Nominatim city lookups, SatNOGS ground stations, and legacy TLE archive requests. Open the local URL instead of double-clicking `index.html`.
 - `npm run dev` — 开发时自动刷新 / Hot reload at `http://127.0.0.1:5173` by default.
+- `npm run typecheck` · `npm test` · `npm run build` — 类型检查、单元测试与生产构建 / Type-check, unit tests, and production build.
 - `npm run dist:win` — 本地构建 Windows 便携版 / Build the portable Windows app locally.
 
 [Design notes](docs/TECHNICAL_PLAN.md) · [Earlier run notes](docs/RUN_3.0.md) · [Changelog](CHANGELOG.md)
