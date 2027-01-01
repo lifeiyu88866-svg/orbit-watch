@@ -91,6 +91,7 @@ export function mountTonight(hooks: Hooks) {
   let idleStatusKey: 'no-city' | 'no-tz' | 'loading-catalog' | 'no-elements' | 'calculating' | 'window-error' | null = null;
   let completed: { place: Site; zone: string; window: ReturnType<typeof tonightWindow>; rows: TonightPass[];
     count: number; failed: number } | null = null;
+  let expandedRouteId: string | null = null;
 
   const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;
   const clock = (ms: number, zone: string, withDate = false) =>
@@ -175,6 +176,8 @@ export function mountTonight(hooks: Hooks) {
     weather.sync();
     order.options[2].disabled = !weather.hasForecast();
     if (order.value === 'cloud' && order.options[2].disabled) order.value = 'earliest';
+    const prevDialogScroll = dialog.scrollTop;
+    const prevResultsScroll = results.scrollTop;
     results.replaceChildren();
     if (!completed) {
       const place = hooks.place();
@@ -217,6 +220,30 @@ export function mountTonight(hooks: Hooks) {
     } else status.textContent = t('当前轨道数据无法计算。刷新目录后再试。', 'Could not predict passes from the available elements. Refresh the catalog and retry.');
 
     let expanded: { node: HTMLElement; button: HTMLButtonElement } | null = null;
+    const openRoute = (
+      route: HTMLElement,
+      routeButton: HTMLButtonElement,
+      row: TonightPass,
+      scroll: boolean,
+    ) => {
+      route.replaceChildren();
+      const heading = document.createElement('h4');
+      heading.textContent = t('天空路线', 'Sky path');
+      route.append(heading);
+      const track = hooks.track(row, place, { ...period, startMs: Math.max(Date.now(), period.startMs) });
+      if (track) {
+        route.append(skyRouteFigure(track, hooks.language(), (ms) => clock(ms, zone), direction));
+      } else {
+        const note = document.createElement('p');
+        note.textContent = t('剩余过境时段过短，或当前数据不足以绘制路线。', 'The remaining pass is too short, or there is not enough data to draw the path.');
+        route.append(note);
+      }
+      route.hidden = false;
+      routeButton.setAttribute('aria-expanded', 'true');
+      expanded = { node: route, button: routeButton };
+      expandedRouteId = route.id;
+      if (scroll) route.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
     for (const row of shown) {
       const { pass, name, noradId, origin, epochMs } = row;
       const active = pass.riseMs != null && pass.riseMs <= now && pass.setMs != null && pass.setMs >= now;
@@ -285,27 +312,14 @@ export function mountTonight(hooks: Hooks) {
           expanded.node.hidden = true;
           expanded.button.setAttribute('aria-expanded', 'false');
           expanded = null;
+          expandedRouteId = null;
         }
         if (wasOpen) return;
-        route.replaceChildren();
-        const heading = document.createElement('h4');
-        heading.textContent = t('天空路线', 'Sky path');
-        route.append(heading);
-        const track = hooks.track(row, place, { ...period, startMs: Math.max(Date.now(), period.startMs) });
-        if (track) {
-          route.append(skyRouteFigure(track, hooks.language(), (ms) => clock(ms, zone), direction));
-        } else {
-          const note = document.createElement('p');
-          note.textContent = t('剩余过境时段过短，或当前数据不足以绘制路线。', 'The remaining pass is too short, or there is not enough data to draw the path.');
-          route.append(note);
-        }
-        route.hidden = false;
-        routeButton.setAttribute('aria-expanded', 'true');
-        expanded = { node: route, button: routeButton };
-        route.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        openRoute(route, routeButton, row, true);
       });
       routeButton.setAttribute('aria-controls', route.id);
       routeButton.setAttribute('aria-expanded', 'false');
+      if (expandedRouteId === route.id && !expanded) openRoute(route, routeButton, row, false);
       links.append(routeButton);
       links.append(action(t('地球仪预演', 'Preview on globe'), () => {
         handingOff = true;
@@ -318,6 +332,9 @@ export function mountTonight(hooks: Hooks) {
       card.append(main, links, saveNote, route);
       results.append(card);
     }
+    if (expandedRouteId && !expanded) expandedRouteId = null;
+    dialog.scrollTop = prevDialogScroll;
+    results.scrollTop = prevResultsScroll;
   }
 
   function localize() {
@@ -350,6 +367,7 @@ export function mountTonight(hooks: Hooks) {
   async function refresh() {
     const token = ++serial;
     completed = null;
+    expandedRouteId = null;
     waitingForCatalog = false;
     weather.sync();
     if (!weather.hasForecast() && order.value === 'cloud') order.value = 'earliest';
@@ -471,6 +489,7 @@ export function mountTonight(hooks: Hooks) {
   el('close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     serial += 1;
+    expandedRouteId = null;
     weather.cancel();
     // A queued close event must not close the list just opened from the globe.
     if (plans.isStandaloneOpen()) return;

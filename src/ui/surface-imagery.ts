@@ -226,7 +226,11 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
           const overlay = await cachedImage(imageTileUrl(kind, target, tile.x, tile.y));
           if (overlay && current()) {
             draw(overlay, tile.left, tile.top, true);
-            if (!used.has('esri')) { used.add('esri'); paintCredit(used); }
+            if (!used.has('esri')) {
+              used.add('esri');
+              lastProviders.add('esri');
+              paintCredit(used);
+            }
           }
         }
       });
