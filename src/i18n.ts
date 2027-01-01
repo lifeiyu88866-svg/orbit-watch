@@ -454,8 +454,13 @@ export function applyLanguage(lang: Lang): void {
   document.getElementById('view-next')?.setAttribute('aria-label', next);
   const refresh = document.getElementById('refresh');
   if (refresh) refresh.title = translate(lang, 'refresh');
+  document.getElementById('search')?.setAttribute('aria-label', translate(lang, 'searchPh'));
+  document.getElementById('add-group')?.setAttribute('aria-label', zh ? '加载分组' : 'Load group');
+  document.getElementById('station-filter')?.setAttribute('aria-label', zh ? '筛选地面站' : 'Find a station');
+  document.getElementById('city-input')?.setAttribute('aria-label', translate(lang, 'cityPh'));
   document.getElementById('coord-lat')?.setAttribute('aria-label', translate(lang, 'latitude'));
   document.getElementById('coord-lon')?.setAttribute('aria-label', translate(lang, 'longitude'));
+  document.getElementById('coord-h')?.setAttribute('aria-label', translate(lang, 'height'));
   document.getElementById('scrub')?.setAttribute('aria-label', zh ? '模拟时间' : 'Simulation time');
   document.getElementById('layers')?.setAttribute('aria-label', zh ? '图层' : 'Data layers');
   const title = document.querySelector('.layers-title');

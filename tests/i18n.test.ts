@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { ensureLanguage, isLanguageLoaded, LANGS, translate, type I18nKey } from '../src/i18n';
+import { describe, expect, it, vi } from 'vitest';
+import { applyLanguage, ensureLanguage, isLanguageLoaded, LANGS, translate, type I18nKey } from '../src/i18n';
 import ja from '../src/i18n-locales/ja';
 import ko from '../src/i18n-locales/ko';
 import ru from '../src/i18n-locales/ru';
@@ -69,6 +69,51 @@ describe('i18n tables', () => {
     for (const [lang, table] of Object.entries(extras)) {
       expect(table.passTitle, `${lang}.passTitle`).not.toBe(translate('en', 'passTitle'));
       expect(Object.keys(table).length, `${lang} key count`).toBe(keys.length);
+    }
+  });
+
+  it('synchronizes aria-label for previously unlabeled form controls across en, zh, and ja', () => {
+    const ids = ['view-prev', 'view-next', 'coord-lat', 'coord-lon', 'coord-h', 'search', 'add-group', 'station-filter', 'city-input', 'scrub', 'layers'];
+    const attrs = new Map<string, Record<string, string>>();
+    const makeEl = (id: string) => {
+      const store: Record<string, string> = {};
+      attrs.set(id, store);
+      return {
+        setAttribute: (k: string, v: string) => { store[k] = v; },
+        dataset: {},
+        title: '',
+      };
+    };
+    const els = new Map(ids.map((id) => [id, makeEl(id)]));
+    vi.stubGlobal('document', {
+      documentElement: { lang: 'en' },
+      getElementById: (id: string) => els.get(id) ?? null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    });
+    try {
+      applyLanguage('en');
+      expect(attrs.get('search')?.['aria-label']).toBe(translate('en', 'searchPh'));
+      expect(attrs.get('add-group')?.['aria-label']).toBe('Load group');
+      expect(attrs.get('station-filter')?.['aria-label']).toBe('Find a station');
+      expect(attrs.get('city-input')?.['aria-label']).toBe(translate('en', 'cityPh'));
+      expect(attrs.get('coord-h')?.['aria-label']).toBe(translate('en', 'height'));
+
+      applyLanguage('zh');
+      expect(attrs.get('search')?.['aria-label']).toBe(translate('zh', 'searchPh'));
+      expect(attrs.get('add-group')?.['aria-label']).toBe('加载分组');
+      expect(attrs.get('station-filter')?.['aria-label']).toBe('筛选地面站');
+      expect(attrs.get('city-input')?.['aria-label']).toBe(translate('zh', 'cityPh'));
+      expect(attrs.get('coord-h')?.['aria-label']).toBe(translate('zh', 'height'));
+
+      applyLanguage('ja');
+      expect(attrs.get('search')?.['aria-label']).toBe(ja.searchPh);
+      expect(attrs.get('city-input')?.['aria-label']).toBe(ja.cityPh);
+      expect(attrs.get('coord-h')?.['aria-label']).toBe(ja.height);
+      expect(attrs.get('add-group')?.['aria-label']).toBe('Load group');
+      expect(attrs.get('station-filter')?.['aria-label']).toBe('Find a station');
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

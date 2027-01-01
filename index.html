@@ -78,7 +78,7 @@
 
       <aside id="left">
         <div class="search-row">
-          <input id="search" type="search" data-i18n-placeholder="searchPh" placeholder="Search name or NORAD" autocomplete="off" />
+          <input id="search" type="search" data-i18n-placeholder="searchPh" placeholder="Search name or NORAD" aria-label="Search name or NORAD" autocomplete="off" />
           <button id="search-remote" class="ghost" type="button" data-i18n="searchRemote">Search CelesTrak</button>
         </div>
         <div class="range-row">
@@ -118,7 +118,7 @@
           </div>
         </div>
         <div class="load-row">
-          <select id="add-group">
+          <select id="add-group" aria-label="Load group">
             <option value="">Load group…</option>
           </select>
         </div>
@@ -183,7 +183,7 @@
           </div>
           <dl id="station-body"></dl>
           <p id="station-source" class="note"></p>
-          <input id="station-filter" type="search" placeholder="Find a station" />
+          <input id="station-filter" type="search" placeholder="Find a station" aria-label="Find a station" />
           <div id="station-results"></div>
         </div>
         <div id="hud">
@@ -232,7 +232,7 @@
           <h2 data-i18n="passTitle">Pass prediction</h2>
           <button id="tonight-current" class="ghost tonight-open" type="button" aria-haspopup="dialog" aria-controls="tonight-dialog">Tonight for this satellite</button>
           <div class="city-box">
-            <input id="city-input" type="text" data-i18n-placeholder="cityPh" placeholder="City, e.g. 北京 / Shanghai / Singapore" autocomplete="off" />
+            <input id="city-input" type="text" data-i18n-placeholder="cityPh" placeholder="City, e.g. 北京 / Shanghai / Singapore" aria-label="City, e.g. 北京 / Shanghai / Singapore" autocomplete="off" />
             <button id="city-go" type="button" data-i18n="resolve">Resolve</button>
             <ul id="city-suggest" hidden></ul>
           </div>
@@ -265,7 +265,7 @@
           <div class="coord-row">
             <input id="coord-lat" type="number" required min="-90" max="90" step="0.0001" placeholder="lat" />
             <input id="coord-lon" type="number" required min="-180" max="180" step="0.0001" placeholder="lon" />
-            <input id="coord-h" type="number" step="1" value="0" placeholder="m" />
+            <input id="coord-h" type="number" step="1" value="0" placeholder="m" aria-label="Height m" />
             <button id="coord-go" class="ghost" type="button" data-i18n="useCoords">Use coordinates</button>
             <button id="geo-go" class="ghost" type="button" data-i18n="useLocation">Use my location</button>
           </div>
