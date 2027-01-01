@@ -48,6 +48,7 @@ describe('server HTTP and security helpers', () => {
     expect(cacheControlFor('/data/cities.json')).toBe('public, max-age=3600');
     expect(cacheControlFor('/index.html')).toBe('no-cache');
     expect(cacheControlFor('/sw.js')).toBe('no-cache');
+    expect(cacheControlFor('/assets-other/file.js')).toBe('no-cache');
   });
 
   it('prevents proxy path confusion and origin escapes', () => {
@@ -62,6 +63,12 @@ describe('server HTTP and security helpers', () => {
     ).toBeNull();
     expect(
       safeProxyTarget('/other/path', '', '/api/satnogs/', 'https://network.satnogs.org'),
+    ).toBeNull();
+    expect(
+      safeProxyTarget('/api/satnogs/api/stations/', '', '/api/satnogs/', 'http://network.satnogs.org'),
+    ).toBeNull();
+    expect(
+      safeProxyTarget('/api/satnogs/api/stations/', '?x=1', '/api/satnogs/', 'not a url'),
     ).toBeNull();
   });
 
