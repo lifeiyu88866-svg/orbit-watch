@@ -17,6 +17,16 @@ async function createWindow() {
     if (isAllowedExternalUrl(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
+  const appOrigin = `http://127.0.0.1:${PORT}`;
+  win.webContents.on('will-navigate', (event, url) => {
+    try {
+      if (new URL(url).origin === appOrigin) return;
+    } catch {
+      // Treat unparseable URLs as non-app navigations and block them.
+    }
+    event.preventDefault();
+    if (isAllowedExternalUrl(url)) void shell.openExternal(url);
+  });
   await win.loadURL(`http://127.0.0.1:${PORT}/`);
 }
 

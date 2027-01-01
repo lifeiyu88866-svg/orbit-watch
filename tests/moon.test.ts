@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { moonPhase } from '../src/orbit/moon';
-import { buildMoonGeometry, postProcessProfile } from '../src/scene/earth';
+import { buildMoonGeometry, initialQualityTier, postProcessProfile } from '../src/scene/earth';
 
 describe('moonPhase', () => {
   it('is dark at a known new moon and bright half a cycle later', () => {
@@ -73,5 +73,17 @@ describe('postProcessProfile', () => {
     expect(postProcessProfile(1, false)).toEqual({ composer: true, smaa: false });
     expect(postProcessProfile(2, false)).toEqual({ composer: false, smaa: false });
     expect(postProcessProfile(2, true)).toEqual({ composer: true, smaa: true });
+  });
+});
+
+describe('initialQualityTier', () => {
+  it('uses tier 1 for saveData or <= 2 GB memory and tier 0 otherwise', () => {
+    expect(initialQualityTier({})).toBe(0);
+    expect(initialQualityTier({ saveData: false, deviceMemory: 8 })).toBe(0);
+    expect(initialQualityTier({ deviceMemory: 4 })).toBe(0);
+    expect(initialQualityTier({ deviceMemory: 0 })).toBe(0);
+    expect(initialQualityTier({ deviceMemory: 2 })).toBe(1);
+    expect(initialQualityTier({ deviceMemory: 1 })).toBe(1);
+    expect(initialQualityTier({ saveData: true, deviceMemory: 16 })).toBe(1);
   });
 });

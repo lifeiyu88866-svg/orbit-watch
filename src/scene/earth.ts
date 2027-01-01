@@ -291,6 +291,29 @@ export function postProcessProfile(qualityTier: number, highQuality: boolean): {
   };
 }
 
+export interface QualityHints {
+  saveData?: boolean;
+  deviceMemory?: number;
+}
+
+/** Start low-memory (<= 2 GB) or data-saver devices at tier 1 (skips 3-pass SMAA
+ *  and clouds on boot) while leaving regular desktops at tier 0 (full composer). */
+export function initialQualityTier(hints: QualityHints): 0 | 1 {
+  if (hints.saveData === true) return 1;
+  if (typeof hints.deviceMemory === 'number' && hints.deviceMemory > 0 && hints.deviceMemory <= 2) return 1;
+  return 0;
+}
+
+function readQualityHints(): QualityHints {
+  const nav = typeof navigator !== 'undefined'
+    ? (navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number })
+    : undefined;
+  return {
+    saveData: nav?.connection?.saveData,
+    deviceMemory: nav?.deviceMemory,
+  };
+}
+
 /** Procedural Moon: displaced sphere geometry, no photo texture.
  *  Craters are real vertex displacement (bowl + raised rim); maria are
  *  flattened, darkened vertex-colour plains; fine noise adds regolith relief. */
@@ -716,6 +739,7 @@ export class EarthView {
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
+    this.qualityTier = initialQualityTier(readQualityHints());
     this.maxPixelRatio = Math.min(window.devicePixelRatio || 1, 1.25);
     this.pixelRatio = this.maxPixelRatio;
     this.renderer.setPixelRatio(this.pixelRatio);
@@ -840,6 +864,7 @@ export class EarthView {
       depthWrite: false,
     });
     this.cloudMesh = new THREE.Mesh(new THREE.SphereGeometry(1.009, 160, 120), this.cloudMat);
+    this.cloudMesh.visible = this.cloudsOn && this.qualityTier < 1;
     this.scene.add(this.cloudMesh);
     const cloud2 = new THREE.Mesh(
       new THREE.SphereGeometry(1.02, 96, 72),
@@ -1817,10 +1842,10 @@ export class EarthView {
       : Math.min(window.devicePixelRatio || 1, 1.25);
     this.pixelRatio = this.maxPixelRatio;
     this.renderer.setPixelRatio(this.pixelRatio);
-    this.cloudMesh.visible = this.cloudsOn;
-    this.atmosMesh.visible = this.atmosOn;
-    this.qualityTier = 0;
-    if (this.smaaPass) this.smaaPass.enabled = true;
+    this.qualityTier = high ? 0 : initialQualityTier(readQualityHints());
+    this.cloudMesh.visible = this.cloudsOn && this.qualityTier < 1;
+    this.atmosMesh.visible = this.atmosOn && this.qualityTier < 2;
+    if (this.smaaPass) this.smaaPass.enabled = postProcessProfile(this.qualityTier, this.highQuality).smaa;
     this.resize();
   }
 
