@@ -23,11 +23,25 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist
 const port = Number(process.env.PORT || 4173);
 const PROXY_TIMEOUT_MS = 15_000;
 const gzipCache = createGzipCache(64);
+const CSP_REPORT_ONLY = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "worker-src 'self' blob:",
+  "img-src 'self' data: blob: https://tilecache.rainviewer.com https://server.arcgisonline.com https://pnoa.ign.es https://service.pdok.nl https://wmts.geo.admin.ch https://unpkg.com",
+  "connect-src 'self' blob: https://celestrak.org https://services.swpc.noaa.gov https://api.open-meteo.com https://api.rainviewer.com https://tilecache.rainviewer.com https://earthquake.usgs.gov https://opensky-network.org https://ipapi.co https://ipwho.is https://nominatim.openstreetmap.org https://network.satnogs.org https://ssd-api.jpl.nasa.gov https://server.arcgisonline.com https://pnoa.ign.es https://service.pdok.nl https://wmts.geo.admin.ch https://asc-planetarynames-data.s3.us-west-2.amazonaws.com https://unpkg.com",
+  "font-src 'self' data:",
+  "media-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
 const BASE_HEADERS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',
   'x-frame-options': 'DENY',
   'permissions-policy': 'camera=(), microphone=(), geolocation=(self), payment=(), usb=()',
+  'content-security-policy-report-only': CSP_REPORT_ONLY,
 };
 
 function send(req, res, status, body, headers, cacheKey, cacheVersion) {

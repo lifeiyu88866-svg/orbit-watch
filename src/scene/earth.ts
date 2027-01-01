@@ -554,6 +554,7 @@ export class EarthView {
   private readonly satLoading = new Set<ModelAssetId>();
   private readonly satFailed = new Set<ModelAssetId>();
   private activeSatAsset: ModelAssetId | null = null;
+  private spacecraftModelsReady = false;
   private readonly moon = new THREE.Mesh(
     buildMoonGeometry(),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0, emissive: 0x141a24 }),
@@ -858,6 +859,12 @@ export class EarthView {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.stage);
     this.resize();
+    const enableSpacecraftModels = () => {
+      this.spacecraftModelsReady = true;
+    };
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number }).requestIdleCallback;
+    if (typeof ric === 'function') ric(enableSpacecraftModels, { timeout: 2500 });
+    else window.setTimeout(enableSpacecraftModels, 1500);
   }
 
   private placeholder(color: number): THREE.Texture {
@@ -1103,7 +1110,9 @@ export class EarthView {
     position.needsUpdate = true;
     const focus = focusSelected ?? focusIss;
     if (focus && this.modelOn && this.lunarView === 'globe') {
-      this.showSpacecraft(spacecraftModelFor(focus.id, focus.name));
+      if (this.spacecraftModelsReady || this.highQuality) {
+        this.showSpacecraft(spacecraftModelFor(focus.id, focus.name));
+      }
       const radius = (EARTH_RADIUS_KM + focus.altKm) / EARTH_RADIUS_KM;
       const lat = (focus.lat * Math.PI) / 180;
       const lon = (focus.lon * Math.PI) / 180;

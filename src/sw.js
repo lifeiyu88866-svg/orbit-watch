@@ -12,7 +12,8 @@ self.addEventListener('install', event => {
     // The page's first requests predate worker control. Install a complete shell
     // atomically, even if the user never makes a second online visit.
     await cache.addAll(CORE);
-    await Promise.all(['/favicon.svg', '/manifest.webmanifest', '/data/launch-sites.json',
+    await Promise.all(['/favicon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png',
+      '/manifest.webmanifest', '/data/launch-sites.json',
       '/textures/earth-day-preview.webp', '/textures/earth-night-preview.webp']
       .map(path => cache.add(path).catch(() => {})));
     await self.skipWaiting();

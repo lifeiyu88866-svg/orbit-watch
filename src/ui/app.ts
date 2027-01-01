@@ -1074,11 +1074,12 @@ export async function startApp(): Promise<void> {
     const trimmed = query.trim();
     if (!trimmed) return;
     const request = ++cityRequest;
-    if (!cityIndex) {
-      els.cityNote.textContent = translate(lang, 'citiesFail');
+    const readyIndex = cityIndex ?? (await ensureCities());
+    if (request !== cityRequest) return;
+    if (!readyIndex) {
       return;
     }
-    const local = resolveLocal(cityIndex, trimmed);
+    const local = resolveLocal(readyIndex, trimmed);
     if (local.status === 'unique' && local.chosen) {
       observer = { kind: 'city', city: local.chosen };
       els.suggest.hidden = true;
@@ -1092,7 +1093,7 @@ export async function startApp(): Promise<void> {
       els.cityNote.textContent = translate(lang, 'ambiguous');
       return;
     }
-    const localSuggestions = suggestCities(cityIndex, trimmed, 6);
+    const localSuggestions = suggestCities(readyIndex, trimmed, 6);
     if (localSuggestions.length === 1) {
       observer = { kind: 'city', city: localSuggestions[0] };
       els.suggest.hidden = true;
@@ -1589,9 +1590,19 @@ export async function startApp(): Promise<void> {
     paintLunar();
   });
   els.city.addEventListener('input', () => {
-    if (!cityIndex) return;
+    if (!cityIndex) {
+      const typed = els.city.value;
+      void ensureCities().then((loaded) => {
+        if (loaded && els.city.value === typed && typed.trim()) {
+          showSuggestions(suggestCities(loaded, typed, 8).map((city) => ({ kind: 'city', city })));
+        }
+      });
+      return;
+    }
     showSuggestions(suggestCities(cityIndex, els.city.value, 8).map((city) => ({ kind: 'city', city })));
   });
+  els.city.addEventListener('focus', () => { void ensureCities(); }, { once: true });
+  document.getElementById('tonight-open')?.addEventListener('click', () => { void ensureCities(); });
   els.city.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
@@ -3334,14 +3345,29 @@ export async function startApp(): Promise<void> {
   exportPasses.disabled = remindPass.disabled = true;
   els.passMeta.textContent = translate(lang, 'noCity');
   els.countdown.textContent = translate(lang, 'countdownNeedCity');
-  const citiesPromise = loadCityIndex()
-    .then((index) => {
-      cityIndex = index;
-      tonight.citiesReady();
-    })
-    .catch(() => {
-      els.cityNote.textContent = translate(lang, 'citiesFail');
-    });
+  let citiesPromise: Promise<CityIndex | null> | null = null;
+  const ensureCities = (): Promise<CityIndex | null> => {
+    if (cityIndex) return Promise.resolve(cityIndex);
+    if (!citiesPromise) {
+      citiesPromise = loadCityIndex()
+        .then((index) => {
+          cityIndex = index;
+          tonight.citiesReady();
+          return index;
+        })
+        .catch(() => {
+          citiesPromise = null;
+          els.cityNote.textContent = translate(lang, 'citiesFail');
+          return null;
+        });
+    }
+    return citiesPromise;
+  };
+  const scheduleIdle = (task: () => void, timeoutMs: number) => {
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number }).requestIdleCallback;
+    if (typeof ric === 'function') ric(task, { timeout: timeoutMs });
+    else window.setTimeout(task, Math.min(timeoutMs, 1500));
+  };
 
   let lastPanel = 0;
   let fpsFrames = 0;
@@ -3564,6 +3590,7 @@ export async function startApp(): Promise<void> {
     launchSites = sites;
     paintLibrary();
   });
-  await Promise.all([catalog.init(), citiesPromise]);
+  await catalog.init();
+  scheduleIdle(() => void ensureCities(), 2500);
   ensureSatcat();
 }
