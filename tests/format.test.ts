@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  createTogglePrefs,
   formatClockLine,
   nextPassInMs,
+  readJsonStorage,
   readStorage,
   reminderDelayMs,
   triggerBlobDownload,
@@ -104,5 +106,61 @@ describe('safe localStorage helpers', () => {
     });
     expect(readStorage('k')).toBeNull();
     expect(writeStorage('k', 'v')).toBe(false);
+  });
+
+  it('parses valid JSON storage safely and returns null on missing or malformed JSON', () => {
+    const store = new Map<string, string>([
+      ['good', '{"lat":1,"lon":2,"dist":3}'],
+      ['bad', '{not-json'],
+    ]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+    });
+    expect(readJsonStorage<{ lat: number }>('good')).toEqual({ lat: 1, lon: 2, dist: 3 });
+    expect(readJsonStorage('bad')).toBeNull();
+    expect(readJsonStorage('missing')).toBeNull();
+  });
+});
+
+describe('createTogglePrefs', () => {
+  it('restores stored on/off flags, respects restore:false, and toggles with optional persistence', () => {
+    const store = new Map<string, string>([
+      ['k-clouds', 'off'],
+      ['k-labels', 'off'],
+      ['k-rotate', 'on'],
+    ]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+    });
+    const calls: string[] = [];
+    const prefs = createTogglePrefs([
+      { id: 'clouds', key: 'k-clouds', apply: (on) => calls.push(`clouds:${on}`) },
+      { id: 'labels', key: 'k-labels', restore: false, apply: (on) => calls.push(`labels:${on}`) },
+      { id: 'rotate', key: 'k-rotate', defaultOn: false, apply: (on) => calls.push(`rotate:${on}`) },
+    ]);
+
+    expect(prefs.get('clouds')).toBe(false);
+    expect(prefs.get('labels')).toBe(true);
+    expect(prefs.get('rotate')).toBe(true);
+    expect(calls).toEqual(['clouds:false', 'rotate:true']);
+
+    expect(prefs.toggle('clouds', false)).toBe(true);
+    expect(store.get('k-clouds')).toBe('off');
+    expect(prefs.toggle('labels')).toBe(false);
+    expect(store.get('k-labels')).toBe('off');
+    expect(prefs.toggle('clouds')).toBe(false);
+    expect(store.get('k-clouds')).toBe('off');
+    expect(prefs.toggle('clouds')).toBe(true);
+    expect(store.get('k-clouds')).toBe('on');
+    expect(calls).toEqual([
+      'clouds:false',
+      'rotate:true',
+      'clouds:true',
+      'labels:false',
+      'clouds:false',
+      'clouds:true',
+    ]);
   });
 });

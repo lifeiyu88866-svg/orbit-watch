@@ -32,7 +32,7 @@ import type { drawDistribution as DrawDistributionFn, DistroPoint } from './dist
 import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } from '../data/status';
 import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, translate, type Lang } from '../i18n';
 import type { IpLocation } from '../data/ip-location';
-import { formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, readStorage, reminderDelayMs, triggerBlobDownload, writeStorage } from './format';
+import { createTogglePrefs, formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, readJsonStorage, readStorage, reminderDelayMs, triggerBlobDownload, writeStorage } from './format';
 import type { Feed, FeedPoint } from '../data/point-feeds';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
@@ -1227,9 +1227,6 @@ export async function startApp(): Promise<void> {
   const clockTimer = window.setInterval(paintClock, 1000);
   const ipTimer = window.setInterval(() => void paintIp(), 60_000);
   let highQuality = false;
-  let modelOn = true;
-  let cloudsOn = true;
-  let labelsOn = true;
   const loadKp = async () => {
     try {
       const response = await fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json', {
@@ -1405,41 +1402,24 @@ export async function startApp(): Promise<void> {
   const syncFeeds = () => feedList.forEach(feed => { if (feed.on) feed.sync(); });
   must('globe').addEventListener('webglcontextlost', () => { contextLost = true; syncFeeds(); });
   must('globe').addEventListener('webglcontextrestored', () => { contextLost = false; syncFeeds(); });
-  let graticuleOn = true;
-  let starsOn = true;
-  let atmosOn = true;
-  let moonOn = true;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const applyRotation = (on: boolean) => {
     els.autoRotate.checked = on;
     earth?.setAutoRotate(on);
   };
-  let savedRotation = false;
-  if (readStorage('orbit-watch-model') === 'off') {
-    modelOn = false;
-    earth?.setModelVisible(false);
-  }
-  if (readStorage('orbit-watch-clouds') === 'off') {
-    cloudsOn = false;
-    earth?.setCloudsVisible(false);
-  }
-  if (readStorage('orbit-watch-atmos') === 'off') {
-    atmosOn = false;
-    earth?.setAtmosVisible(false);
-  }
-  if (readStorage('orbit-watch-stars') === 'off') {
-    starsOn = false;
-    earth?.setStarsVisible(false);
-  }
-  if (readStorage('orbit-watch-graticule') === 'off') {
-    graticuleOn = false;
-    earth?.setGraticuleVisible(false);
-  }
-  if (readStorage('orbit-watch-moon') === 'off') {
-    moonOn = false;
-    earth?.setMoonVisible(false);
-  }
-  savedRotation = readStorage('orbit-watch-rotate') === 'on';
+  const sceneToggles = createTogglePrefs([
+    { id: 'model', key: 'orbit-watch-model', apply: (on) => earth?.setModelVisible(on) },
+    { id: 'clouds', key: 'orbit-watch-clouds', apply: (on) => earth?.setCloudsVisible(on) },
+    { id: 'atmos', key: 'orbit-watch-atmos', apply: (on) => earth?.setAtmosVisible(on) },
+    { id: 'stars', key: 'orbit-watch-stars', apply: (on) => earth?.setStarsVisible(on) },
+    { id: 'graticule', key: 'orbit-watch-graticule', apply: (on) => earth?.setGraticuleVisible(on) },
+    { id: 'moon', key: 'orbit-watch-moon', apply: (on) => earth?.setMoonVisible(on) },
+    { id: 'labels', key: 'orbit-watch-labels', restore: false, apply: (on) => earth?.setLabelsVisible(on) },
+  ]);
+  const SCENE_HOTKEYS: Record<string, Parameters<typeof sceneToggles.toggle>[0]> = {
+    m: 'model', n: 'moon', a: 'atmos', s: 'stars', g: 'graticule', b: 'labels', c: 'clouds',
+  };
+  const savedRotation = readStorage('orbit-watch-rotate') === 'on';
   applyRotation(savedRotation && !reducedMotion.matches);
   // Only an explicit choice can start motion again or change the saved preference.
   reducedMotion.addEventListener('change', ({ matches }) => {
@@ -1452,8 +1432,8 @@ export async function startApp(): Promise<void> {
   });
   const syncLayers = () => {
     const state: Record<string, boolean> = {
-      labels: labelsOn, radar: radarOn, quakes: pointLayers.quakes.on, flights: pointLayers.flights.on,
-      aurora: pointLayers.aurora.on, clouds: cloudsOn, stars: starsOn, graticule: graticuleOn,
+      labels: sceneToggles.get('labels'), radar: radarOn, quakes: pointLayers.quakes.on, flights: pointLayers.flights.on,
+      aurora: pointLayers.aurora.on, clouds: sceneToggles.get('clouds'), stars: sceneToggles.get('stars'), graticule: sceneToggles.get('graticule'),
     };
     document.querySelectorAll<HTMLButtonElement>('.layer-btn[data-layer]').forEach((btn) => {
       const active = Boolean(state[btn.dataset.layer ?? '']);
@@ -1462,16 +1442,13 @@ export async function startApp(): Promise<void> {
     });
   };
   const toggleLayer = (name: string) => {
-    if (name === 'labels') { labelsOn = !labelsOn; earth?.setLabelsVisible(labelsOn); }
+    if (name === 'labels' || name === 'clouds' || name === 'stars' || name === 'graticule') sceneToggles.toggle(name, false);
     if (name === 'radar') { radarOn = !radarOn; syncRadar(); }
     if (name === 'quakes' || name === 'flights' || name === 'aurora') {
       const feed = pointLayers[name];
       feed.on = !feed.on;
       feed.sync();
     }
-    if (name === 'clouds') { cloudsOn = !cloudsOn; earth?.setCloudsVisible(cloudsOn); }
-    if (name === 'stars') { starsOn = !starsOn; earth?.setStarsVisible(starsOn); }
-    if (name === 'graticule') { graticuleOn = !graticuleOn; earth?.setGraticuleVisible(graticuleOn); }
     syncLayers();
   };
   document.querySelectorAll<HTMLButtonElement>('.layer-btn[data-layer]').forEach((btn) => {
@@ -2167,11 +2144,8 @@ export async function startApp(): Promise<void> {
     if (event.key === 'q' || event.key === 'Q') {
       els.qualityToggle.click();
     }
-    if (event.key === 'm' || event.key === 'M') {
-      modelOn = !modelOn;
-      earth?.setModelVisible(modelOn);
-      writeStorage('orbit-watch-model', modelOn ? 'on' : 'off');
-    }
+    const sceneId = SCENE_HOTKEYS[event.key.toLowerCase()];
+    if (sceneId) sceneToggles.toggle(sceneId);
     if (event.key === 'l' || event.key === 'L') {
       showLunar('moon');
     }
@@ -2183,26 +2157,6 @@ export async function startApp(): Promise<void> {
     }
     if (event.key === 'r' || event.key === 'R') {
       showLunar('globe');
-    }
-    if (event.key === 'n' || event.key === 'N') {
-      moonOn = !moonOn;
-      earth?.setMoonVisible(moonOn);
-      writeStorage('orbit-watch-moon', moonOn ? 'on' : 'off');
-    }
-    if (event.key === 'a' || event.key === 'A') {
-      atmosOn = !atmosOn;
-      earth?.setAtmosVisible(atmosOn);
-      writeStorage('orbit-watch-atmos', atmosOn ? 'on' : 'off');
-    }
-    if (event.key === 's' || event.key === 'S') {
-      starsOn = !starsOn;
-      earth?.setStarsVisible(starsOn);
-      writeStorage('orbit-watch-stars', starsOn ? 'on' : 'off');
-    }
-    if (event.key === 'g' || event.key === 'G') {
-      graticuleOn = !graticuleOn;
-      earth?.setGraticuleVisible(graticuleOn);
-      writeStorage('orbit-watch-graticule', graticuleOn ? 'on' : 'off');
     }
     if (!event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const key = event.key.toLowerCase();
@@ -2216,21 +2170,9 @@ export async function startApp(): Promise<void> {
       if (event.shiftKey) {
         writeStorage(slot, JSON.stringify(earth.getView()));
       } else {
-        try {
-          const saved = JSON.parse(readStorage(slot) ?? 'null');
-          if (saved) earth.focus(saved.lat, saved.lon, saved.dist);
-        } catch { /* ignore */ }
+        const saved = readJsonStorage<{ lat: number; lon: number; dist: number }>(slot);
+        if (saved) earth.focus(saved.lat, saved.lon, saved.dist);
       }
-    }
-    if (event.key === 'b' || event.key === 'B') {
-      labelsOn = !labelsOn;
-      earth?.setLabelsVisible(labelsOn);
-      writeStorage('orbit-watch-labels', labelsOn ? 'on' : 'off');
-    }
-    if (event.key === 'c' || event.key === 'C') {
-      cloudsOn = !cloudsOn;
-      earth?.setCloudsVisible(cloudsOn);
-      writeStorage('orbit-watch-clouds', cloudsOn ? 'on' : 'off');
     }
     syncLayers();
     if ((event.key === 'w' || event.key === 'W') && selectedId) {

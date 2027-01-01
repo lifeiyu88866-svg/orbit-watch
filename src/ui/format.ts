@@ -117,3 +117,46 @@ export function writeStorage(key: string, value: string): boolean {
     return false;
   }
 }
+
+export function readJsonStorage<T>(key: string): T | null {
+  const raw = readStorage(key);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+export interface TogglePrefSpec<K extends string> {
+  id: K;
+  key: string;
+  apply: (on: boolean) => void;
+  defaultOn?: boolean;
+  restore?: boolean;
+}
+
+export function createTogglePrefs<K extends string>(specs: ReadonlyArray<TogglePrefSpec<K>>) {
+  const state = {} as Record<K, boolean>;
+  const byId = new Map<K, TogglePrefSpec<K>>();
+  for (const spec of specs) {
+    const defaultOn = spec.defaultOn ?? true;
+    const stored = spec.restore === false ? null : readStorage(spec.key);
+    const on = stored == null ? defaultOn : (defaultOn ? stored !== 'off' : stored === 'on');
+    state[spec.id] = on;
+    byId.set(spec.id, spec);
+    if (on !== defaultOn) spec.apply(on);
+  }
+  return {
+    get: (id: K): boolean => state[id],
+    toggle: (id: K, persist = true): boolean => {
+      const spec = byId.get(id);
+      if (!spec) return false;
+      const next = !state[id];
+      state[id] = next;
+      spec.apply(next);
+      if (persist) writeStorage(spec.key, next ? 'on' : 'off');
+      return next;
+    },
+  };
+}
