@@ -11,6 +11,7 @@ import { mountTonightWeather, type ForecastCity } from './tonight-weather';
 import { mountObservingList } from './observing-list';
 import { matchRefreshedPass, savedCheckWindow, type SavedPlace } from '../orbit/observing-list';
 import { skyRouteFigure } from './tonight-sky';
+import { triggerBlobDownload } from './format';
 
 interface Site extends CalendarSite { tz: string | null }
 interface Hooks {
@@ -163,12 +164,10 @@ export function mountTonight(hooks: Hooks) {
 
   const download = (row: TonightPass, site: Site) => {
     const ics = passesToIcs({ satelliteName: row.name, noradId: row.noradId, site, lang: hooks.language(), passes: [row.pass], nowMs: Date.now() });
-    const href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = href;
-    link.download = `orbit-watch-${row.noradId}-${new Date(row.pass.culminationMs).toISOString().slice(0, 10)}.ics`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+    triggerBlobDownload(
+      new Blob([ics], { type: 'text/calendar;charset=utf-8' }),
+      `orbit-watch-${row.noradId}-${new Date(row.pass.culminationMs).toISOString().slice(0, 10)}.ics`,
+    );
   };
 
   function render() {

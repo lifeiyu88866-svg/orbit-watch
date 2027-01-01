@@ -1156,3 +1156,23 @@ body.solid #city-go, body.solid .step {
 #offline-card-dialog [hidden] { display: none; }
 #offline-card-share, #offline-card-download { border-color: #75ceb9; color: #b8f8e5; }
 #offline-card-preview { display: block; width: min(100%, 460px); height: auto; margin: auto; border-radius: 9px; border: 1px solid #315067; }
+
+#lazy-modal-status {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 20;
+  max-width: min(92vw, 460px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 190, 160, 0.55);
+  background: rgba(24, 14, 16, 0.92);
+  color: #ffe3d6;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+#lazy-modal-status[hidden] { display: none; }

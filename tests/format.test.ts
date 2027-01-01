@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { formatClockLine, nextPassInMs, reminderDelayMs } from '../src/ui/format';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { formatClockLine, nextPassInMs, reminderDelayMs, triggerBlobDownload } from '../src/ui/format';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('next pass countdown', () => {
   it('counts to rise, then culmination while up, then next pass', () => {
@@ -30,5 +36,40 @@ describe('formatClockLine', () => {
     const sample = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
     const line = formatClockLine(sample, 'Jan 2');
     expect(line).toMatch(/^Jan 2 \d{2}:\d{2}:\d{2} · UTC 03:04:05$/);
+  });
+});
+
+describe('triggerBlobDownload', () => {
+  it('preserves blob MIME type, filename, click, and delayed revokeObjectURL', () => {
+    vi.useFakeTimers();
+    const created: Blob[] = [];
+    const revoked: string[] = [];
+    const anchor = { href: '', download: '', click: vi.fn() };
+    vi.stubGlobal('URL', {
+      createObjectURL: (blob: Blob) => {
+        created.push(blob);
+        return 'blob:orbit-watch-test';
+      },
+      revokeObjectURL: (url: string) => {
+        revoked.push(url);
+      },
+    });
+    vi.stubGlobal('document', { createElement: vi.fn(() => anchor) });
+    vi.stubGlobal('window', { setTimeout: globalThis.setTimeout.bind(globalThis) });
+
+    const blob = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+    triggerBlobDownload(blob, 'orbit-watch-25544.png');
+
+    expect(created).toEqual([blob]);
+    expect(created[0].type).toBe('image/png');
+    expect(anchor.href).toBe('blob:orbit-watch-test');
+    expect(anchor.download).toBe('orbit-watch-25544.png');
+    expect(anchor.click).toHaveBeenCalledTimes(1);
+    expect(revoked).toEqual([]);
+
+    vi.advanceTimersByTime(999);
+    expect(revoked).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(revoked).toEqual(['blob:orbit-watch-test']);
   });
 });

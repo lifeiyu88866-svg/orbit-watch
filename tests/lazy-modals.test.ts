@@ -4,8 +4,12 @@ type Listener = (this: FakeElement, event?: unknown) => void;
 
 class FakeElement {
   textContent = '';
+  id = '';
+  hidden = false;
+  dataset: Record<string, string> = {};
   attributes = new Map<string, string>();
   listeners = new Map<string, Listener[]>();
+  children: FakeElement[] = [];
   focusCalls = 0;
 
   setAttribute(name: string, value: string): void {
@@ -34,6 +38,11 @@ class FakeElement {
 
   focus(): void {
     this.focusCalls += 1;
+  }
+
+  appendChild(child: FakeElement): FakeElement {
+    this.children.push(child);
+    return child;
   }
 
   click(): void {
@@ -83,7 +92,15 @@ function setupGlobals(ids: string[]) {
   const win = new FakeWindow();
   const storage = new Map<string, string>();
   vi.stubGlobal('document', {
-    getElementById: (id: string) => elements.get(id) ?? null,
+    getElementById: (id: string) => {
+      if (elements.has(id)) return elements.get(id)!;
+      for (const el of elements.values()) {
+        const found = el.children.find((child) => child.id === id);
+        if (found) return found;
+      }
+      return null;
+    },
+    createElement: () => new FakeElement(),
   });
   vi.stubGlobal('window', win);
   vi.stubGlobal('localStorage', {
@@ -322,5 +339,113 @@ describe('lazy-modals', () => {
     expect(win.listenerCount('focus')).toBe(0);
     expect(open.getAttribute('aria-busy')).toBeNull();
     expect(shortcut.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('shows bilingual error notice for solar-view failure, syncs language, and clears on retry success', async () => {
+    const { elements } = setupGlobals(['stage', 'solar-open']);
+    const stage = elements.get('stage')!;
+    const open = elements.get('solar-open')!;
+    let lang: 'en' | 'zh' = 'en';
+    let attempts = 0;
+    const show = vi.fn();
+    const onError = vi.fn();
+
+    vi.doMock('../src/ui/solar-view', () => ({
+      mountSolarView: () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error('missing astronomy subchunk');
+        return { show, close: vi.fn(), refresh: vi.fn(), localize: vi.fn(), isOpen: () => true };
+      },
+    }));
+
+    const { createLazySolarView } = await import('../src/ui/lazy-modals');
+    const api = createLazySolarView({
+      language: () => lang,
+      time: () => 0,
+      step: vi.fn(),
+      jump: vi.fn(),
+      now: vi.fn(),
+      earthMoon: vi.fn(),
+    }, { onError });
+
+    open.click();
+    await flush();
+    const status = stage.children.find((el) => el.id === 'lazy-modal-status')!;
+    expect(status).toBeTruthy();
+    expect(status.hidden).toBe(false);
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toContain('Failed to load Solar system view');
+    expect(open.getAttribute('title')).toContain('Failed to load Solar system view');
+    expect(onError).toHaveBeenLastCalledWith(status.textContent);
+
+    lang = 'zh';
+    api.localize();
+    expect(status.textContent).toContain('太阳系视图加载失败');
+    expect(open.getAttribute('title')).toContain('太阳系视图加载失败');
+
+    open.click();
+    await flush();
+    expect(attempts).toBe(2);
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(status.hidden).toBe(true);
+    expect(open.getAttribute('title')).toBeNull();
+    expect(onError).toHaveBeenLastCalledWith(null);
+  });
+
+  it('shows bilingual error notice for tonight failure and clears on retry success', async () => {
+    const { elements } = setupGlobals(['stage', 'tonight-open', 'tonight-current', 'observe-shortcut']);
+    const stage = elements.get('stage')!;
+    const open = elements.get('tonight-open')!;
+    let attempts = 0;
+    let replayed = 0;
+    let lang: 'en' | 'zh' = 'zh';
+
+    vi.doMock('../src/ui/tonight', () => ({
+      mountTonight: () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error('missing ics subchunk');
+        open.addEventListener('click', () => { replayed += 1; });
+        return {
+          localize: vi.fn(),
+          isOpen: () => replayed > 0,
+          isStandaloneListOpen: () => false,
+          catalogReady: () => undefined,
+          citiesReady: () => undefined,
+        };
+      },
+    }));
+
+    const { createLazyTonight } = await import('../src/ui/lazy-modals');
+    const api = createLazyTonight({
+      language: () => lang,
+      place: () => null,
+      weatherCity: () => null,
+      search: () => [],
+      choose: vi.fn(),
+      entries: () => [],
+      current: () => 25544,
+      forecast: vi.fn(),
+      track: () => null,
+      point: () => null,
+      preview: vi.fn(),
+    });
+
+    open.click();
+    await flush();
+    const status = stage.children.find((el) => el.id === 'lazy-modal-status')!;
+    expect(status.hidden).toBe(false);
+    expect(status.textContent).toContain('今晚观测模块加载失败');
+    expect(open.getAttribute('title')).toContain('今晚观测模块加载失败');
+
+    lang = 'en';
+    api.localize();
+    expect(status.textContent).toContain('Failed to load Tonight');
+
+    open.click();
+    await flush();
+    expect(attempts).toBe(2);
+    expect(replayed).toBe(1);
+    expect(status.hidden).toBe(true);
+    expect(open.getAttribute('title')).toBeNull();
   });
 });

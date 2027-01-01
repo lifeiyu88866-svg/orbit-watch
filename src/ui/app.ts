@@ -32,7 +32,7 @@ import type { drawDistribution as DrawDistributionFn, DistroPoint } from './dist
 import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } from '../data/status';
 import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, translate, type Lang } from '../i18n';
 import type { IpLocation } from '../data/ip-location';
-import { formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset , nextPassInMs, reminderDelayMs } from './format';
+import { formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, reminderDelayMs, triggerBlobDownload } from './format';
 import type { Feed, FeedPoint } from '../data/point-feeds';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
@@ -1522,16 +1522,13 @@ export async function startApp(): Promise<void> {
       : null;
     void loadPrefsIoModule()
       .then(({ serializePrefs }) => {
-        const blob = new Blob(
-          [serializePrefs({ watchlist, pinned, coords, visibleOnly: els.visibleOnly.checked, theme })],
-          { type: 'application/json;charset=utf-8' },
+        triggerBlobDownload(
+          new Blob(
+            [serializePrefs({ watchlist, pinned, coords, visibleOnly: els.visibleOnly.checked, theme })],
+            { type: 'application/json;charset=utf-8' },
+          ),
+          'orbit-watch-settings.json',
         );
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'orbit-watch-settings.json';
-        link.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       })
       .catch(() => {
         els.listMeta.textContent = lang === 'zh' ? '设置导出模块加载失败，请重试。' : 'Settings export module failed to load. Click again to retry.';
@@ -1671,13 +1668,10 @@ export async function startApp(): Promise<void> {
         passes: shown(forecast),
         nowMs: Date.now(),
       });
-      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `orbit-watch-passes-${entry.noradId}.ics`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      triggerBlobDownload(
+        new Blob([ics], { type: 'text/calendar;charset=utf-8' }),
+        `orbit-watch-passes-${entry.noradId}.ics`,
+      );
     } catch {
       els.passMeta.textContent = lang === 'zh' ? '日历导出模块加载失败，请重试。' : 'Calendar export module failed to load. Click again to retry.';
     }
@@ -2147,13 +2141,8 @@ export async function startApp(): Promise<void> {
     earth?.render();
     canvas.toBlob((blob) => {
       if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
       const stamp = new Date(simMs).toISOString().slice(0, 19).replace(/[:T]/g, '-');
-      link.href = url;
-      link.download = `orbit-watch-${selectedId}-${stamp}.png`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      triggerBlobDownload(blob, `orbit-watch-${selectedId}-${stamp}.png`);
     }, 'image/png');
   });
   const shareBtn = must<HTMLButtonElement>('share');

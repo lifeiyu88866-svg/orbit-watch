@@ -22,6 +22,7 @@ import {
 } from '../scene/solar-terrain';
 import { mountSolarObservation } from './solar-observation';
 import { formatSolarHash, isLocalViewHost, parseSolarUtc } from './url-state';
+import { triggerBlobDownload } from './format';
 
 interface Hooks {
   dayPreview?: Promise<HTMLImageElement | null>;
@@ -363,12 +364,7 @@ export function mountSolarView(hooks: Hooks) {
       }
       const blob = await new Promise<Blob | null>(resolve => output.toBlob(resolve, 'image/png'));
       if (!blob?.size || blob.type !== 'image/png') return failed();
-      const url = URL.createObjectURL(blob);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      const download = document.createElement('a');
-      download.href = url;
-      download.download = filename;
-      download.click();
+      triggerBlobDownload(blob, filename);
     } catch {
       failed();
     }
