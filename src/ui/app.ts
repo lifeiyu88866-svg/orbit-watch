@@ -36,6 +36,18 @@ import type { Feed, FeedPoint } from '../data/point-feeds';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
 import {
+  VIEW_BAR_EDGE_PX,
+  computeRevealScrollLeft,
+  computeViewBarClip,
+  findPageTarget,
+  itemEnd,
+} from './view-bar-math';
+import {
+  buildOrbitSnapshot,
+  formatCompareReport,
+  hasCompareChartData,
+} from './compare-panel';
+import {
   APOLLO_SITES,
   createLunarSystemLoader,
   formatApolloLocation,
@@ -109,35 +121,22 @@ function mountViewBar() {
   const prev = must<HTMLButtonElement>('view-prev');
   const next = must<HTMLButtonElement>('view-next');
   const items = [...bar.querySelectorAll('button')];
-  const edge = 48; // 44px control plus a 4px gap
-  const end = (b: HTMLElement) => b.offsetLeft + b.offsetWidth;
   const update = () => {
-    const x = Math.round(bar.scrollLeft), width = bar.clientWidth;
-    const left = x <= 0 ? 0 : edge, right = x + width >= bar.scrollWidth ? 0 : edge;
-    // Don't clip the outermost label for a fractional pixel of offsetWidth rounding.
-    const visible = items.filter(b => (!left || b.offsetLeft >= x + left) && (!right || end(b) <= x + width - right));
-    const first = visible[0], last = visible.at(-1);
-    const from = first && left ? first.offsetLeft - x : left;
-    const to = last && right ? width + x - end(last) : right;
-    prev.hidden = !left;
-    next.hidden = !right;
-    bar.style.clipPath = `inset(0 ${to}px 0 ${from}px)`;
-    return first;
+    const clip = computeViewBarClip(bar.scrollLeft, bar.clientWidth, bar.scrollWidth, items, VIEW_BAR_EDGE_PX);
+    prev.hidden = clip.hidePrev;
+    next.hidden = clip.hideNext;
+    bar.style.clipPath = `inset(0 ${clip.to}px 0 ${clip.from}px)`;
+    return clip.firstVisibleIndex === -1 ? undefined : items[clip.firstVisibleIndex];
   };
   const reveal = (item: HTMLElement) => {
-    const left = item.offsetLeft - edge;
-    const right = end(item) + edge - bar.clientWidth;
-    if (left < bar.scrollLeft) bar.scrollLeft = left;
-    else if (right > bar.scrollLeft) bar.scrollLeft = right;
+    bar.scrollLeft = computeRevealScrollLeft(bar.scrollLeft, bar.clientWidth, item, VIEW_BAR_EDGE_PX);
     update();
   };
   const page = (forward: boolean) => {
-    const x = Math.round(bar.scrollLeft);
-    const item = forward
-      ? items.find(b => end(b) > x + bar.clientWidth - edge)
-      : [...items].reverse().find(b => b.offsetLeft < x + edge);
-    if (!item) return;
-    bar.scrollLeft = forward ? item.offsetLeft - edge : end(item) + edge - bar.clientWidth;
+    const target = findPageTarget(bar.scrollLeft, bar.clientWidth, items, forward, VIEW_BAR_EDGE_PX);
+    if (!target) return;
+    const item = items[target.index];
+    bar.scrollLeft = target.scrollLeft;
     update();
     if (forward ? next.hidden : prev.hidden) item.focus({ preventScroll: true });
   };
@@ -147,7 +146,7 @@ function mountViewBar() {
   bar.addEventListener('scrollend', () => {
     // A swipe can stop between two long translations with neither fully visible.
     if (update()) return;
-    const middle = items.find(b => end(b) >= bar.scrollLeft + bar.clientWidth / 2);
+    const middle = items.find(b => itemEnd(b) >= bar.scrollLeft + bar.clientWidth / 2);
     if (middle) reveal(middle);
   });
   for (const item of items) {
@@ -1178,18 +1177,29 @@ export async function startApp(): Promise<void> {
     }
   });
   let lastIp: IpLocation | null | undefined;
-  const paintIp = async () => {
-    const loc = await loadIpLocationModule().then((m) => m.fetchIpLocation()).catch(() => null);
-    lastIp = loc;
-    if (!loc) {
-      els.ipInfo.textContent = translate(lang, 'ipFailed');
-      return;
-    }
-    const place = [loc.city, loc.region, loc.country].filter(Boolean).join(', ');
-    els.ipInfo.textContent = `${loc.ip} · ${place} · ${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}`;
-    els.ipInfo.title = lang === 'zh'
-      ? '当前出口 IP 及其大致位置（开代理/VPN 时为节点位置，非 GPS）；点击设为观测点并刷新'
-      : 'Current exit IP and approximate location (proxy/VPN node when active, not GPS); click to set as observer and refresh';
+  let ipPending: Promise<void> | null = null;
+  const paintIp = (): Promise<void> => {
+    if (ipPending) return ipPending;
+    ipPending = loadIpLocationModule()
+      .then((m) => m.fetchIpLocation())
+      .catch(() => null)
+      .then((loc) => {
+        if (disposed) return;
+        lastIp = loc;
+        if (!loc) {
+          els.ipInfo.textContent = translate(lang, 'ipFailed');
+          return;
+        }
+        const place = [loc.city, loc.region, loc.country].filter(Boolean).join(', ');
+        els.ipInfo.textContent = `${loc.ip} · ${place} · ${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}`;
+        els.ipInfo.title = lang === 'zh'
+          ? '当前出口 IP 及其大致位置（开代理/VPN 时为节点位置，非 GPS）；点击设为观测点并刷新'
+          : 'Current exit IP and approximate location (proxy/VPN node when active, not GPS); click to set as observer and refresh';
+      })
+      .finally(() => {
+        ipPending = null;
+      });
+    return ipPending;
   };
   els.ipInfo.addEventListener('click', () => {
     if (lastIp) {
@@ -2396,15 +2406,7 @@ export async function startApp(): Promise<void> {
       .then(({ compareOrbits }) => {
         if (disposed || token !== compareToken) return;
         const compared = compareOrbits(rows);
-        const lines = compared.rows.map(
-          (row) =>
-            `${row.name} · ${row.id} · ${row.origin} · epoch ${formatUtc(row.epochMs)} · inc ${formatNumber(row.inclinationDeg, 2)}° · period ${formatNumber(row.periodMin, 2)} min · alt ${row.altKm == null ? '—' : `${formatNumber(row.altKm, 1)} km`}`,
-        );
-        const diffs = compared.pairs.map(
-          (pair) =>
-            `${pair.aId} − ${pair.bId}: Δinc ${formatNumber(pair.dInclinationDeg, 2)}° · Δperiod ${formatNumber(pair.dPeriodMin, 2)} min · Δalt ${pair.dAltKm == null ? '—' : `${formatNumber(pair.dAltKm, 1)} km`}`,
-        );
-        els.compareBody.textContent = [...lines, ...diffs].join('\n');
+        els.compareBody.textContent = formatCompareReport(compared.rows, compared.pairs);
         drawCompareChart(compared.rows);
       })
       .catch(() => {
@@ -2413,7 +2415,7 @@ export async function startApp(): Promise<void> {
       });
   };
   const drawCompareChart = (rows: OrbitSnapshot[]) => {
-    if (rows.filter((row) => row.altKm != null).length < 2) {
+    if (!hasCompareChartData(rows)) {
       els.compareChart.hidden = true;
       els.compareLegend.textContent = '';
       return;
@@ -2427,24 +2429,7 @@ export async function startApp(): Promise<void> {
   const snapshotOf = (id: number): OrbitSnapshot | null => {
     const entry = catalog.byId.get(id);
     if (!entry) return null;
-    const state = states.get(id) ?? null;
-    const motion = asNumber(entry.omm.MEAN_MOTION);
-    const ecc = asNumber(entry.omm.ECCENTRICITY);
-    const mean = meanElements(motion, ecc);
-    return {
-      id,
-      name: entry.name,
-      inclinationDeg: asNumber(entry.omm.INCLINATION),
-      periodMin: periodMinutes(motion),
-      apoKm: mean.apoKm,
-      periKm: mean.periKm,
-      eccentricity: ecc,
-      altKm: state?.altKm ?? null,
-      latDeg: state?.latDeg ?? null,
-      lonDeg: state?.lonDeg ?? null,
-      epochMs: entry.epochMs,
-      origin: entry.origin,
-    };
+    return buildOrbitSnapshot(id, entry, states.get(id) ?? null);
   };
   const downloadText = (kind: string, text: string) => {
     const trimmed = text.trim();
@@ -3212,6 +3197,7 @@ export async function startApp(): Promise<void> {
       paintLibrary();
     }).catch(() => {
       if (satcatFor !== id) return;
+      satcatFor = 0;
       satcatState = 'unavailable';
       satcatError = lang === 'zh' ? '资料模块加载失败。' : 'Record module failed to load.';
       paintLibrary();
@@ -3385,7 +3371,9 @@ export async function startApp(): Promise<void> {
   };
   let drawDistributionFn: typeof DrawDistributionFn | null = null;
   let distributionLoading = false;
+  let pendingDistribution: { points: DistroPoint[]; title: string } | null = null;
   const paintDistribution = (points: DistroPoint[], title: string) => {
+    pendingDistribution = { points, title };
     if (drawDistributionFn) {
       drawDistributionFn(els.distro, points, title);
       return;
@@ -3395,7 +3383,9 @@ export async function startApp(): Promise<void> {
     void loadDistributionModule()
       .then(({ drawDistribution }) => {
         drawDistributionFn = drawDistribution;
-        if (!disposed && mapOn && !densityOn && !trackOn) drawDistribution(els.distro, points, title);
+        if (!disposed && mapOn && !densityOn && !trackOn && pendingDistribution) {
+          drawDistribution(els.distro, pendingDistribution.points, pendingDistribution.title);
+        }
       })
       .catch(() => {})
       .finally(() => { distributionLoading = false; });
