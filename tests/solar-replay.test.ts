@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMediaRange } from '../server/media.mjs';
-import { replayTimeTAI, SUN_REPLAY_FOCUS } from '../src/ui/solar-observation';
+import { replayTimeTAI, resolveSolarRetryFocusTarget, SUN_REPLAY_FOCUS } from '../src/ui/solar-observation';
 
 describe('archived solar playback', () => {
   it('keeps each band’s distinct TAI frame offset at the same replay position', () => {
@@ -22,5 +22,20 @@ describe('archived solar playback', () => {
     for (const invalid of ['bytes=-0', 'bytes=9-8', 'bytes=20-', 'bytes=2-8,11-15', 'bytes=9007199254740995-', 'bytes=-']) {
       expect(parseMediaRange(invalid, 20)).toBeNull();
     }
+  });
+
+  it('returns focus to canvas when focusable and falls back to the first visible enabled control otherwise', () => {
+    const focus = () => {};
+    const readyCanvas = { isConnected: true, hidden: false, tabIndex: 0, getAttribute: () => null, focus };
+    const lostCanvas = { isConnected: true, hidden: false, tabIndex: -1, getAttribute: () => null, focus };
+    const ariaHiddenCanvas = { isConnected: true, hidden: false, tabIndex: 0, getAttribute: (k: string) => (k === 'aria-hidden' ? 'true' : null), focus };
+    const hiddenBtn = { isConnected: true, hidden: true, disabled: false, focus };
+    const disabledBtn = { isConnected: true, hidden: false, disabled: true, focus };
+    const closeBtn = { isConnected: true, hidden: false, disabled: false, focus };
+
+    expect(resolveSolarRetryFocusTarget(readyCanvas, [closeBtn])).toBe(readyCanvas);
+    expect(resolveSolarRetryFocusTarget(lostCanvas, [hiddenBtn, disabledBtn, closeBtn])).toBe(closeBtn);
+    expect(resolveSolarRetryFocusTarget(ariaHiddenCanvas, [disabledBtn, closeBtn])).toBe(closeBtn);
+    expect(resolveSolarRetryFocusTarget(null, [hiddenBtn, disabledBtn])).toBeNull();
   });
 });

@@ -42,6 +42,22 @@ export function mountFieldGuide(language: () => Lang) {
   let heading: number | null = null;
   let night = false;
   let announceKey = '';
+  let labelLang: Lang | null = null;
+
+  function syncStaticLabels() {
+    const lang = language();
+    if (labelLang === lang) return;
+    labelLang = lang;
+    el('title').textContent = t('现场引导', 'Field guide');
+    el('close').setAttribute('aria-label', t('返回过境列表', 'Return to the passes'));
+    el('bearing-label').textContent = t('朝向', 'Direction');
+    el('elevation-label').textContent = t('仰角', 'Elevation');
+    el('manual-label').textContent = t('如果知道自己面对哪边', 'If you know which way you face');
+    el('manual-note').textContent = t('手动选择朝向，转身后可重新选择。不会读取手机指南针。', 'Set your heading manually and update it after turning. The phone compass is not used.');
+    el('manual-reset').textContent = t('清除', 'Clear');
+    el('disclaimer').textContent = t('按所选城市和轨道数据估算，不保证肉眼能看到。图上北上东右，带光圈的点是引导位置。', 'Estimated from the selected city and orbital elements, not a visibility guarantee. North is up, east is right; the ring marker is the guide position.');
+    el('stale').textContent = t('轨道数据超过 72 小时，时间和方向仅供参考。', 'Orbital elements are over 72 hours old. Timing and direction are approximate.');
+  }
 
   function interval() {
     const track = session?.track;
@@ -94,6 +110,7 @@ export function mountFieldGuide(language: () => Lang) {
 
   function paint() {
     if (!dialog.open || !session) return;
+    syncStaticLabels();
     const range = interval();
     if (!range || !session.track) {
       announce('ended', t('这次过境缺少可用的路线数据。请返回列表重新计算。', 'There is no valid path for this pass. Return to the list and recalculate.'));
@@ -156,18 +173,11 @@ export function mountFieldGuide(language: () => Lang) {
     announceKey = '';
     stopPlaying();
     const range = interval();
-    el('title').textContent = t('现场引导', 'Field guide');
+    labelLang = null;
+    syncStaticLabels();
     el('subtitle').textContent = `${next.title} · ${next.site}`;
     el('plan-notice').hidden = !next.notice;
     el('plan-notice').textContent = next.notice ?? '';
-    el('close').setAttribute('aria-label', t('返回过境列表', 'Return to the passes'));
-    el('bearing-label').textContent = t('朝向', 'Direction');
-    el('elevation-label').textContent = t('仰角', 'Elevation');
-    el('manual-label').textContent = t('如果知道自己面对哪边', 'If you know which way you face');
-    el('manual-note').textContent = t('手动选择朝向，转身后可重新选择。不会读取手机指南针。', 'Set your heading manually and update it after turning. The phone compass is not used.');
-    el('manual-reset').textContent = t('清除', 'Clear');
-    el('disclaimer').textContent = t('按所选城市和轨道数据估算，不保证肉眼能看到。图上北上东右，带光圈的点是引导位置。', 'Estimated from the selected city and orbital elements, not a visibility guarantee. North is up, east is right; the ring marker is the guide position.');
-    el('stale').textContent = t('轨道数据超过 72 小时，时间和方向仅供参考。', 'Orbital elements are over 72 hours old. Timing and direction are approximate.');
     el('status-panel').hidden = !range;
     el('bearing-panel').hidden = !range;
     el('map').hidden = !range;

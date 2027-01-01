@@ -61,6 +61,8 @@ describe('phone field guide', () => {
 
   it('hides manual heading controls, map disclaimer, and stale banner when track is null and returns focus on close', () => {
     const elements = new Map<string, FakeElement>();
+    let currentLang: 'en' | 'zh' = 'en';
+    let tickFn = () => {};
     const getEl = (id: string) => {
       let el = elements.get(id);
       if (!el) {
@@ -76,11 +78,11 @@ describe('phone field guide', () => {
       getElementById: (id: string) => getEl(id),
     });
     vi.stubGlobal('window', {
-      setInterval: () => 1,
+      setInterval: (fn: () => void) => { tickFn = fn; return 1; },
       clearInterval: () => {},
     });
 
-    const guide = mountFieldGuide(() => 'en');
+    const guide = mountFieldGuide(() => currentLang);
     const opener = new FakeElement();
     guide.open({
       title: 'ISS',
@@ -105,6 +107,21 @@ describe('phone field guide', () => {
     expect(getEl('field-manual').open).toBe(false);
     expect(getEl('field-disclaimer').hidden).toBe(true);
     expect(getEl('field-stale').hidden).toBe(true);
+    expect(getEl('field-title').textContent).toBe('Field guide');
+    expect(getEl('field-close').getAttribute('aria-label')).toBe('Return to the passes');
+    expect(getEl('field-phase').textContent).toBe('There is no valid path for this pass. Return to the list and recalculate.');
+
+    currentLang = 'zh';
+    tickFn();
+    expect(getEl('field-title').textContent).toBe('现场引导');
+    expect(getEl('field-close').getAttribute('aria-label')).toBe('返回过境列表');
+    expect(getEl('field-phase').textContent).toBe('这次过境缺少可用的路线数据。请返回列表重新计算。');
+    expect(getEl('field-phase').textContent).not.toMatch(/。\s|\s。/);
+
+    currentLang = 'en';
+    tickFn();
+    expect(getEl('field-title').textContent).toBe('Field guide');
+    expect(getEl('field-phase').textContent).toBe('There is no valid path for this pass. Return to the list and recalculate.');
 
     guide.close();
     expect(opener.focused).toBe(true);

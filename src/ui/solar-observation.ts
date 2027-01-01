@@ -469,3 +469,31 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     },
   };
 }
+
+export interface SolarFocusCandidate {
+  isConnected?: boolean;
+  hidden?: boolean;
+  disabled?: boolean;
+  tabIndex?: number;
+  getAttribute?(name: string): string | null;
+  focus(): void;
+}
+
+export function resolveSolarRetryFocusTarget(
+  canvas: SolarFocusCandidate | null | undefined,
+  fallbacks: ReadonlyArray<SolarFocusCandidate | null | undefined>,
+): SolarFocusCandidate | null {
+  if (
+    canvas
+    && canvas.isConnected !== false
+    && !canvas.hidden
+    && (canvas.tabIndex ?? -1) >= 0
+    && canvas.getAttribute?.('aria-hidden') !== 'true'
+  ) {
+    return canvas;
+  }
+  for (const el of fallbacks) {
+    if (el && el.isConnected !== false && !el.hidden && !el.disabled) return el;
+  }
+  return null;
+}

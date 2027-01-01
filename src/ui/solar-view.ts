@@ -20,7 +20,7 @@ import {
 import {
   applyPlanetTerrain, DEFAULT_TERRAIN_FACTOR, setTerrainFactor, SOLAR_TERRAIN, terrainLocation,
 } from '../scene/solar-terrain';
-import { mountSolarObservation } from './solar-observation';
+import { mountSolarObservation, resolveSolarRetryFocusTarget } from './solar-observation';
 import { formatSolarHash, isLocalViewHost, parseSolarUtc } from './url-state';
 import { triggerBlobDownload } from './format';
 
@@ -957,7 +957,9 @@ export function mountSolarView(hooks: Hooks) {
         : failed.length ? 'partial' : 'ready';
       const restoreFocus = !failed.length && document.activeElement === retry;
       paintText();
-      if (restoreFocus) renderer?.domElement.focus();
+      if (restoreFocus) {
+        resolveSolarRetryFocusTarget(renderer?.domElement, [inspectButton, orbitButton, close])?.focus();
+      }
     }
     void load(layers);
   }
