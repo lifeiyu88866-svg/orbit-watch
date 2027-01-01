@@ -9,6 +9,7 @@ import {
   CSP_POLICY,
   decodePathname,
   isAllowedExternalUrl,
+  isAppOriginUrl,
   isCompressibleType,
   isTruthyEnvFlag,
   safeProxyTarget,
@@ -86,6 +87,25 @@ describe('server HTTP and security helpers', () => {
     expect(isAllowedExternalUrl('file:///etc/passwd')).toBe(false);
     expect(isAllowedExternalUrl('javascript:alert(1)')).toBe(false);
     expect(isAllowedExternalUrl('not a url')).toBe(false);
+  });
+
+  it('matches only exact app origin URLs without userinfo or spoofing', () => {
+    const origin = 'http://127.0.0.1:41739';
+    expect(isAppOriginUrl('http://127.0.0.1:41739/', origin)).toBe(true);
+    expect(isAppOriginUrl('http://127.0.0.1:41739/index.html?lang=zh#sky', origin)).toBe(true);
+    expect(isAppOriginUrl('http://127.0.0.1:41739', origin)).toBe(true);
+    expect(isAppOriginUrl('http://127.0.0.1:41739@evil.example/', origin)).toBe(false);
+    expect(isAppOriginUrl('http://user:pass@127.0.0.1:41739/', origin)).toBe(false);
+    expect(isAppOriginUrl('http://127.0.0.1:41740/', origin)).toBe(false);
+    expect(isAppOriginUrl('http://127.0.0.1/', origin)).toBe(false);
+    expect(isAppOriginUrl('https://127.0.0.1:41739/', origin)).toBe(false);
+    expect(isAppOriginUrl('http://127.0.0.1.evil.example:41739/', origin)).toBe(false);
+    expect(isAppOriginUrl('http://localhost:41739/', origin)).toBe(false);
+    expect(isAppOriginUrl('javascript:alert(1)', origin)).toBe(false);
+    expect(isAppOriginUrl('file:///etc/passwd', origin)).toBe(false);
+    expect(isAppOriginUrl('data:text/html,<h1>x</h1>', origin)).toBe(false);
+    expect(isAppOriginUrl('not a url', origin)).toBe(false);
+    expect(isAppOriginUrl('http://127.0.0.1:41739/', 'file:///app')).toBe(false);
   });
 
   it('evicts oldest entries and invalidates version changes in gzip cache', () => {

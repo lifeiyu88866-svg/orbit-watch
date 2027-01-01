@@ -304,6 +304,11 @@ export function initialQualityTier(hints: QualityHints): 0 | 1 {
   return 0;
 }
 
+/** Hide both procedural cloud layers when the user disables clouds or on tier >= 1. */
+export function cloudLayersVisible(cloudsOn: boolean, qualityTier: number): boolean {
+  return cloudsOn && qualityTier < 1;
+}
+
 function readQualityHints(): QualityHints {
   const nav = typeof navigator !== 'undefined'
     ? (navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number })
@@ -681,6 +686,7 @@ export class EarthView {
   private readonly satPanels: THREE.Object3D[] = [];
   private satBeacon: THREE.Object3D | null = null;
   private cloudMesh!: THREE.Mesh;
+  private cloudMesh2!: THREE.Mesh;
   private graticule!: THREE.LineSegments;
   private stars!: THREE.Points;
   setStarsVisible(on: boolean): void {
@@ -864,7 +870,8 @@ export class EarthView {
       depthWrite: false,
     });
     this.cloudMesh = new THREE.Mesh(new THREE.SphereGeometry(1.009, 160, 120), this.cloudMat);
-    this.cloudMesh.visible = this.cloudsOn && this.qualityTier < 1;
+    const showClouds = cloudLayersVisible(this.cloudsOn, this.qualityTier);
+    this.cloudMesh.visible = showClouds;
     this.scene.add(this.cloudMesh);
     const cloud2 = new THREE.Mesh(
       new THREE.SphereGeometry(1.02, 96, 72),
@@ -875,6 +882,8 @@ export class EarthView {
       }),
     );
     cloud2.name = 'cloud-layer-2';
+    cloud2.visible = showClouds;
+    this.cloudMesh2 = cloud2;
     this.scene.add(cloud2);
     this.graticule = this.buildGraticule();
     this.scene.add(this.graticule);
@@ -1827,7 +1836,9 @@ export class EarthView {
   }
   setCloudsVisible(on: boolean): void {
     this.cloudsOn = on;
-    this.cloudMesh.visible = on && this.qualityTier < 1;
+    const showClouds = cloudLayersVisible(on, this.qualityTier);
+    this.cloudMesh.visible = showClouds;
+    this.cloudMesh2.visible = showClouds;
   }
   setModelVisible(on: boolean): void {
     this.modelOn = on;
@@ -1843,7 +1854,9 @@ export class EarthView {
     this.pixelRatio = this.maxPixelRatio;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.qualityTier = high ? 0 : initialQualityTier(readQualityHints());
-    this.cloudMesh.visible = this.cloudsOn && this.qualityTier < 1;
+    const showClouds = cloudLayersVisible(this.cloudsOn, this.qualityTier);
+    this.cloudMesh.visible = showClouds;
+    this.cloudMesh2.visible = showClouds;
     this.atmosMesh.visible = this.atmosOn && this.qualityTier < 2;
     if (this.smaaPass) this.smaaPass.enabled = postProcessProfile(this.qualityTier, this.highQuality).smaa;
     this.resize();
@@ -2059,7 +2072,9 @@ export class EarthView {
         const tier = this.highQuality ? 0 : this.frameEmaMs > 90 ? 2 : this.frameEmaMs > 45 ? 1 : this.frameEmaMs < 24 ? 0 : this.qualityTier;
         if (tier !== this.qualityTier) {
           this.qualityTier = tier;
-          this.cloudMesh.visible = tier < 1 && this.cloudsOn;
+          const showClouds = cloudLayersVisible(this.cloudsOn, tier);
+          this.cloudMesh.visible = showClouds;
+          this.cloudMesh2.visible = showClouds;
           this.atmosMesh.visible = tier < 2 && this.atmosOn;
           if (this.smaaPass) this.smaaPass.enabled = postProcessProfile(tier, this.highQuality).smaa;
         }

@@ -79,6 +79,7 @@ export default defineConfig({
           }
           if (id.includes('node_modules/three')) return 'three';
           if (id.includes('node_modules/satellite.js')) return 'satellite';
+          if (id.includes('node_modules/astronomy-engine')) return 'astronomy';
           return undefined;
         },
       },

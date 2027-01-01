@@ -6,7 +6,7 @@ import { latLonAltToScene } from '../orbit/geo';
 import { compareOrbits, type OrbitSnapshot } from '../orbit/compare';
 import { binDensity, type DensityCell } from '../orbit/density';
 import { groundProjection } from '../orbit/groundtrack';
-import { compareLegacySets, downsampleSets, loadLegacyArchive, summarizeLegacySets, yearlyFirstSets, type TleSet } from '../orbit/legacy';
+import type { TleSet } from '../orbit/legacy';
 import { sampleHistory } from '../orbit/history';
 import { runForecast, runPlan, type RunPlanOptions } from '../orbit/plan-run';
 import { isSunlit, sunDirectionEci } from '../orbit/visibility';
@@ -2710,7 +2710,10 @@ export async function startApp(): Promise<void> {
   });
   let historyChartPoints: TleSet[] = [];
   let historyLegendBase = '';
-  const drawHistoryChart = (ordered: TleSet[]) => {
+  const drawHistoryChart = (
+    ordered: TleSet[],
+    legacy: Pick<typeof import('../orbit/legacy'), 'downsampleSets' | 'summarizeLegacySets'>,
+  ) => {
     const canvas = els.historyChart;
     const ctx = canvas.getContext('2d');
     if (!ctx || ordered.length < 2) {
@@ -2718,8 +2721,8 @@ export async function startApp(): Promise<void> {
       els.historyLegend.textContent = '';
       return;
     }
-    const points = downsampleSets(ordered, 400);
-    const summary = summarizeLegacySets(ordered);
+    const points = legacy.downsampleSets(ordered, 400);
+    const summary = legacy.summarizeLegacySets(ordered);
     if (!summary) return;
     const { width, height } = canvas;
     const pad = 28;
@@ -2798,7 +2801,8 @@ export async function startApp(): Promise<void> {
       return;
     }
     els.historyBody.textContent = lang === 'zh' ? '正在读取历史根数…' : 'Loading historical elements…';
-    const load = await loadLegacyArchive(entry.noradId);
+    const legacy = await import('../orbit/legacy');
+    const load = await legacy.loadLegacyArchive(entry.noradId);
     if (!load.available || load.sets.length < 2) {
       els.historyChart.hidden = true;
       els.historyLegend.textContent = '';
@@ -2806,9 +2810,9 @@ export async function startApp(): Promise<void> {
       return;
     }
     const ordered = [...load.sets].sort((a, b) => a.epochMs - b.epochMs);
-    const compared = compareLegacySets(ordered[0], ordered[ordered.length - 1]);
+    const compared = legacy.compareLegacySets(ordered[0], ordered[ordered.length - 1]);
     const middle = ordered[Math.floor(ordered.length / 2)];
-    const summary = summarizeLegacySets(ordered);
+    const summary = legacy.summarizeLegacySets(ordered);
     const lines = [
       `${load.source}.`,
       load.note,
@@ -2825,7 +2829,7 @@ export async function startApp(): Promise<void> {
           : `Archive-wide ranges over ${summary.count} sets: inclination ${formatNumber(summary.inclinationDeg.min, 4)}°–${formatNumber(summary.inclinationDeg.max, 4)}°, mean motion ${formatNumber(summary.meanMotion.min, 8)}–${formatNumber(summary.meanMotion.max, 8)} rev/day, eccentricity ${formatNumber(summary.eccentricity.min, 7)}–${formatNumber(summary.eccentricity.max, 7)}.`
         : '',
       (lang === 'zh' ? '逐年首套（倾角 / 平均运动）：' : 'First set of each year (inclination / mean motion):'),
-      ...yearlyFirstSets(ordered).map(({ year, set }) =>
+      ...legacy.yearlyFirstSets(ordered).map(({ year, set }) =>
         `${year}: ${formatNumber(set.inclinationDeg, 4)}° / ${formatNumber(set.meanMotion, 8)} rev/day (${formatUtc(set.epochMs)})`),
       compared.separationKm == null
         ? lang === 'zh'
@@ -2839,7 +2843,7 @@ export async function startApp(): Promise<void> {
         : `Current ${entry.origin} set epoch ${formatUtc(entry.epochMs)}, inclination ${formatNumber(asNumber(entry.omm.INCLINATION), 4)}°. That set is outside the legacy archive and is not used as a substitute history.`,
     ];
     els.historyBody.textContent = lines.join('\n');
-    drawHistoryChart(ordered);
+    drawHistoryChart(ordered, legacy);
   });
   const showStation = (id: number) => {
     const station = stationLoad?.stations.find((item) => item.id === id);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { moonPhase } from '../src/orbit/moon';
-import { buildMoonGeometry, initialQualityTier, postProcessProfile } from '../src/scene/earth';
+import { buildMoonGeometry, cloudLayersVisible, initialQualityTier, postProcessProfile } from '../src/scene/earth';
 
 describe('moonPhase', () => {
   it('is dark at a known new moon and bright half a cycle later', () => {
@@ -85,5 +85,15 @@ describe('initialQualityTier', () => {
     expect(initialQualityTier({ deviceMemory: 2 })).toBe(1);
     expect(initialQualityTier({ deviceMemory: 1 })).toBe(1);
     expect(initialQualityTier({ saveData: true, deviceMemory: 16 })).toBe(1);
+  });
+});
+
+describe('cloudLayersVisible', () => {
+  it('shows cloud layers only when clouds are enabled and qualityTier is 0', () => {
+    expect(cloudLayersVisible(true, 0)).toBe(true);
+    expect(cloudLayersVisible(false, 0)).toBe(false);
+    expect(cloudLayersVisible(true, 1)).toBe(false);
+    expect(cloudLayersVisible(true, 2)).toBe(false);
+    expect(cloudLayersVisible(false, 2)).toBe(false);
   });
 });

@@ -106,6 +106,22 @@ export function isAllowedExternalUrl(rawUrl) {
   }
 }
 
+/**
+ * Return true only when rawUrl parses cleanly and matches appOrigin exactly
+ * (scheme + hostname + port), rejecting userinfo tricks, subdomains, and malformed URLs.
+ */
+export function isAppOriginUrl(rawUrl, appOrigin) {
+  try {
+    const base = new URL(appOrigin);
+    if (base.protocol !== 'http:' && base.protocol !== 'https:') return false;
+    const parsed = new URL(rawUrl);
+    if (parsed.username || parsed.password) return false;
+    return parsed.origin === base.origin;
+  } catch {
+    return false;
+  }
+}
+
 export const CSP_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",

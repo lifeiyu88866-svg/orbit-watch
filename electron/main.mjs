@@ -1,5 +1,5 @@
 import { app, BrowserWindow, shell } from 'electron';
-import { isAllowedExternalUrl } from '../server/http-utils.mjs';
+import { isAllowedExternalUrl, isAppOriginUrl } from '../server/http-utils.mjs';
 
 const PORT = 41739;
 process.env.PORT = String(PORT);
@@ -19,11 +19,7 @@ async function createWindow() {
   });
   const appOrigin = `http://127.0.0.1:${PORT}`;
   win.webContents.on('will-navigate', (event, url) => {
-    try {
-      if (new URL(url).origin === appOrigin) return;
-    } catch {
-      // Treat unparseable URLs as non-app navigations and block them.
-    }
+    if (isAppOriginUrl(url, appOrigin)) return;
     event.preventDefault();
     if (isAllowedExternalUrl(url)) void shell.openExternal(url);
   });
