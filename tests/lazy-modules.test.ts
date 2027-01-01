@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLatestSlot, createLazyLoader, RADAR_STALE_MS } from '../src/ui/lazy-modules';
+import { createLatestSlot, createLazyLoader, extractRetryAssetUrl, RADAR_STALE_MS } from '../src/ui/lazy-modules';
 import { STALE } from '../src/scene/radar';
 
 describe('createLazyLoader', () => {
@@ -38,6 +38,53 @@ describe('createLazyLoader', () => {
 
   it('keeps RADAR_STALE_MS aligned with src/scene/radar.ts STALE', () => {
     expect(RADAR_STALE_MS).toBe(STALE);
+  });
+
+  it('extracts only same-origin /assets/*.js URLs and strips prior query params', () => {
+    const origin = 'http://127.0.0.1:4181';
+    expect(
+      extractRetryAssetUrl(
+        new TypeError('Failed to fetch dynamically imported module: http://127.0.0.1:4181/assets/shell-client-Cd32H434.js'),
+        origin,
+      ),
+    ).toBe('http://127.0.0.1:4181/assets/shell-client-Cd32H434.js');
+    expect(
+      extractRetryAssetUrl(
+        new TypeError('Failed to fetch: http://127.0.0.1:4181/assets/shell-client-Cd32H434.js?retry=1'),
+        origin,
+      ),
+    ).toBe('http://127.0.0.1:4181/assets/shell-client-Cd32H434.js');
+    expect(
+      extractRetryAssetUrl(
+        new TypeError('Failed to fetch: https://evil.example/assets/shell-client-Cd32H434.js'),
+        origin,
+      ),
+    ).toBeNull();
+    expect(
+      extractRetryAssetUrl(
+        new TypeError('Failed to fetch: http://127.0.0.1:4181/other/chunk.js'),
+        origin,
+      ),
+    ).toBeNull();
+    expect(extractRetryAssetUrl(new Error('network down'), origin)).toBeNull();
+  });
+
+  it('retries failed same-origin browser chunks with incrementing ?retry= query params', async () => {
+    const origin = 'http://127.0.0.1:4181';
+    const baseUrl = `${origin}/assets/shell-client-abc.js`;
+    const load = vi.fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new TypeError(`Failed to fetch dynamically imported module: ${baseUrl}`));
+    const importByUrl = vi.fn<(url: string) => Promise<string>>()
+      .mockRejectedValueOnce(new TypeError(`Failed to fetch dynamically imported module: ${baseUrl}?retry=1`))
+      .mockResolvedValueOnce('recovered');
+    const loader = createLazyLoader(load, { origin, importByUrl });
+
+    await expect(loader()).rejects.toThrow('Failed to fetch');
+    await expect(loader()).rejects.toThrow('retry=1');
+    await expect(loader()).resolves.toBe('recovered');
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(importByUrl).toHaveBeenNthCalledWith(1, `${baseUrl}?retry=1`);
+    expect(importByUrl).toHaveBeenNthCalledWith(2, `${baseUrl}?retry=2`);
   });
 });
 

@@ -82,3 +82,24 @@ export function catalogToCsv(entries: SatEntry[]): string {
   });
   return [header.join(','), ...lines].join('\n') + '\n';
 }
+
+export function formatExportFilename(
+  kind: string,
+  ext: 'txt' | 'csv',
+  selectedId?: number | null,
+  simMs?: number | null,
+): string {
+  const idPart = selectedId != null ? `-${selectedId}` : '';
+  const stampPart = simMs != null ? `-${new Date(simMs).toISOString().slice(0, 19).replace(/[:T]/g, '-')}` : '';
+  return `orbit-watch-${kind}${idPart}${stampPart}.${ext}`;
+}
+
+export function triggerFileDownload(content: string, filename: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

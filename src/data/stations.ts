@@ -76,6 +76,10 @@ export function formatStationDetailFields(
   };
 }
 
+export function formatStationRowLabel(station: Pick<GroundStation, 'name' | 'id' | 'status'>): string {
+  return `${station.name || 'Unknown'} · ${station.id} · ${station.status || 'Unknown'}`;
+}
+
 export function stationsFromRows(rows: unknown[]): GroundStation[] {
   const stations: GroundStation[] = [];
   for (const row of rows) {

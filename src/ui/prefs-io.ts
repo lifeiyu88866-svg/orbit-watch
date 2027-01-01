@@ -48,3 +48,14 @@ export function parsePrefs(text: string, onError?: (reason: 'file' | 'version') 
     theme: doc.theme === 'solid' ? 'solid' : 'glass',
   };
 }
+
+export function formatPrefsError(reason: 'file' | 'version' | 'read', lang: string): string {
+  const zh = lang === 'zh';
+  if (reason === 'version') {
+    return zh ? '导入失败：设置文件版本无效或不受支持。' : 'Import failed: invalid or unsupported settings version.';
+  }
+  if (reason === 'read') {
+    return zh ? '导入失败：无法读取设置文件。' : 'Import failed: could not read the settings file.';
+  }
+  return zh ? '导入失败：不是 ORBIT WATCH 设置文件。' : 'Import failed: not an ORBIT WATCH settings file.';
+}

@@ -6,6 +6,7 @@ import type { Pass } from '../types';
 import type { Lang } from '../i18n';
 import { formatUtc } from '../data/status';
 import { formatNumber } from './format';
+import type { LegacySummary, TleSet } from '../orbit/legacy';
 
 export function renderSkyChart(
   canvas: HTMLCanvasElement,
@@ -264,4 +265,80 @@ export function renderTrackMap(
     12,
     20,
   );
+}
+
+export function pickHistoryPoint(
+  points: TleSet[],
+  clientX: number,
+  rectLeft: number,
+  rectWidth: number,
+  canvasWidth: number,
+  pad = 28,
+): TleSet | null {
+  if (!points.length || !(rectWidth > 0)) return null;
+  const plotWidth = canvasWidth - pad * 1.4;
+  if (!(plotWidth > 0)) return points[0];
+  const x = ((clientX - rectLeft) / rectWidth) * canvasWidth;
+  const t0 = points[0].epochMs;
+  const t1 = points[points.length - 1].epochMs;
+  const target = t0 + Math.min(1, Math.max(0, (x - pad) / plotWidth)) * (t1 - t0);
+  let best = points[0];
+  for (const set of points) {
+    if (Math.abs(set.epochMs - target) < Math.abs(best.epochMs - target)) best = set;
+  }
+  return best;
+}
+
+export function formatHistoryHover(baseLegend: string, set: TleSet, lang: Lang): string {
+  return `${baseLegend}\n${formatUtc(set.epochMs)} · ${lang === 'zh' ? '倾角' : 'inclination'} ${formatNumber(set.inclinationDeg, 4)}° · ${lang === 'zh' ? '平均运动' : 'mean motion'} ${formatNumber(set.meanMotion, 5)} rev/day`;
+}
+
+export function renderHistoryChart(
+  canvas: HTMLCanvasElement,
+  legend: HTMLElement,
+  points: TleSet[],
+  summary: LegacySummary | null,
+  lang: Lang,
+): string {
+  const ctx = canvas.getContext('2d');
+  if (!ctx || points.length < 2 || !summary) {
+    canvas.hidden = true;
+    legend.textContent = '';
+    return '';
+  }
+  const { width, height } = canvas;
+  const pad = 28;
+  ctx.clearRect(0, 0, width, height);
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.strokeRect(pad, pad / 2, width - pad * 1.4, height - pad * 1.4);
+  const t0 = points[0].epochMs;
+  const t1 = points[points.length - 1].epochMs;
+  const series = [
+    { values: points.map((set) => set.inclinationDeg), range: summary.inclinationDeg, color: '#6fd3ff' },
+    { values: points.map((set) => set.meanMotion), range: summary.meanMotion, color: '#ffb86b' },
+  ];
+  for (const line of series) {
+    const span = line.range.max - line.range.min || 1;
+    ctx.beginPath();
+    points.forEach((set, index) => {
+      const x = pad + ((set.epochMs - t0) / Math.max(1, t1 - t0)) * (width - pad * 1.4);
+      const y = pad / 2 + (1 - (line.values[index] - line.range.min) / span) * (height - pad * 1.4);
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = line.color;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.font = '12px system-ui, sans-serif';
+  ctx.fillText(String(new Date(t0).getUTCFullYear()), pad, height - 6);
+  const lastYear = String(new Date(t1).getUTCFullYear());
+  ctx.fillText(lastYear, width - pad - ctx.measureText(lastYear).width, height - 6);
+  canvas.hidden = false;
+  const base = lang === 'zh'
+    ? `演化图（${points.length} 个采样点）：蓝线倾角 ${formatNumber(summary.inclinationDeg.min, 3)}°–${formatNumber(summary.inclinationDeg.max, 3)}°，橙线平均运动 ${formatNumber(summary.meanMotion.min, 4)}–${formatNumber(summary.meanMotion.max, 4)} rev/day，各自按全档案范围归一化。悬停看读数，点击跳到该历元。`
+    : `Evolution chart (${points.length} sampled sets): blue inclination ${formatNumber(summary.inclinationDeg.min, 3)}°–${formatNumber(summary.inclinationDeg.max, 3)}°, orange mean motion ${formatNumber(summary.meanMotion.min, 4)}–${formatNumber(summary.meanMotion.max, 4)} rev/day, each normalized to its archive range. Hover for values, click to jump to that epoch.`;
+  legend.textContent = base;
+  return base;
 }

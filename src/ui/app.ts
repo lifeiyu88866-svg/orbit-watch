@@ -1550,12 +1550,10 @@ export async function startApp(): Promise<void> {
     els.prefsFile.value = '';
     if (!file) return;
     const token = ++prefsImportToken;
-    void Promise.all([file.text(), loadPrefsIoModule()]).then(([text, { parsePrefs }]) => {
+    void Promise.all([file.text(), loadPrefsIoModule()]).then(([text, { parsePrefs, formatPrefsError }]) => {
       if (token !== prefsImportToken) return;
       const prefs = parsePrefs(text, reason => {
-        els.listMeta.textContent = reason === 'version'
-          ? (lang === 'zh' ? '导入失败：设置文件版本无效或不受支持。' : 'Import failed: invalid or unsupported settings version.')
-          : (lang === 'zh' ? '导入失败：不是 ORBIT WATCH 设置文件。' : 'Import failed: not an ORBIT WATCH settings file.');
+        els.listMeta.textContent = formatPrefsError(reason, lang);
       });
       if (!prefs) return;
       watchlist = prefs.watchlist;
@@ -1576,7 +1574,9 @@ export async function startApp(): Promise<void> {
       schedulePasses();
     }, () => {
       if (token !== prefsImportToken) return;
-      els.listMeta.textContent = lang === 'zh' ? '导入失败：无法读取设置文件。' : 'Import failed: could not read the settings file.';
+      void loadPrefsIoModule().then(({ formatPrefsError }) => {
+        if (token === prefsImportToken) els.listMeta.textContent = formatPrefsError('read', lang);
+      }, () => {});
     });
   });
   for (const input of [els.altMin, els.altMax, els.incMin, els.incMax]) {
@@ -2441,28 +2441,17 @@ export async function startApp(): Promise<void> {
   const downloadText = (kind: string, text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
-    const stamp = new Date(simMs).toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    const blob = new Blob([`${trimmed}\n`], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `orbit-watch-${kind}-${selectedId}-${stamp}.txt`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    void loadCsvModule().then(({ formatExportFilename, triggerFileDownload }) => {
+      triggerFileDownload(`${trimmed}\n`, formatExportFilename(kind, 'txt', selectedId, simMs), 'text/plain;charset=utf-8');
+    }).catch(() => {});
   };
   els.screenExport.addEventListener('click', () => downloadText('screening', els.screenList.textContent ?? ''));
   let lastScreenEvents: ApproachEvent[] = [];
   els.screenCsv.addEventListener('click', async () => {
     if (!lastScreenEvents.length) return;
     try {
-      const { screeningToCsv } = await loadCsvModule();
-      const blob = new Blob([screeningToCsv(lastScreenEvents)], { type: 'text/csv;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `orbit-watch-screening-${selectedId}.csv`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const { screeningToCsv, formatExportFilename, triggerFileDownload } = await loadCsvModule();
+      triggerFileDownload(screeningToCsv(lastScreenEvents), formatExportFilename('screening', 'csv', selectedId), 'text/csv;charset=utf-8');
     } catch {
       els.screenLegend.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
     }
@@ -2472,14 +2461,8 @@ export async function startApp(): Promise<void> {
   els.planCsv.addEventListener('click', async () => {
     if (!lastPlanRows.length) return;
     try {
-      const { planToCsv } = await loadCsvModule();
-      const blob = new Blob([planToCsv(lastPlanRows)], { type: 'text/csv;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `orbit-watch-plan-${selectedId}.csv`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const { planToCsv, formatExportFilename, triggerFileDownload } = await loadCsvModule();
+      triggerFileDownload(planToCsv(lastPlanRows), formatExportFilename('plan', 'csv', selectedId), 'text/csv;charset=utf-8');
     } catch {
       els.planBody.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
     }
@@ -2499,14 +2482,8 @@ export async function startApp(): Promise<void> {
     const rows = pinned.map((id) => snapshotOf(id)).filter((row): row is OrbitSnapshot => !!row);
     if (!rows.length) return;
     try {
-      const { compareToCsv } = await loadCsvModule();
-      const blob = new Blob([compareToCsv(rows)], { type: 'text/csv;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'orbit-watch-compare.csv';
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const { compareToCsv, formatExportFilename, triggerFileDownload } = await loadCsvModule();
+      triggerFileDownload(compareToCsv(rows), formatExportFilename('compare', 'csv'), 'text/csv;charset=utf-8');
     } catch {
       els.compareBody.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
     }
@@ -2699,13 +2676,13 @@ export async function startApp(): Promise<void> {
   });
   let historyChartPoints: TleSet[] = [];
   let historyLegendBase = '';
+  let historyChartMod: Pick<typeof import('./charts'), 'pickHistoryPoint' | 'formatHistoryHover'> | null = null;
   const drawHistoryChart = (
     ordered: TleSet[],
     legacy: Pick<typeof import('../orbit/legacy'), 'downsampleSets' | 'summarizeLegacySets'>,
   ) => {
     const canvas = els.historyChart;
-    const ctx = canvas.getContext('2d');
-    if (!ctx || ordered.length < 2) {
+    if (ordered.length < 2) {
       canvas.hidden = true;
       els.historyLegend.textContent = '';
       return;
@@ -2713,62 +2690,25 @@ export async function startApp(): Promise<void> {
     const points = legacy.downsampleSets(ordered, 400);
     const summary = legacy.summarizeLegacySets(ordered);
     if (!summary) return;
-    const { width, height } = canvas;
-    const pad = 28;
-    ctx.clearRect(0, 0, width, height);
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.strokeRect(pad, pad / 2, width - pad * 1.4, height - pad * 1.4);
-    const t0 = ordered[0].epochMs;
-    const t1 = ordered[ordered.length - 1].epochMs;
-    const series = [
-      { values: points.map((set) => set.inclinationDeg), range: summary.inclinationDeg, color: '#6fd3ff' },
-      { values: points.map((set) => set.meanMotion), range: summary.meanMotion, color: '#ffb86b' },
-    ];
-    for (const line of series) {
-      const span = line.range.max - line.range.min || 1;
-      ctx.beginPath();
-      points.forEach((set, index) => {
-        const x = pad + ((set.epochMs - t0) / Math.max(1, t1 - t0)) * (width - pad * 1.4);
-        const y = pad / 2 + (1 - (line.values[index] - line.range.min) / span) * (height - pad * 1.4);
-        if (index === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.strokeStyle = line.color;
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    }
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.font = '12px system-ui, sans-serif';
-    ctx.fillText(String(new Date(t0).getUTCFullYear()), pad, height - 6);
-    const lastYear = String(new Date(t1).getUTCFullYear());
-    ctx.fillText(lastYear, width - pad - ctx.measureText(lastYear).width, height - 6);
-    canvas.hidden = false;
     historyChartPoints = points;
-    els.historyLegend.textContent = lang === 'zh'
-      ? `演化图（${points.length} 个采样点）：蓝线倾角 ${formatNumber(summary.inclinationDeg.min, 3)}°–${formatNumber(summary.inclinationDeg.max, 3)}°，橙线平均运动 ${formatNumber(summary.meanMotion.min, 4)}–${formatNumber(summary.meanMotion.max, 4)} rev/day，各自按全档案范围归一化。`
-      : `Evolution chart (${points.length} sampled sets): blue inclination ${formatNumber(summary.inclinationDeg.min, 3)}°–${formatNumber(summary.inclinationDeg.max, 3)}°, orange mean motion ${formatNumber(summary.meanMotion.min, 4)}–${formatNumber(summary.meanMotion.max, 4)} rev/day, each normalized to its archive range.`;
-    els.historyLegend.textContent += lang === 'zh' ? '悬停看读数，点击跳到该历元。' : ' Hover for values, click to jump to that epoch.';
-    historyLegendBase = els.historyLegend.textContent;
+    void loadChartsModule()
+      .then((chartsMod) => {
+        historyChartMod = chartsMod;
+        if (!disposed) historyLegendBase = chartsMod.renderHistoryChart(canvas, els.historyLegend, points, summary, lang);
+      })
+      .catch(() => {
+        canvas.hidden = true;
+      });
   };
   const historyPointAt = (clientX: number): TleSet | null => {
-    if (!historyChartPoints.length) return null;
+    if (!historyChartPoints.length || !historyChartMod) return null;
     const rect = els.historyChart.getBoundingClientRect();
-    const pad = 28;
-    const plotWidth = els.historyChart.width - pad * 1.4;
-    const x = ((clientX - rect.left) / rect.width) * els.historyChart.width;
-    const t0 = historyChartPoints[0].epochMs;
-    const t1 = historyChartPoints[historyChartPoints.length - 1].epochMs;
-    const target = t0 + Math.min(1, Math.max(0, (x - pad) / plotWidth)) * (t1 - t0);
-    let best = historyChartPoints[0];
-    for (const set of historyChartPoints) {
-      if (Math.abs(set.epochMs - target) < Math.abs(best.epochMs - target)) best = set;
-    }
-    return best;
+    return historyChartMod.pickHistoryPoint(historyChartPoints, clientX, rect.left, rect.width, els.historyChart.width);
   };
   els.historyChart.addEventListener('mousemove', (event) => {
     const set = historyPointAt(event.clientX);
-    if (!set) return;
-    els.historyLegend.textContent = `${historyLegendBase}\n${formatUtc(set.epochMs)} · ${lang === 'zh' ? '倾角' : 'inclination'} ${formatNumber(set.inclinationDeg, 4)}° · ${lang === 'zh' ? '平均运动' : 'mean motion'} ${formatNumber(set.meanMotion, 5)} rev/day`;
+    if (!set || !historyChartMod) return;
+    els.historyLegend.textContent = historyChartMod.formatHistoryHover(historyLegendBase, set, lang);
   });
   els.historyChart.addEventListener('mouseleave', () => {
     els.historyLegend.textContent = historyLegendBase;
@@ -2824,6 +2764,7 @@ export async function startApp(): Promise<void> {
   });
   let describeStationFn: typeof import('../data/stations')['describeStation'] | null = null;
   let formatStationDetailFieldsFn: typeof import('../data/stations')['formatStationDetailFields'] | null = null;
+  let formatStationRowLabelFn: typeof import('../data/stations')['formatStationRowLabel'] | null = null;
   const showStation = (id: number) => {
     const station = stationLoad?.stations.find((item) => item.id === id);
     if (!station || !stationLoad || !describeStationFn || !formatStationDetailFieldsFn) return;
@@ -2846,7 +2787,7 @@ export async function startApp(): Promise<void> {
     els.stationSource.textContent = formatted.sourceLine;
   };
   const paintStationResults = () => {
-    if (!stationLoad) return;
+    if (!stationLoad || !formatStationRowLabelFn) return;
     const query = els.stationFilter.value.trim().toLowerCase();
     const rows = stationLoad.stations
       .filter((station) => !query || station.name.toLowerCase().includes(query) || String(station.id) === query)
@@ -2855,7 +2796,7 @@ export async function startApp(): Promise<void> {
     for (const station of rows) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = `${station.name || 'Unknown'} · ${station.id} · ${station.status || 'Unknown'}`;
+      button.textContent = formatStationRowLabelFn(station);
       button.addEventListener('click', () => {
         showStation(station.id);
         earth?.focus(station.lat, station.lon);
@@ -2917,6 +2858,7 @@ export async function startApp(): Promise<void> {
     paintGroups();
     paintList();
     paintLayers();
+    if (enabled.has('starlink')) rebuildStarlink();
   });
   els.stationsBtn.addEventListener('click', async () => {
     if (!stationLoad) {
@@ -2925,6 +2867,7 @@ export async function startApp(): Promise<void> {
         const stationsMod = await loadStationsModule();
         describeStationFn = stationsMod.describeStation;
         formatStationDetailFieldsFn = stationsMod.formatStationDetailFields;
+        formatStationRowLabelFn = stationsMod.formatStationRowLabel;
         stationLoad = await stationsMod.loadStations();
       } catch {
         els.layerNote.textContent = lang === 'zh' ? '地面站模块加载失败，请重试。' : 'Ground stations module failed to load. Click again to retry.';

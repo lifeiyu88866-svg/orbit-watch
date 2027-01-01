@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogToCsv, compareToCsv, planToCsv, screeningToCsv } from '../src/orbit/csv';
+import { catalogToCsv, compareToCsv, formatExportFilename, planToCsv, screeningToCsv } from '../src/orbit/csv';
 
 describe('plan CSV export', () => {
   it('writes header, ISO UTC times and escaped names', () => {
@@ -50,5 +50,14 @@ describe('catalog CSV export', () => {
     expect(lines[0]).toContain('regime');
     expect(lines[1]).toContain(',25544,');
     expect(lines[1].endsWith(',leo')).toBe(true);
+  });
+});
+
+describe('formatExportFilename', () => {
+  it('formats stamped text and csv filenames cleanly', () => {
+    expect(formatExportFilename('screening', 'txt', 25544, Date.parse('2027-01-02T03:04:05Z')))
+      .toBe('orbit-watch-screening-25544-2027-01-02-03-04-05.txt');
+    expect(formatExportFilename('plan', 'csv', 48274)).toBe('orbit-watch-plan-48274.csv');
+    expect(formatExportFilename('compare', 'csv')).toBe('orbit-watch-compare.csv');
   });
 });

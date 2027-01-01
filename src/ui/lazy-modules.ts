@@ -1,14 +1,55 @@
 export type LazyLoader<T> = () => Promise<T>;
 
+const ASSET_URL_RE = /https?:\/\/[^\s'"]+\/assets\/[^\s'"]+\.js(?:\?[^\s'"]*)?/;
+
+/**
+ * Extract a same-origin /assets/*.js URL from a browser dynamic import failure message
+ * so retries can append a cache-busting query and bypass Chromium's failed ES Module Map entry.
+ */
+export function extractRetryAssetUrl(error: unknown, origin: string): string | null {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  const match = ASSET_URL_RE.exec(message);
+  if (!match) return null;
+  try {
+    const parsed = new URL(match[0]);
+    if (parsed.origin !== origin) return null;
+    if (!parsed.pathname.startsWith('/assets/') || !parsed.pathname.endsWith('.js')) return null;
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return null;
+  }
+}
+
+const defaultImportByUrl = <T>(url: string): Promise<T> => import(/* @vite-ignore */ url) as Promise<T>;
+
 /**
  * Cache a dynamic import once it resolves, deduplicate concurrent callers,
  * and clear the cached promise on rejection so the next user action retries.
+ * In browsers, failed ES module URLs stay poisoned in the document module map,
+ * so same-origin /assets/*.js failures retry with a `?retry=<n>` query parameter.
  */
-export function createLazyLoader<T>(load: () => Promise<T>): LazyLoader<T> {
+export function createLazyLoader<T>(
+  load: () => Promise<T>,
+  options?: { origin?: string; importByUrl?: (url: string) => Promise<T> },
+): LazyLoader<T> {
   let promise: Promise<T> | null = null;
+  let retryUrl: string | null = null;
+  let attempt = 0;
+  const getOrigin = () => options?.origin ?? (typeof location !== 'undefined' ? location.origin : '');
+  const importByUrl = options?.importByUrl ?? defaultImportByUrl<T>;
   return () => {
     if (!promise) {
-      promise = load().catch((error) => {
+      const next = retryUrl && attempt > 0
+        ? importByUrl(`${retryUrl}?retry=${attempt}`)
+        : load();
+      promise = next.catch((error) => {
+        const extracted = extractRetryAssetUrl(error, getOrigin());
+        if (extracted) {
+          retryUrl = extracted;
+          attempt += 1;
+        } else if (retryUrl) {
+          attempt += 1;
+        }
         promise = null;
         throw error;
       });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePrefs, serializePrefs } from '../src/ui/prefs-io';
+import { formatPrefsError, parsePrefs, serializePrefs } from '../src/ui/prefs-io';
 
 describe('prefs export/import', () => {
   it('round-trips and sanitizes', () => {
@@ -32,5 +32,10 @@ describe('prefs export/import', () => {
     expect(bad?.pinned).toEqual([2, 3, 4, 5]);
     expect(bad?.coords).toBeNull();
     expect(bad?.visibleOnly).toBe(false);
+  });
+  it('localizes file, version, and read import errors', () => {
+    expect(formatPrefsError('version', 'zh')).toContain('版本无效');
+    expect(formatPrefsError('file', 'en')).toContain('not an ORBIT WATCH');
+    expect(formatPrefsError('read', 'zh')).toContain('无法读取');
   });
 });
