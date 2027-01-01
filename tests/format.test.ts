@@ -6,6 +6,7 @@ import {
   readJsonStorage,
   readStorage,
   reminderDelayMs,
+  resolveEscapePanel,
   runKeyAction,
   setExpanded,
   setPressed,
@@ -219,5 +220,12 @@ describe('setPressed and runKeyAction', () => {
     expect(runKeyAction('u', table)).toBe(true);
     expect(runKeyAction('x', table)).toBe(false);
     expect(calls).toEqual(['fullscreen', 'aurora']);
+  });
+
+  it('closes only the topmost open panel on Escape and defers to open dialogs', () => {
+    expect(resolveEscapePanel({ helpOpen: true, consoleOpen: true, modalOpen: true })).toBeNull();
+    expect(resolveEscapePanel({ helpOpen: true, consoleOpen: true })).toBe('help');
+    expect(resolveEscapePanel({ helpOpen: false, consoleOpen: true })).toBe('console');
+    expect(resolveEscapePanel({ helpOpen: false, consoleOpen: false })).toBeNull();
   });
 });

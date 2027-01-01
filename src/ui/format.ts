@@ -178,6 +178,17 @@ export function syncToggleState(
   setPressed(el, active);
 }
 
+export function resolveEscapePanel(state: {
+  helpOpen: boolean;
+  consoleOpen: boolean;
+  modalOpen?: boolean;
+}): 'help' | 'console' | null {
+  if (state.modalOpen) return null;
+  if (state.helpOpen) return 'help';
+  if (state.consoleOpen) return 'console';
+  return null;
+}
+
 export function runKeyAction(key: string, table: Readonly<Record<string, () => void>>): boolean {
   const fn = table[key.toLowerCase()];
   if (!fn) return false;

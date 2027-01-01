@@ -32,7 +32,7 @@ import type { drawDistribution as DrawDistributionFn, DistroPoint } from './dist
 import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } from '../data/status';
 import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, translate, type Lang } from '../i18n';
 import type { IpLocation } from '../data/ip-location';
-import { createTogglePrefs, formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, readJsonStorage, readStorage, reminderDelayMs, runKeyAction, setExpanded, setPressed, syncToggleState, triggerBlobDownload, writeStorage } from './format';
+import { createTogglePrefs, formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, readJsonStorage, readStorage, reminderDelayMs, resolveEscapePanel, runKeyAction, setExpanded, setPressed, syncToggleState, triggerBlobDownload, writeStorage } from './format';
 import type { Feed, FeedPoint } from '../data/point-feeds';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
@@ -2086,14 +2086,22 @@ export async function startApp(): Promise<void> {
 
   const helpOverlay = must<HTMLDivElement>('help-overlay');
   const helpBtn = must<HTMLButtonElement>('help-btn');
+  const helpClose = must<HTMLButtonElement>('help-close');
   const toggleHelp = (force?: boolean) => {
     const wasOpen = !helpOverlay.hidden;
     helpOverlay.hidden = force == null ? !helpOverlay.hidden : !force;
     setExpanded(helpBtn, !helpOverlay.hidden);
-    if (wasOpen && helpOverlay.hidden) helpBtn.focus({ preventScroll: true });
+    if (!wasOpen && !helpOverlay.hidden) helpClose.focus({ preventScroll: true });
+    else if (wasOpen && helpOverlay.hidden) helpBtn.focus({ preventScroll: true });
+  };
+  const closeConsole = () => {
+    if (els.consolePanel.hidden) return;
+    els.consolePanel.hidden = true;
+    setExpanded(els.consoleBtn, false);
+    els.consoleBtn.focus({ preventScroll: true });
   };
   helpBtn.addEventListener('click', () => toggleHelp());
-  must<HTMLButtonElement>('help-close').addEventListener('click', () => toggleHelp(false));
+  helpClose.addEventListener('click', () => toggleHelp(false));
   helpOverlay.addEventListener('click', (event) => {
     if (event.target === helpOverlay) toggleHelp(false);
   });
@@ -2137,8 +2145,35 @@ export async function startApp(): Promise<void> {
     v: () => toggleLayer('radar'),
   };
   window.addEventListener('keydown', (event) => {
-    if (event.defaultPrevented || modelViewer.isOpen() || surfaceImagery.isOpen() || solarViewer.isOpen() || tonight.isOpen()) return;
+    const modalOpen = Boolean(document.querySelector('dialog[open]'))
+      || modelViewer.isOpen()
+      || surfaceImagery.isOpen()
+      || solarViewer.isOpen()
+      || tonight.isOpen();
+    if (event.defaultPrevented || modalOpen) return;
     const target = event.target as HTMLElement | null;
+    const isTextControl = target && (
+      target.tagName === 'SELECT'
+      || target.tagName === 'TEXTAREA'
+      || (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'checkbox' && (target as HTMLInputElement).type !== 'radio')
+    );
+    if (event.key === 'Escape' && !isTextControl) {
+      const escapeTarget = resolveEscapePanel({
+        helpOpen: !helpOverlay.hidden,
+        consoleOpen: !els.consolePanel.hidden,
+        modalOpen,
+      });
+      if (escapeTarget === 'help') {
+        event.preventDefault();
+        toggleHelp(false);
+        return;
+      }
+      if (escapeTarget === 'console') {
+        event.preventDefault();
+        closeConsole();
+        return;
+      }
+    }
     if (event.key === ' ' && target?.closest('button, #top-more > summary, a[href]')) return;
     const rotateKey = event.key === 'o' || event.key === 'O';
     if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
@@ -2178,9 +2213,6 @@ export async function startApp(): Promise<void> {
     }
     if (event.key === '?') {
       toggleHelp();
-    }
-    if (event.key === 'Escape') {
-      toggleHelp(false);
     }
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
@@ -2301,15 +2333,17 @@ export async function startApp(): Promise<void> {
     }
   };
   els.consoleBtn.addEventListener('click', () => {
-    renderConsole();
-    els.consolePanel.hidden = !els.consolePanel.hidden;
-    setExpanded(els.consoleBtn, !els.consolePanel.hidden);
+    const nextOpen = els.consolePanel.hidden;
+    if (nextOpen) {
+      renderConsole();
+      els.consolePanel.hidden = false;
+      setExpanded(els.consoleBtn, true);
+      els.consoleClose.focus({ preventScroll: true });
+    } else {
+      closeConsole();
+    }
   });
-  els.consoleClose.addEventListener('click', () => {
-    els.consolePanel.hidden = true;
-    setExpanded(els.consoleBtn, false);
-    els.consoleBtn.focus({ preventScroll: true });
-  });
+  els.consoleClose.addEventListener('click', closeConsole);
   applyConsole();
   let compareToken = 0;
   const paintCompare = () => {
