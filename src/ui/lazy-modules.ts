@@ -30,6 +30,15 @@ export const loadStationsModule = createLazyLoader(() => import('../data/station
 export const loadLegacyModule = createLazyLoader(() => import('../orbit/legacy'));
 export const loadScreeningClientModule = createLazyLoader(() => import('../orbit/screening-client'));
 export const loadShellClientModule = createLazyLoader(() => import('../orbit/shell-client'));
+export const loadDensityViewModule = createLazyLoader(() => import('./density-view'));
+export const loadDistributionModule = createLazyLoader(() => import('./distribution'));
+export const loadDensityModule = createLazyLoader(() => import('../orbit/density'));
+export const loadPrefsIoModule = createLazyLoader(() => import('./prefs-io'));
+export const loadCompareModule = createLazyLoader(() => import('../orbit/compare'));
+export const loadHistoryModule = createLazyLoader(() => import('../orbit/history'));
+export const loadLibraryModule = createLazyLoader(() => import('../data/library'));
+export const loadIpLocationModule = createLazyLoader(() => import('../data/ip-location'));
+export const loadChartsModule = createLazyLoader(() => import('./charts'));
 
 /**
  * Run `cleanup` once when the page actually unloads, skipping bfcache transitions

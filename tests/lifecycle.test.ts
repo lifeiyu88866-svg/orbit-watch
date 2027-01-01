@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ScreeningClient } from '../src/orbit/screening-client';
 import { attachPageHideCleanup } from '../src/ui/lazy-modules';
+import { mountSolarObservation } from '../src/ui/solar-observation';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -56,5 +57,54 @@ describe('attachPageHideCleanup', () => {
     handler({ persisted: false });
     handler({ persisted: false });
     expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('mountSolarObservation ResizeObserver lifecycle', () => {
+  it('observes on mount, disconnects on dispose(), and re-observes on connect()', () => {
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    vi.stubGlobal('ResizeObserver', class {
+      observe = observe;
+      disconnect = disconnect;
+      unobserve = vi.fn();
+    });
+
+    const makeEl = (): Record<string, unknown> => ({
+      hidden: false,
+      textContent: '',
+      className: '',
+      id: '',
+      value: '0',
+      dataset: {},
+      style: {},
+      classList: { toggle: vi.fn(), add: vi.fn(), remove: vi.fn() },
+      setAttribute: vi.fn(),
+      removeAttribute: vi.fn(),
+      addEventListener: vi.fn(),
+      append: vi.fn(),
+      focus: vi.fn(),
+      scrollIntoView: vi.fn(),
+      querySelector: (): Record<string, unknown> => makeEl(),
+    });
+    vi.stubGlobal('document', {
+      activeElement: null,
+      createElement: makeEl,
+      querySelector: makeEl,
+      getElementById: () => null,
+    });
+
+    const observation = mountSolarObservation(
+      makeEl() as unknown as HTMLElement,
+      makeEl() as unknown as HTMLElement,
+      vi.fn(),
+    );
+    expect(observe).toHaveBeenCalledTimes(1);
+
+    observation.dispose();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+
+    observation.connect();
+    expect(observe).toHaveBeenCalledTimes(2);
   });
 });

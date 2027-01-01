@@ -442,6 +442,7 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
     isArchive: () => visible && frame() !== null,
     isReplay: () => visible && replay && replaySource() !== null,
     pause: () => video?.pause(),
+    connect: () => resizeObserver.observe(stage),
     dispose: () => {
       video?.pause();
       resizeObserver.disconnect();

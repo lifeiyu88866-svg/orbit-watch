@@ -1672,6 +1672,7 @@ export function mountSolarView(hooks: Hooks) {
       viewError = true;
     }
     observer.observe(viewport);
+    observation.connect();
     if (body) {
       minor = undefined;
       selected = body;
@@ -1693,7 +1694,7 @@ export function mountSolarView(hooks: Hooks) {
     dialog.removeAttribute('data-focus');
     closeJump();
     clearLink();
-    observation.pause();
+    observation.dispose();
     clearArchiveDetail();
     loadToken += 1;
     observer.disconnect();

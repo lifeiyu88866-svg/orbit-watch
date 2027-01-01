@@ -3,17 +3,16 @@ import type { PassForecast } from '../orbit/passes';
 import { lookAt, nextPassCountdown } from '../orbit/passes';
 import { asNumber, decayRisk, meanElements, periodMinutes } from '../orbit/metrics';
 import { latLonAltToScene } from '../orbit/geo';
-import { compareOrbits, type OrbitSnapshot } from '../orbit/compare';
-import { binDensity, type DensityCell } from '../orbit/density';
+import type { OrbitSnapshot } from '../orbit/compare';
+import type { DensityCell } from '../orbit/density';
 import { groundProjection } from '../orbit/groundtrack';
 import type { TleSet } from '../orbit/legacy';
-import { sampleHistory } from '../orbit/history';
+import type { sampleHistory as SampleHistoryFn } from '../orbit/history';
 import type { RunPlanOptions } from '../orbit/plan-run';
 import { isSunlit, sunDirectionEci } from '../orbit/visibility';
-import { sampleSkyPath, sampleSkyTrack, skyPointXY } from '../orbit/sky';
+import { sampleSkyTrack } from '../orbit/sky';
 import type { ApproachEvent } from '../orbit/screening';
 import { sanitizeWatchlist, toggleWatchlist } from './watchlist';
-import { parsePrefs, serializePrefs } from './prefs-io';
 import type { ObservationPlan } from '../orbit/plan';
 import { gstime, propagate } from '../orbit/sgp4';
 import type { ScreeningClient } from '../orbit/screening-client';
@@ -23,15 +22,15 @@ import { lunarOrbitAt, lunarSystemAt, type LunarSystem } from '../orbit/lunar-sy
 import { createCityLoader, loadCityIndexInWorker, nearestCity, resolveLocal, suggestCities, type CityIndex } from '../data/cities';
 import { EXTRA_GROUPS, searchNominatim, type OsmPlace } from '../data/celestrak';
 import { Catalog, filterSatellites, type CatalogSort, type OrbitRegime } from '../data/catalog';
-import { fetchSatcat, loadLaunchSites, type SatcatRecord } from '../data/library';
+import type { SatcatRecord } from '../data/library';
 import type { GroundStation, StationLoad } from '../data/stations';
 import { formatGroupLoadStatus } from '../data/retry';
 import { CONSOLE_KEY, CONSOLE_MODULES, loadConsole, saveConsole, type ConsoleModule, type ConsoleState } from './console';
-import { drawDensity } from './density-view';
-import { drawDistribution, type DistroPoint } from './distribution';
+import type { drawDensity as DrawDensityFn } from './density-view';
+import type { drawDistribution as DrawDistributionFn, DistroPoint } from './distribution';
 import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } from '../data/status';
 import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, translate, type Lang } from '../i18n';
-import { fetchIpLocation, type IpLocation } from '../data/ip-location';
+import type { IpLocation } from '../data/ip-location';
 import { formatDuration, formatInstant, formatNumber, formatOffset , nextPassInMs, reminderDelayMs } from './format';
 import type { Feed, FeedPoint } from '../data/point-feeds';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
@@ -45,11 +44,20 @@ import {
 } from './lazy-modals';
 import {
   RADAR_STALE_MS,
+  loadChartsModule,
+  loadCompareModule,
   loadCsvModule,
+  loadDensityModule,
+  loadDensityViewModule,
+  loadDistributionModule,
+  loadHistoryModule,
   loadIcsModule,
+  loadIpLocationModule,
   loadLegacyModule,
+  loadLibraryModule,
   loadPlanRunModule,
   loadPointFeedsModule,
+  loadPrefsIoModule,
   loadRadarModule,
   loadScreeningClientModule,
   loadScreeningModule,
@@ -519,73 +527,17 @@ export async function startApp(): Promise<void> {
 
   const drawSkyChart = (pass: Pass | null, view: PlaceView, skyMode: boolean) => {
     const canvas = els.skyChart;
-    const ctx = canvas.getContext('2d');
     const satrec = catalog.satrecFor(selectedId);
-    if (!ctx || !pass || !skyMode || !satrec || pass.riseMs == null || pass.setMs == null) {
+    if (!pass || !skyMode || !satrec || pass.riseMs == null || pass.setMs == null) {
       canvas.hidden = true;
       els.skyLegend.textContent = '';
       return;
     }
-    const path = sampleSkyPath(
-      satrec,
-      { latDeg: view.lat, lonDeg: view.lon, heightKm: view.heightKm },
-      pass.riseMs,
-      pass.setMs,
-    ).filter((point) => point.elDeg >= 0);
-    if (path.length < 2) {
-      canvas.hidden = true;
-      els.skyLegend.textContent = '';
-      return;
-    }
-    const { width, height } = canvas;
-    const cx = width / 2;
-    const cy = height / 2;
-    const radius = Math.min(width, height) / 2 - 26;
-    ctx.clearRect(0, 0, width, height);
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.font = '12px system-ui, sans-serif';
-    for (const el of [0, 30, 60]) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius * (1 - el / 90), 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillText(`${el}°`, cx + 4, cy - radius * (1 - el / 90) + 12);
-    }
-    for (const [az, label] of [[0, 'N'], [90, 'E'], [180, 'S'], [270, 'W']] as const) {
-      const rim = skyPointXY(az, 0, cx, cy, radius);
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(rim.x, rim.y);
-      ctx.stroke();
-      const labelPos = skyPointXY(az, -7, cx, cy, radius);
-      ctx.fillText(label, labelPos.x - 4, labelPos.y + 4);
-    }
-    ctx.beginPath();
-    path.forEach((point, index) => {
-      const pos = skyPointXY(point.azDeg, point.elDeg, cx, cy, radius);
-      if (index === 0) ctx.moveTo(pos.x, pos.y);
-      else ctx.lineTo(pos.x, pos.y);
-    });
-    ctx.strokeStyle = pass.visibleLikely ? '#7dff9a' : '#6fd3ff';
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
-    ctx.lineWidth = 1;
-    const mark = (point: (typeof path)[number], color: string, label: string) => {
-      const pos = skyPointXY(point.azDeg, point.elDeg, cx, cy, radius);
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillText(label, pos.x + 7, pos.y + 4);
-    };
-    mark(path[0], '#ffd76f', lang === 'zh' ? '升起' : 'rise');
-    const peak = path.reduce((best, point) => (point.elDeg > best.elDeg ? point : best), path[0]);
-    mark(peak, '#ff6eb4', `${formatNumber(peak.elDeg, 0)}°`);
-    mark(path[path.length - 1], '#ffb86b', lang === 'zh' ? '落下' : 'set');
-    canvas.hidden = false;
-    els.skyLegend.textContent = lang === 'zh'
-      ? `天空图（第一次显示的过境）：中心天顶、边缘地平线，北上东右；${pass.visibleLikely ? '绿线=可能可见' : '蓝线=几何过境'}，粉点最高点 ${formatNumber(pass.maxElevationDeg, 1)}°。`
-      : `Sky chart (first shown pass): zenith at centre, horizon at rim, north up, east right; ${pass.visibleLikely ? 'green = likely visible' : 'blue = geometric pass'}, pink dot culmination ${formatNumber(pass.maxElevationDeg, 1)}°.`;
+    void loadChartsModule()
+      .then(({ renderSkyChart }) => {
+        if (!disposed) renderSkyChart(canvas, els.skyLegend, pass, satrec, view, skyMode, lang);
+      })
+      .catch(() => {});
   };
 
   // A forecast keeps its displayed reference time as the clock ticks. Explicit jumps reschedule it.
@@ -1221,7 +1173,7 @@ export async function startApp(): Promise<void> {
   });
   let lastIp: IpLocation | null | undefined;
   const paintIp = async () => {
-    const loc = await fetchIpLocation();
+    const loc = await loadIpLocationModule().then((m) => m.fetchIpLocation()).catch(() => null);
     lastIp = loc;
     if (!loc) {
       els.ipInfo.textContent = translate(lang, 'ipFailed');
@@ -1552,16 +1504,22 @@ export async function startApp(): Promise<void> {
     const coords = observer?.kind === 'coords'
       ? { lat: observer.lat, lon: observer.lon, heightM: observer.heightM }
       : null;
-    const blob = new Blob(
-      [serializePrefs({ watchlist, pinned, coords, visibleOnly: els.visibleOnly.checked, theme })],
-      { type: 'application/json;charset=utf-8' },
-    );
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'orbit-watch-settings.json';
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    void loadPrefsIoModule()
+      .then(({ serializePrefs }) => {
+        const blob = new Blob(
+          [serializePrefs({ watchlist, pinned, coords, visibleOnly: els.visibleOnly.checked, theme })],
+          { type: 'application/json;charset=utf-8' },
+        );
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'orbit-watch-settings.json';
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      })
+      .catch(() => {
+        els.listMeta.textContent = lang === 'zh' ? '设置导出模块加载失败，请重试。' : 'Settings export module failed to load. Click again to retry.';
+      });
   });
   let prefsImportToken = 0;
   els.prefsImport.addEventListener('click', () => els.prefsFile.click());
@@ -1570,7 +1528,7 @@ export async function startApp(): Promise<void> {
     els.prefsFile.value = '';
     if (!file) return;
     const token = ++prefsImportToken;
-    void file.text().then((text) => {
+    void Promise.all([file.text(), loadPrefsIoModule()]).then(([text, { parsePrefs }]) => {
       if (token !== prefsImportToken) return;
       const prefs = parsePrefs(text, reason => {
         els.listMeta.textContent = reason === 'version'
@@ -2407,68 +2365,47 @@ export async function startApp(): Promise<void> {
     els.consolePanel.hidden = true;
   });
   applyConsole();
+  let compareToken = 0;
   const paintCompare = () => {
     const rows = pinned.map((id) => snapshotOf(id)).filter((row): row is OrbitSnapshot => !!row);
-    const compared = compareOrbits(rows);
-    const lines = compared.rows.map(
-      (row) =>
-        `${row.name} · ${row.id} · ${row.origin} · epoch ${formatUtc(row.epochMs)} · inc ${formatNumber(row.inclinationDeg, 2)}° · period ${formatNumber(row.periodMin, 2)} min · alt ${row.altKm == null ? '—' : `${formatNumber(row.altKm, 1)} km`}`,
-    );
-    const diffs = compared.pairs.map(
-      (pair) =>
-        `${pair.aId} − ${pair.bId}: Δinc ${formatNumber(pair.dInclinationDeg, 2)}° · Δperiod ${formatNumber(pair.dPeriodMin, 2)} min · Δalt ${pair.dAltKm == null ? '—' : `${formatNumber(pair.dAltKm, 1)} km`}`,
-    );
-    els.compareBody.textContent = rows.length
-      ? [...lines, ...diffs].join('\n')
-      : lang === 'zh'
-        ? '还没有钉住的卫星。'
-        : 'No satellites are pinned.';
-    drawCompareChart(compared.rows);
+    if (!rows.length) {
+      compareToken += 1;
+      els.compareBody.textContent = lang === 'zh' ? '还没有钉住的卫星。' : 'No satellites are pinned.';
+      drawCompareChart([]);
+      return;
+    }
+    const token = ++compareToken;
+    void loadCompareModule()
+      .then(({ compareOrbits }) => {
+        if (disposed || token !== compareToken) return;
+        const compared = compareOrbits(rows);
+        const lines = compared.rows.map(
+          (row) =>
+            `${row.name} · ${row.id} · ${row.origin} · epoch ${formatUtc(row.epochMs)} · inc ${formatNumber(row.inclinationDeg, 2)}° · period ${formatNumber(row.periodMin, 2)} min · alt ${row.altKm == null ? '—' : `${formatNumber(row.altKm, 1)} km`}`,
+        );
+        const diffs = compared.pairs.map(
+          (pair) =>
+            `${pair.aId} − ${pair.bId}: Δinc ${formatNumber(pair.dInclinationDeg, 2)}° · Δperiod ${formatNumber(pair.dPeriodMin, 2)} min · Δalt ${pair.dAltKm == null ? '—' : `${formatNumber(pair.dAltKm, 1)} km`}`,
+        );
+        els.compareBody.textContent = [...lines, ...diffs].join('\n');
+        drawCompareChart(compared.rows);
+      })
+      .catch(() => {
+        if (disposed || token !== compareToken) return;
+        els.compareBody.textContent = lang === 'zh' ? '对比模块加载失败，请重试。' : 'Compare module failed to load.';
+      });
   };
   const drawCompareChart = (rows: OrbitSnapshot[]) => {
-    const canvas = els.compareChart;
-    const ctx = canvas.getContext('2d');
-    const usable = rows.filter((row) => row.altKm != null);
-    if (!ctx || usable.length < 2) {
-      canvas.hidden = true;
+    if (rows.filter((row) => row.altKm != null).length < 2) {
+      els.compareChart.hidden = true;
       els.compareLegend.textContent = '';
       return;
     }
-    const { width, height } = canvas;
-    const pad = 34;
-    const alts = usable.map((row) => row.altKm as number);
-    const incs = usable.map((row) => row.inclinationDeg);
-    const altMin = Math.min(...alts);
-    const altMax = Math.max(...alts);
-    const incMin = Math.min(...incs);
-    const incMax = Math.max(...incs);
-    const norm = (value: number, min: number, max: number) =>
-      max - min < 1e-9 ? 0.5 : (value - min) / (max - min);
-    ctx.clearRect(0, 0, width, height);
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.strokeRect(pad, 10, width - pad * 1.4, height - 44);
-    const slot = (width - pad * 1.4) / usable.length;
-    usable.forEach((row, index) => {
-      const cx = pad + slot * (index + 0.5);
-      const altY = 10 + (1 - norm(row.altKm as number, altMin, altMax)) * (height - 44);
-      ctx.fillStyle = '#6fd3ff';
-      ctx.fillRect(cx - Math.min(26, slot / 3), altY, Math.min(52, slot / 1.5), height - 34 - altY);
-      const incY = 10 + (1 - norm(row.inclinationDeg, incMin, incMax)) * (height - 44);
-      ctx.fillStyle = '#ffb86b';
-      ctx.beginPath();
-      ctx.arc(cx, incY, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.font = '11px system-ui, sans-serif';
-      const label = row.name.length > 14 ? `${row.name.slice(0, 13)}…` : row.name;
-      ctx.fillText(label, cx - ctx.measureText(label).width / 2, height - 18);
-      const altLabel = `${formatNumber(row.altKm as number, 0)} km`;
-      ctx.fillText(altLabel, cx - ctx.measureText(altLabel).width / 2, Math.max(12, altY - 4));
-    });
-    canvas.hidden = false;
-    els.compareLegend.textContent = lang === 'zh'
-      ? `对比图：蓝柱当前高度（${formatNumber(altMin, 0)}–${formatNumber(altMax, 0)} km），橙点倾角（${formatNumber(incMin, 2)}°–${formatNumber(incMax, 2)}°），各自归一化。`
-      : `Comparison chart: blue bars current altitude (${formatNumber(altMin, 0)}–${formatNumber(altMax, 0)} km), orange dots inclination (${formatNumber(incMin, 2)}°–${formatNumber(incMax, 2)}°), each normalized.`;
+    void loadChartsModule()
+      .then(({ renderCompareChart }) => {
+        if (!disposed) renderCompareChart(els.compareChart, els.compareLegend, rows, lang);
+      })
+      .catch(() => {});
   };
   const snapshotOf = (id: number): OrbitSnapshot | null => {
     const entry = catalog.byId.get(id);
@@ -2597,57 +2534,16 @@ export async function startApp(): Promise<void> {
     }
     let series: { tMs: number; km: number }[];
     try {
-      const { separationSeries } = await loadScreeningModule();
+      const [{ separationSeries }, { renderScreenChart }] = await Promise.all([
+        loadScreeningModule(),
+        loadChartsModule(),
+      ]);
       series = separationSeries(a, b, startMs, windowMinutes);
+      if (!disposed) renderScreenChart(canvas, els.screenLegend, event, series, startMs, windowMinutes, thresholdKm, lang);
     } catch {
       canvas.hidden = true;
       els.screenLegend.textContent = lang === 'zh' ? '距离曲线模块加载失败。' : 'Separation chart module failed to load.';
-      return;
     }
-    if (series.length < 2) {
-      canvas.hidden = true;
-      els.screenLegend.textContent = '';
-      return;
-    }
-    const { width, height } = canvas;
-    const pad = 44;
-    const cap = Math.max(thresholdKm * 4, event.missKm * 2, 10);
-    const x = (tMs: number) => pad + ((tMs - startMs) / (windowMinutes * 60_000)) * (width - pad * 1.3);
-    const y = (km: number) => 12 + (1 - Math.min(km, cap) / cap) * (height - 44);
-    ctx.clearRect(0, 0, width, height);
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.strokeRect(pad, 12, width - pad * 1.3, height - 44);
-    ctx.strokeStyle = 'rgba(255,107,107,0.8)';
-    ctx.setLineDash([5, 4]);
-    ctx.beginPath();
-    ctx.moveTo(pad, y(thresholdKm));
-    ctx.lineTo(width - pad * 0.3, y(thresholdKm));
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.beginPath();
-    series.forEach((point, index) => {
-      if (index === 0) ctx.moveTo(x(point.tMs), y(point.km));
-      else ctx.lineTo(x(point.tMs), y(point.km));
-    });
-    ctx.strokeStyle = '#6fd3ff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.lineWidth = 1;
-    ctx.fillStyle = '#ff6eb4';
-    ctx.beginPath();
-    ctx.arc(x(event.tMs), y(event.missKm), 4.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.8)';
-    ctx.font = '11px system-ui, sans-serif';
-    ctx.fillText(`${formatNumber(cap, 0)} km`, 4, 22);
-    ctx.fillText(`${formatNumber(thresholdKm, 0)} km`, 4, y(thresholdKm) + 3);
-    ctx.fillText(formatUtc(startMs).slice(11, 16), pad, height - 8);
-    const endLabel = formatUtc(startMs + windowMinutes * 60_000).slice(11, 16);
-    ctx.fillText(endLabel, width - pad * 0.3 - ctx.measureText(endLabel).width, height - 8);
-    canvas.hidden = false;
-    els.screenLegend.textContent = lang === 'zh'
-      ? `距离时间线：与最近目标 ${event.bName} 的 ECI 间距（纵轴截断在 ${formatNumber(cap, 0)} km，红虚线为阈值，粉点为最近点 ${formatNumber(event.missKm, 2)} km）。`
-      : `Separation timeline vs closest object ${event.bName}: ECI distance capped at ${formatNumber(cap, 0)} km, red dashed line is the threshold, pink dot is the closest approach ${formatNumber(event.missKm, 2)} km.`;
   };
   els.screenGo.addEventListener('click', () => {
     const entry = catalog.byId.get(selectedId);
@@ -3276,11 +3172,16 @@ export async function startApp(): Promise<void> {
     satcat = null;
     satcatState = 'idle';
     paintLibrary();
-    void fetchSatcat(id).then((result) => {
+    void loadLibraryModule().then(({ fetchSatcat }) => fetchSatcat(id)).then((result) => {
       if (satcatFor !== id) return;
       satcat = result.record;
       satcatState = result.state;
       satcatError = result.error;
+      paintLibrary();
+    }).catch(() => {
+      if (satcatFor !== id) return;
+      satcatState = 'unavailable';
+      satcatError = lang === 'zh' ? '资料模块加载失败。' : 'Record module failed to load.';
       paintLibrary();
     });
   };
@@ -3319,76 +3220,25 @@ export async function startApp(): Promise<void> {
   };
 
   const drawTrackMap = () => {
-    const canvas = els.distro;
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
-    if (width < 10 || height < 10) return;
-    const ratio = Math.min(window.devicePixelRatio || 1, 1.75);
-    canvas.width = Math.floor(width * ratio);
-    canvas.height = Math.floor(height * ratio);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.fillStyle = '#071018';
-    ctx.fillRect(0, 0, width, height);
-    const top = 34;
-    const plotH = height - top - 10;
-    const px = (lon: number) => ((lon + 180) / 360) * width;
-    const py = (lat: number) => top + ((90 - lat) / 180) * plotH;
-    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.font = '11px system-ui, sans-serif';
-    for (let lon = -180; lon <= 180; lon += 30) {
-      ctx.beginPath(); ctx.moveTo(px(lon), top); ctx.lineTo(px(lon), top + plotH); ctx.stroke();
-      ctx.fillText(`${lon}°`, px(lon) + 2, top + plotH - 4);
-    }
-    for (let lat = -60; lat <= 60; lat += 30) {
-      ctx.beginPath(); ctx.moveTo(0, py(lat)); ctx.lineTo(width, py(lat)); ctx.stroke();
-      ctx.fillText(`${lat}°`, 4, py(lat) - 3);
-    }
     const entry = catalog.byId.get(selectedId);
     const satrec = catalog.satrecFor(selectedId);
-    ctx.fillStyle = '#d7f6ff';
-    ctx.font = '13px system-ui, sans-serif';
-    if (!entry || !satrec) {
-      ctx.fillText(lang === 'zh' ? '没有选中的卫星。' : 'No satellite selected.', 12, 20);
+    const view = placeOf();
+    if (renderTrackMapFn) {
+      renderTrackMapFn(els.distro, entry?.name ?? null, satrec ?? null, simMs, view, lang);
       return;
     }
-    const projection = groundProjection(satrec, new Date(simMs), 45, 90);
-    ctx.strokeStyle = '#6fd3ff';
-    ctx.lineWidth = 2;
-    for (const segment of projection.segments) {
-      ctx.beginPath();
-      segment.forEach((point, index) => {
-        if (index === 0) ctx.moveTo(px(point.lon), py(point.lat));
-        else ctx.lineTo(px(point.lon), py(point.lat));
-      });
-      ctx.stroke();
-    }
-    ctx.lineWidth = 1;
-    if (projection.nadir) {
-      ctx.fillStyle = '#ffd76f';
-      ctx.beginPath();
-      ctx.arc(px(projection.nadir.lon), py(projection.nadir.lat), 5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    const view = placeOf();
-    if (view) {
-      ctx.fillStyle = '#7dff9a';
-      ctx.beginPath();
-      ctx.arc(px(view.lon), py(view.lat), 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillText(view.label, px(view.lon) + 8, py(view.lat) + 4);
-    }
-    ctx.fillStyle = '#d7f6ff';
-    ctx.fillText(
-      lang === 'zh'
-        ? `${entry.name} 地面轨迹（过去 45 分钟 → 未来 90 分钟，黄点为星下点）`
-        : `${entry.name} ground track (past 45 min → next 90 min, yellow dot is the sub-satellite point)`,
-      12,
-      20,
-    );
+    if (trackMapLoading) return;
+    trackMapLoading = true;
+    void loadChartsModule()
+      .then(({ renderTrackMap }) => {
+        renderTrackMapFn = renderTrackMap;
+        if (!disposed && trackOn) renderTrackMap(els.distro, entry?.name ?? null, satrec ?? null, simMs, placeOf(), lang);
+      })
+      .catch(() => {})
+      .finally(() => { trackMapLoading = false; });
   };
+  let renderTrackMapFn: ((canvas: HTMLCanvasElement, entryName: string | null, satrec: ReturnType<typeof catalog.satrecFor>, simMs: number, view: { lat: number; lon: number; label: string } | null, lang: Lang) => void) | null = null;
+  let trackMapLoading = false;
 
   const drawMap = () => {
     if (!mapOn) return;
@@ -3420,11 +3270,11 @@ export async function startApp(): Promise<void> {
       const key = `${simMs}|${catalog.entries.length}|${readyKeyCount}|${starlinkIds.length}|${lang}`;
       // Reuse while the clock is paused (same key), and throttle while playing.
       if (densityCache && (key === densityKey || performance.now() - densityAt < 800)) {
-        drawDensity(els.distro, densityCache.cells, densityCache.title, 10, 10, lang);
+        paintDensity(densityCache.cells, densityCache.title);
         return;
       }
       if (densityJob) {
-        if (densityCache) drawDensity(els.distro, densityCache.cells, densityCache.title, 10, 10, lang);
+        if (densityCache) paintDensity(densityCache.cells, densityCache.title);
         return;
       }
       const job = Symbol();
@@ -3447,7 +3297,7 @@ export async function startApp(): Promise<void> {
         densityCache = { cells, title };
         densityKey = requestKey;
         densityAt = performance.now();
-        if (densityOn) drawDensity(els.distro, cells, title, 10, 10, lang);
+        if (densityOn) paintDensity(cells, title);
       };
       const omms = densityGenSent === catalogGen ? null : loaded.map((entry) => entry.omm);
       if (omms) densityGenSent = catalogGen;
@@ -3471,16 +3321,55 @@ export async function startApp(): Promise<void> {
             starlinkReadyCount += 1;
             positions.push({ lat: starlinkLatLon[i], lon: starlinkLatLon[i + 1] });
           }
-          finishDensity(binDensity(positions), catalogCount, starlinkReadyCount);
+          return loadDensityModule().then(({ binDensity }) => {
+            finishDensity(binDensity(positions), catalogCount, starlinkReadyCount);
+          }).catch(() => {});
         })
         .finally(() => {
           if (densityJob === job) densityJob = null;
         });
-      if (densityCache) drawDensity(els.distro, densityCache.cells, densityCache.title, 10, 10, lang);
+      if (densityCache) paintDensity(densityCache.cells, densityCache.title);
       return;
     }
-    drawDistribution(els.distro, points, `${points.length} plotted · loaded catalog`);
+    paintDistribution(points, `${points.length} plotted · loaded catalog`);
   };
+
+  let drawDensityFn: typeof DrawDensityFn | null = null;
+  let densityViewLoading = false;
+  const paintDensity = (cells: DensityCell[], title: string) => {
+    if (drawDensityFn) {
+      drawDensityFn(els.distro, cells, title, 10, 10, lang);
+      return;
+    }
+    if (densityViewLoading) return;
+    densityViewLoading = true;
+    void loadDensityViewModule()
+      .then(({ drawDensity }) => {
+        drawDensityFn = drawDensity;
+        if (!disposed && densityOn && densityCache) drawDensity(els.distro, densityCache.cells, densityCache.title, 10, 10, lang);
+      })
+      .catch(() => {})
+      .finally(() => { densityViewLoading = false; });
+  };
+  let drawDistributionFn: typeof DrawDistributionFn | null = null;
+  let distributionLoading = false;
+  const paintDistribution = (points: DistroPoint[], title: string) => {
+    if (drawDistributionFn) {
+      drawDistributionFn(els.distro, points, title);
+      return;
+    }
+    if (distributionLoading) return;
+    distributionLoading = true;
+    void loadDistributionModule()
+      .then(({ drawDistribution }) => {
+        drawDistributionFn = drawDistribution;
+        if (!disposed && mapOn && !densityOn && !trackOn) drawDistribution(els.distro, points, title);
+      })
+      .catch(() => {})
+      .finally(() => { distributionLoading = false; });
+  };
+  let sampleHistoryFn: typeof SampleHistoryFn | null = null;
+  let historyLoading = false;
 
   paintChrome();
   exportPasses.disabled = remindPass.disabled = true;
@@ -3536,7 +3425,18 @@ export async function startApp(): Promise<void> {
       else {
         const start = historyAnchor ?? simMs - historyMinutes * 60_000;
         const minutes = Math.max(1, (simMs - start) / 60_000);
-        earth?.setHistory(sampleHistory(satrec, date, minutes));
+        if (sampleHistoryFn) {
+          earth?.setHistory(sampleHistoryFn(satrec, date, minutes));
+        } else if (!historyLoading) {
+          historyLoading = true;
+          void loadHistoryModule()
+            .then(({ sampleHistory }) => {
+              sampleHistoryFn = sampleHistory;
+              lastHistoryKey = '';
+            })
+            .catch(() => {})
+            .finally(() => { historyLoading = false; });
+        }
       }
     }
     labels(date);
@@ -3738,10 +3638,10 @@ export async function startApp(): Promise<void> {
     shellClient?.dispose();
     earth?.dispose();
   }, lifeSignal);
-  void loadLaunchSites().then((sites) => {
+  void loadLibraryModule().then(({ loadLaunchSites }) => loadLaunchSites()).then((sites) => {
     launchSites = sites;
     paintLibrary();
-  });
+  }).catch(() => {});
   await catalog.init();
   scheduleIdle(() => void ensureCities(), 2500);
   ensureSatcat();
