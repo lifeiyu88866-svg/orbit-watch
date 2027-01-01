@@ -39,7 +39,8 @@ export function mountTonightWeather(hooks: Hooks) {
     const key = city ? cloudCityKey(city) : null;
     if (pendingKey && pendingKey !== key) cancel();
     const forecast = forecastFor(city);
-    button.disabled = !city || !!active;
+    button.disabled = !city;
+    button.setAttribute('aria-disabled', String(!!active));
     button.textContent = active ? t('正在查询…', 'Checking…') : t('查云量预报', 'Check cloud forecast');
     source.textContent = 'Open-Meteo';
     panel.dataset.state = active ? 'loading' : key && failureKey === key ? 'error' : forecast ? 'ready' : 'idle';

@@ -1132,7 +1132,10 @@ body.solid #city-go, body.solid .step {
 .observe-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 .observe-actions button { min-height: 44px; font-size: 13px; padding: 5px 9px; }
 .observe-actions .observe-guide { color: #b9ffe8; border-color: #6cd3bf; background: #124038; }
-.observe-actions .observe-guide[aria-disabled="true"] { opacity: .55; cursor: progress; }
+.observe-actions .observe-guide[aria-disabled="true"],
+#tonight-cloud-go[aria-disabled="true"],
+#solar-retry[aria-disabled="true"],
+#solar-mola[aria-disabled="true"] { opacity: .55; cursor: progress; }
 .observe-actions .observe-confirm { color: #ffcbad; border-color: #c47966; }
 .observe-row-note { margin: 6px 0 1px; font-size: 12px; color: #bad6e6; }
 #field-plan-notice { margin: 6px 0 7px; color: var(--field-warn); font-size: 12px; line-height: 1.45; }
