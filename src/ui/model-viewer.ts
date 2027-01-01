@@ -71,6 +71,7 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
   function ensureRenderer() {
     if (renderer) return;
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    renderer.debug.checkShaderErrors = Boolean(import.meta.env?.DEV);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;

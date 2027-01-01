@@ -283,7 +283,7 @@ export function shouldLoadSpacecraftModel(modelsReady: boolean, highQuality: boo
 /** Procedural Moon: displaced sphere geometry, no photo texture.
  *  Craters are real vertex displacement (bowl + raised rim); maria are
  *  flattened, darkened vertex-colour plains; fine noise adds regolith relief. */
-function buildMoonGeometry(): THREE.BufferGeometry {
+export function buildMoonGeometry(): THREE.BufferGeometry {
   const radius = 1737.4 / EARTH_RADIUS_KM;
   const geometry = new THREE.SphereGeometry(radius, 220, 160);
   const rand = mulberry32(20261213);
@@ -432,51 +432,60 @@ function buildSatelliteModel(): THREE.Group {
   const feed = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), gold);
   feed.position.z = 1.66;
   group.add(feed);
+  const trussGeom = new THREE.CylinderGeometry(0.05, 0.05, 1.15, 8);
+  const braceGeom = new THREE.CylinderGeometry(0.018, 0.018, 0.34, 6);
+  const panelGeom = new THREE.BoxGeometry(1.55, 0.035, 0.66);
+  const frameGeom = new THREE.BoxGeometry(1.59, 0.02, 0.05);
+  const radiatorGeom = new THREE.BoxGeometry(0.04, 0.72, 0.5);
+  const whipGeom = new THREE.CylinderGeometry(0.008, 0.008, 0.85, 5);
   for (const side of [-1, 1]) {
-    const truss = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.15, 8), silver);
+    const truss = new THREE.Mesh(trussGeom, silver);
     truss.rotation.z = Math.PI / 2;
     truss.position.x = side * 0.82;
     group.add(truss);
     for (let i = 0; i < 3; i += 1) {
-      const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.34, 6), darkMetal);
+      const brace = new THREE.Mesh(braceGeom, darkMetal);
       brace.rotation.z = Math.PI / 2;
       brace.rotation.y = (i / 3) * Math.PI;
       brace.position.x = side * (0.45 + i * 0.36);
       group.add(brace);
     }
     for (const zOff of [-0.36, 0.36]) {
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.035, 0.66), panelMat);
+      const panel = new THREE.Mesh(panelGeom, panelMat);
       panel.name = 'panel';
       panel.position.set(side * 2.15, 0, zOff);
       group.add(panel);
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.59, 0.02, 0.05), silver);
+      const frame = new THREE.Mesh(frameGeom, silver);
       frame.position.set(side * 2.15, 0, zOff + (zOff > 0 ? 0.35 : -0.35));
       group.add(frame);
     }
-    const radiator = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.72, 0.5), white);
+    const radiator = new THREE.Mesh(radiatorGeom, white);
     radiator.position.set(side * 0.34, -0.42, -0.1);
     group.add(radiator);
-    const whip = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.85, 5), silver);
+    const whip = new THREE.Mesh(whipGeom, silver);
     whip.position.set(side * 0.22, 0.68, -0.3);
     whip.rotation.z = side * -0.28;
     group.add(whip);
   }
+  const rcsGeom = new THREE.ConeGeometry(0.07, 0.16, 10, 1, true);
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
-      const rcs = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 10, 1, true), darkMetal);
+      const rcs = new THREE.Mesh(rcsGeom, darkMetal);
       rcs.position.set(sx * 0.3, sy * 0.3, -0.42);
       rcs.rotation.x = Math.PI / 2;
       group.add(rcs);
     }
   }
+  const ringGeom = new THREE.TorusGeometry(0.23, 0.025, 10, 28);
   for (let i = 0; i < 3; i += 1) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.025, 10, 28), silver);
+    const ring = new THREE.Mesh(ringGeom, silver);
     ring.position.z = 0.55 + i * 0.28;
     group.add(ring);
   }
   // Fine detail: seams, hinges, dish rim, star tracker, nav light.
+  const seamGeom = new THREE.BoxGeometry(0.515, 0.515, 0.025);
   for (let i = 0; i < 4; i += 1) {
-    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.515, 0.515, 0.025), darkMetal);
+    const seam = new THREE.Mesh(seamGeom, darkMetal);
     seam.position.z = -0.36 + i * 0.24;
     group.add(seam);
   }
@@ -495,40 +504,46 @@ function buildSatelliteModel(): THREE.Group {
   trackerLens.rotation.x = -Math.PI / 2;
   trackerLens.rotation.z = -0.5;
   group.add(trackerLens);
+  const hingeGeom = new THREE.CylinderGeometry(0.09, 0.09, 0.8, 14);
+  const cableGeom = new THREE.CylinderGeometry(0.016, 0.016, 1.5, 6);
+  const tipLightGeom = new THREE.SphereGeometry(0.045, 10, 8);
   for (const side of [-1, 1]) {
-    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.8, 14), gold);
+    const hinge = new THREE.Mesh(hingeGeom, gold);
     hinge.rotation.x = Math.PI / 2;
     hinge.position.x = side * 1.38;
     group.add(hinge);
-    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1.5, 6), darkMetal);
+    const cable = new THREE.Mesh(cableGeom, darkMetal);
     cable.rotation.z = Math.PI / 2;
     cable.position.set(side * 1.15, 0.09, 0);
     group.add(cable);
     const tipLight = new THREE.Mesh(
-      new THREE.SphereGeometry(0.045, 10, 8),
+      tipLightGeom,
       new THREE.MeshBasicMaterial({ color: side > 0 ? 0x33ff88 : 0xff4455 }),
     );
     tipLight.position.set(side * 2.95, 0, 0.36);
     group.add(tipLight);
   }
   // More detail: panel ribs, blanket patches, phased-array tiles.
+  const ribGeom = new THREE.BoxGeometry(0.03, 0.045, 0.66);
+  const patchGeom = new THREE.BoxGeometry(0.02, 0.3, 0.24);
   for (const side of [-1, 1]) {
     for (const zOff of [-0.36, 0.36]) {
       for (let i = 0; i < 5; i += 1) {
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, 0.66), silver);
+        const rib = new THREE.Mesh(ribGeom, silver);
         rib.position.set(side * (1.5 + i * 0.32), 0, zOff);
         group.add(rib);
       }
     }
     for (let i = 0; i < 3; i += 1) {
-      const patch = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.3, 0.24), i % 2 ? white : darkMetal);
+      const patch = new THREE.Mesh(patchGeom, i % 2 ? white : darkMetal);
       patch.position.set(side * 0.26, -0.05 + (i % 2) * 0.12, -0.28 + i * 0.28);
       group.add(patch);
     }
   }
+  const tileGeom = new THREE.BoxGeometry(0.13, 0.03, 0.13);
   for (let ix = 0; ix < 3; ix += 1) {
     for (let iz = 0; iz < 3; iz += 1) {
-      const tile = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.03, 0.13), darkMetal);
+      const tile = new THREE.Mesh(tileGeom, darkMetal);
       tile.position.set(-0.16 + ix * 0.16, 0.37, -0.16 + iz * 0.16);
       group.add(tile);
     }
@@ -590,6 +605,8 @@ export class EarthView {
   private readonly tempEye = new THREE.Vector3();
   private readonly tempFocusPos = new THREE.Vector3();
   private readonly tempFocusLook = new THREE.Vector3();
+  private readonly tempFlyFrom = new THREE.Vector3();
+  private readonly tempFlyTo = new THREE.Vector3();
   private readonly earthMat: THREE.ShaderMaterial;
   private readonly earthSurface: THREE.Mesh;
   private earthDetailStarted = false;
@@ -681,6 +698,7 @@ export class EarthView {
     this.canvas = canvas;
     this.stage = canvas.parentElement ?? labelRoot;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    this.renderer.debug.checkShaderErrors = Boolean(import.meta.env?.DEV);
     if (!this.renderer.getContext()) throw new Error('WebGL unavailable');
     this.renderer.setClearColor(0x02040a, 1);
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -778,26 +796,25 @@ export class EarthView {
     );
     this.scene.add(terminator);
     // Aurora ovals around both magnetic poles.
+    const auroraGeom = new THREE.TorusGeometry(0.34, 0.045, 16, 96);
+    const auroraMat = new THREE.ShaderMaterial({
+      uniforms: { time: { value: 0 } },
+      vertexShader: `varying vec2 vUv; void main(){ vUv=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+      fragmentShader: `uniform float time; varying vec2 vUv;
+        void main(){ float wave=0.55+0.45*sin(vUv.x*44.0+time*0.7);
+        float edge=sin(vUv.y*3.14159);
+        vec3 col=mix(vec3(0.1,0.9,0.45),vec3(0.45,0.25,0.9),vUv.y);
+        gl_FragColor=vec4(col, wave*edge*0.30); }`,
+      transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    });
+    this.auroraMats.push(auroraMat);
     for (const sign of [1, -1]) {
-      const aurora = new THREE.Mesh(
-        new THREE.TorusGeometry(0.34, 0.045, 16, 96),
-        new THREE.ShaderMaterial({
-          uniforms: { time: { value: 0 } },
-          vertexShader: `varying vec2 vUv; void main(){ vUv=uv;
-            gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-          fragmentShader: `uniform float time; varying vec2 vUv;
-            void main(){ float wave=0.55+0.45*sin(vUv.x*44.0+time*0.7);
-            float edge=sin(vUv.y*3.14159);
-            vec3 col=mix(vec3(0.1,0.9,0.45),vec3(0.45,0.25,0.9),vUv.y);
-            gl_FragColor=vec4(col, wave*edge*0.30); }`,
-          transparent: true, depthWrite: false,
-          blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-        }),
-      );
+      const aurora = new THREE.Mesh(auroraGeom, auroraMat);
       aurora.rotation.x = Math.PI / 2 + sign * 0.18;
       aurora.position.y = sign * 0.94;
       aurora.name = 'aurora';
-      this.auroraMats.push(aurora.material as THREE.ShaderMaterial);
       this.scene.add(aurora);
     }
     this.cloudMat = new THREE.ShaderMaterial({
@@ -1140,7 +1157,9 @@ export class EarthView {
     const position = this.satGeom.getAttribute('position') as THREE.BufferAttribute;
     const array = position.array as Float32Array;
     let focusSelected: Marker | undefined;
+    let focusSelectedIdx = -1;
     let focusIss: Marker | undefined;
+    let focusIssIdx = -1;
     for (let i = 0; i < count; i += 1) {
       // Inline latLonAltToScene: this runs for every marker every frame.
       const marker = markers[i];
@@ -1151,20 +1170,18 @@ export class EarthView {
       array[i * 3] = cosLat * Math.cos(lon) * radius;
       array[i * 3 + 1] = Math.sin(lat) * radius;
       array[i * 3 + 2] = -cosLat * Math.sin(lon) * radius;
-      if (!focusSelected && marker.selected) focusSelected = marker;
-      if (!focusIss && marker.role === 'iss') focusIss = marker;
+      if (!focusSelected && marker.selected) { focusSelected = marker; focusSelectedIdx = i; }
+      if (!focusIss && marker.role === 'iss') { focusIss = marker; focusIssIdx = i; }
     }
     position.needsUpdate = true;
     const focus = focusSelected ?? focusIss;
+    const focusIdx = focusSelected ? focusSelectedIdx : focusIssIdx;
     if (focus && this.modelOn && this.lunarView === 'globe') {
       if (shouldLoadSpacecraftModel(this.spacecraftModelsReady, this.highQuality)) {
         this.showSpacecraft(spacecraftModelFor(focus.id, focus.name));
       }
-      const radius = (EARTH_RADIUS_KM + focus.altKm) / EARTH_RADIUS_KM;
-      const lat = (focus.lat * Math.PI) / 180;
       const lon = (focus.lon * Math.PI) / 180;
-      const cosLat = Math.cos(lat);
-      this.tempFocusPos.set(cosLat * Math.cos(lon) * radius, Math.sin(lat) * radius, -cosLat * Math.sin(lon) * radius);
+      this.tempFocusPos.set(array[focusIdx * 3], array[focusIdx * 3 + 1], array[focusIdx * 3 + 2]);
       this.satModel.visible = true;
       this.satModel.position.copy(this.tempFocusPos);
       this.satModel.up.copy(this.tempFocusPos).normalize();
@@ -1985,8 +2002,8 @@ export class EarthView {
       const t = Math.min(1, (now - this.flyStart) / 1600);
       const ease = t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2;
       // Slerp direction, lerp distance: smooth arc over the globe.
-      const fromDir = this.flyFrom.clone().normalize();
-      const toDir = this.flyToPos.clone().normalize();
+      const fromDir = this.tempFlyFrom.copy(this.flyFrom).normalize();
+      const toDir = this.tempFlyTo.copy(this.flyToPos).normalize();
       const dir = fromDir.lerp(toDir, ease).normalize();
       const dist = this.flyFrom.length() + (this.flyToPos.length() - this.flyFrom.length()) * ease;
       this.camera.position.copy(dir.multiplyScalar(dist));

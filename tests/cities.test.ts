@@ -103,6 +103,25 @@ describe('GeoNames city resolution', () => {
     expect(attempts).toBe(2);
   });
 
+  it('memoizes concurrent successful loads so load and onReady run once', async () => {
+    let attempts = 0;
+    let onReadyCount = 0;
+    const loader = createCityLoader(
+      async () => {
+        attempts += 1;
+        await Promise.resolve();
+        return index;
+      },
+      { onReady: () => { onReadyCount += 1; } },
+    );
+    const [a, b, c] = await Promise.all([loader.ensure(), loader.ensure(), loader.ensure()]);
+    expect(a).toBe(index);
+    expect(b).toBe(index);
+    expect(c).toBe(index);
+    expect(attempts).toBe(1);
+    expect(onReadyCount).toBe(1);
+  });
+
   it('falls back to main-thread fetch when Worker is unavailable or errors', async () => {
     const fakeDoc = {
       retrieved: '2026-01-01',
@@ -124,6 +143,40 @@ describe('GeoNames city resolution', () => {
     vi.stubGlobal('Worker', BrokenWorker);
     const fallback = await loadCityIndexInWorker('/data/cities.json');
     expect(resolveLocal(fallback, 'Beijing').chosen?.id).toBe(1816670);
+
+    let terminated = 0;
+    class ReplyErrorWorker {
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onerror: ((e: ErrorEvent) => void) | null = null;
+      postMessage() {
+        queueMicrotask(() => this.onmessage?.({ data: { id: 1, ok: false, error: 'parse failed' } } as MessageEvent));
+      }
+      terminate() { terminated += 1; }
+    }
+    vi.stubGlobal('Worker', ReplyErrorWorker);
+    const replyFallback = await loadCityIndexInWorker('/data/cities.json');
+    expect(resolveLocal(replyFallback, '北京').chosen?.id).toBe(1816670);
+    expect(terminated).toBe(1);
+
+    class PostThrowWorker {
+      postMessage() { throw new Error('post failed'); }
+      terminate() { terminated += 1; }
+    }
+    vi.stubGlobal('Worker', PostThrowWorker);
+    const postFallback = await loadCityIndexInWorker('/data/cities.json');
+    expect(resolveLocal(postFallback, 'Beijing').chosen?.id).toBe(1816670);
+    expect(terminated).toBe(2);
+
+    class CtorThrowWorker {
+      constructor() { throw new Error('ctor blocked'); }
+    }
+    vi.stubGlobal('Worker', CtorThrowWorker);
+    const ctorFallback = await loadCityIndexInWorker('/data/cities.json');
+    expect(resolveLocal(ctorFallback, '北京').chosen?.id).toBe(1816670);
+
+    vi.stubGlobal('Worker', undefined);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503, json: async () => fakeDoc })));
+    await expect(loadCityIndexInWorker('/data/cities.json')).rejects.toThrow('City catalog HTTP 503');
   });
 
   it('gates spacecraft model preloading until idle ready or highQuality', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { moonPhase } from '../src/orbit/moon';
+import { buildMoonGeometry } from '../src/scene/earth';
 
 describe('moonPhase', () => {
   it('is dark at a known new moon and bright half a cycle later', () => {
@@ -14,5 +15,54 @@ describe('moonPhase', () => {
     expect(phase.ageDays).toBeLessThan(29.54);
     expect(phase.illumination).toBeGreaterThanOrEqual(0);
     expect(phase.illumination).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('buildMoonGeometry', () => {
+  it('builds a deterministic displaced lunar sphere with finite positions, colors, and unit normals', () => {
+    const first = buildMoonGeometry();
+    const second = buildMoonGeometry();
+    const pos = first.attributes.position.array as Float32Array;
+    const col = first.attributes.color.array as Float32Array;
+    const nrm = first.attributes.normal.array as Float32Array;
+    const pos2 = second.attributes.position.array as Float32Array;
+    const baseRadius = 1737.4 / 6371.0088;
+    let minR = Infinity;
+    let maxR = -Infinity;
+    let minC = Infinity;
+    let maxC = -Infinity;
+    let nonFinite = 0;
+    let nonUnitNormals = 0;
+
+    expect(first.attributes.position.count).toBe(221 * 161);
+    expect(col.length).toBe(pos.length);
+    expect(nrm.length).toBe(pos.length);
+    expect(Array.from(pos.slice(0, 60))).toEqual(Array.from(pos2.slice(0, 60)));
+
+    for (let i = 0; i < first.attributes.position.count; i += 1) {
+      const i3 = i * 3;
+      const r = Math.hypot(pos[i3], pos[i3 + 1], pos[i3 + 2]);
+      if (!Number.isFinite(r)) nonFinite += 1;
+      if (r < minR) minR = r;
+      if (r > maxR) maxR = r;
+      const nLen = Math.hypot(nrm[i3], nrm[i3 + 1], nrm[i3 + 2]);
+      if (Math.abs(nLen - 1) > 1e-3) nonUnitNormals += 1;
+      for (let c = 0; c < 3; c += 1) {
+        const v = col[i3 + c];
+        if (!Number.isFinite(v)) nonFinite += 1;
+        if (v < minC) minC = v;
+        if (v > maxC) maxC = v;
+      }
+    }
+
+    expect(nonFinite).toBe(0);
+    // SphereGeometry leaves 2 degenerate zero-area seam vertices at the poles.
+    expect(nonUnitNormals).toBeLessThanOrEqual(2);
+    expect(minR).toBeGreaterThan(baseRadius - 0.06);
+    expect(maxR).toBeLessThan(baseRadius + 0.06);
+    expect(maxR - minR).toBeGreaterThan(0.005);
+    expect(maxC - minC).toBeGreaterThan(0.05);
+    first.dispose();
+    second.dispose();
   });
 });
