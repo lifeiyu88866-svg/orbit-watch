@@ -126,3 +126,43 @@ export function formatSatcatFields(
     ['ORBIT_TYPE', show(record?.orbitType)],
   ];
 }
+
+export interface OmmEntryLike {
+  name: string;
+  noradId: number;
+  objectId: string | null | undefined;
+  group: string;
+  epochMs: number;
+  omm: Record<string, unknown>;
+}
+
+export function formatOmmFields(
+  entry: OmmEntryLike,
+  unknown: string,
+  formatUtc: (ms: number) => string,
+  formatNumber: (value: number, digits: number) => string,
+  asNumber: (value: unknown) => number | null,
+): Array<[string, string]> {
+  const show = (value: unknown) =>
+    value == null || value === '' ? unknown : String(value);
+  const num = (value: unknown, digits: number) => {
+    const parsed = asNumber(value);
+    return parsed == null ? unknown : formatNumber(parsed, digits);
+  };
+  return [
+    ['OBJECT_NAME', entry.name],
+    ['NORAD_CAT_ID', String(entry.noradId)],
+    ['OBJECT_ID', show(entry.objectId)],
+    ['GROUP', entry.group],
+    ['EPOCH', formatUtc(entry.epochMs)],
+    ['INCLINATION', `${num(entry.omm.INCLINATION, 4)}°`],
+    ['ECCENTRICITY', num(entry.omm.ECCENTRICITY, 7)],
+    ['MEAN_MOTION', `${num(entry.omm.MEAN_MOTION, 8)} rev/day`],
+    ['RA_OF_ASC_NODE', show(entry.omm.RA_OF_ASC_NODE)],
+    ['ARG_OF_PERICENTER', show(entry.omm.ARG_OF_PERICENTER)],
+    ['MEAN_ANOMALY', show(entry.omm.MEAN_ANOMALY)],
+    ['BSTAR', show(entry.omm.BSTAR)],
+    ['REV_AT_EPOCH', show(entry.omm.REV_AT_EPOCH)],
+    ['ELEMENT_SET_NO', show(entry.omm.ELEMENT_SET_NO)],
+  ];
+}

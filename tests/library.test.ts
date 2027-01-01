@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { fetchSatcat, formatSatcatFields, satcatFromJson } from '../src/data/library';
+import { fetchSatcat, formatOmmFields, formatSatcatFields, satcatFromJson } from '../src/data/library';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -64,4 +64,38 @@ it('formats SATCAT detail rows with launch-site lookup and unknown fallback', ()
   const empty = Object.fromEntries(formatSatcatFields(null, sites, '?', fmt));
   expect(empty.OBJECT_TYPE).toBe('?');
   expect(empty.LAUNCH_SITE).toBe('?');
+});
+
+it('formats OMM detail rows with numeric precision and unknown fallbacks', () => {
+  const rows = Object.fromEntries(formatOmmFields(
+    {
+      name: 'ISS (ZARYA)',
+      noradId: 25544,
+      objectId: '1998-067A',
+      group: 'stations',
+      epochMs: 0,
+      omm: {
+        INCLINATION: '51.6416',
+        ECCENTRICITY: 0.00051234,
+        MEAN_MOTION: 15.5,
+        RA_OF_ASC_NODE: 120.5,
+        BSTAR: '',
+      },
+    },
+    '—',
+    (ms) => `UTC:${ms}`,
+    (value, digits) => value.toFixed(digits),
+    (value) => {
+      const n = Number(value);
+      return value == null || value === '' || !Number.isFinite(n) ? null : n;
+    },
+  ));
+  expect(rows.OBJECT_NAME).toBe('ISS (ZARYA)');
+  expect(rows.NORAD_CAT_ID).toBe('25544');
+  expect(rows.EPOCH).toBe('UTC:0');
+  expect(rows.INCLINATION).toBe('51.6416°');
+  expect(rows.ECCENTRICITY).toBe('0.0005123');
+  expect(rows.MEAN_MOTION).toBe('15.50000000 rev/day');
+  expect(rows.BSTAR).toBe('—');
+  expect(rows.ELEMENT_SET_NO).toBe('—');
 });

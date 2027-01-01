@@ -23,7 +23,7 @@ import { createCityLoader, loadCityIndexInWorker, nearestCity, resolveLocal, sug
 import { EXTRA_GROUPS, searchNominatim, type OsmPlace } from '../data/celestrak';
 import { Catalog, filterSatellites, type CatalogSort, type OrbitRegime } from '../data/catalog';
 import type { SatcatRecord } from '../data/library';
-import type { formatSatcatFields as FormatSatcatFieldsFn } from '../data/library';
+import type { formatOmmFields as FormatOmmFieldsFn, formatSatcatFields as FormatSatcatFieldsFn } from '../data/library';
 import type { GroundStation, StationLoad } from '../data/stations';
 import { formatGroupLoadStatus } from '../data/retry';
 import { CONSOLE_KEY, CONSOLE_MODULES, loadConsole, saveConsole, type ConsoleModule, type ConsoleState } from './console';
@@ -398,6 +398,7 @@ export async function startApp(): Promise<void> {
   let satcatFor = 0;
   let satcatState: 'idle' | 'live' | 'unavailable' = 'idle';
   let satcatError: string | null = null;
+  let formatOmmFieldsFn: typeof FormatOmmFieldsFn | null = null;
   let formatSatcatFieldsFn: typeof FormatSatcatFieldsFn | null = null;
   let stationLoad: StationLoad | null = null;
   let stationsOn = false;
@@ -2877,7 +2878,7 @@ export async function startApp(): Promise<void> {
       paintStationResults();
       els.stationClose.focus({ preventScroll: true });
     } else {
-      closeStationCard(false);
+      closeStationCard(els.stationCard.contains(document.activeElement));
     }
     paintLayers();
     if (mapOn) drawMap();
@@ -3056,22 +3057,9 @@ export async function startApp(): Promise<void> {
       return;
     }
     const unknown = translate(lang, 'unknown');
-    const show = (value: string | number | null | undefined) =>
-      value == null || value === '' ? unknown : String(value);
-    field('OBJECT_NAME', entry.name);
-    field('NORAD_CAT_ID', String(entry.noradId));
-    field('OBJECT_ID', show(entry.objectId));
-    field('GROUP', entry.group);
-    field('EPOCH', formatUtc(entry.epochMs));
-    field('INCLINATION', `${formatNumber(asNumber(entry.omm.INCLINATION), 4)}°`);
-    field('ECCENTRICITY', formatNumber(asNumber(entry.omm.ECCENTRICITY), 7));
-    field('MEAN_MOTION', `${formatNumber(asNumber(entry.omm.MEAN_MOTION), 8)} rev/day`);
-    field('RA_OF_ASC_NODE', show(entry.omm.RA_OF_ASC_NODE));
-    field('ARG_OF_PERICENTER', show(entry.omm.ARG_OF_PERICENTER));
-    field('MEAN_ANOMALY', show(entry.omm.MEAN_ANOMALY));
-    field('BSTAR', show(entry.omm.BSTAR));
-    field('REV_AT_EPOCH', show(entry.omm.REV_AT_EPOCH));
-    field('ELEMENT_SET_NO', show(entry.omm.ELEMENT_SET_NO));
+    if (formatOmmFieldsFn) {
+      for (const [name, value] of formatOmmFieldsFn(entry, unknown, formatUtc, formatNumber, asNumber)) field(name, value);
+    }
     if (satcatFor !== entry.noradId || satcatState === 'idle') {
       els.libraryStatus.textContent = 'SATCAT…';
     } else if (satcatState === 'unavailable') {
@@ -3111,8 +3099,10 @@ export async function startApp(): Promise<void> {
     satcat = null;
     satcatState = 'idle';
     paintLibrary();
-    void loadLibraryModule().then(({ fetchSatcat, formatSatcatFields }) => {
+    void loadLibraryModule().then(({ fetchSatcat, formatOmmFields, formatSatcatFields }) => {
+      formatOmmFieldsFn = formatOmmFields;
       formatSatcatFieldsFn = formatSatcatFields;
+      if (satcatFor === id) paintLibrary();
       return fetchSatcat(id);
     }).then((result) => {
       if (satcatFor !== id) return;
