@@ -73,7 +73,14 @@ describe('i18n tables', () => {
   });
 
   it('synchronizes aria-label for previously unlabeled form controls across en, zh, and ja', () => {
-    const ids = ['view-prev', 'view-next', 'alt-min', 'alt-max', 'inc-min', 'inc-max', 'coord-lat', 'coord-lon', 'coord-h', 'search', 'add-group', 'station-filter', 'station-close', 'city-input', 'scrub', 'layers'];
+    const ids = [
+      'lang-select', 'wall-clock', 'kp-info', 'view-prev', 'view-next', 'alt-min', 'alt-max',
+      'inc-min', 'inc-max', 'coord-lat', 'coord-lon', 'coord-h', 'search', 'add-group',
+      'station-filter', 'station-close', 'city-input', 'scrub', 'layers', 'speed', 'help-btn',
+      'lunar-earlier', 'lunar-later', 'tonight-close', 'tonight-results', 'observe-close',
+      'field-close', 'field-seek', 'offline-card-close', 'solar-close', 'surface-close',
+      'surface-wider', 'surface-closer', 'surface-examples', 'models-close',
+    ];
     const attrs = new Map<string, Record<string, string>>();
     const makeEl = (id: string) => {
       const store: Record<string, string> = {};
@@ -111,6 +118,12 @@ describe('i18n tables', () => {
       expect(attrs.get('coord-h')?.['aria-label']).toBe(translate('en', 'height'));
       expect(consoleClose.textContent).toBe('Close');
       expect(helpClose.textContent).toBe('Close');
+      expect(attrs.get('lang-select')?.['aria-label']).toBe('Language');
+      expect(els.get('wall-clock')?.title).toBe('Local / UTC');
+      expect(els.get('kp-info')?.title).toBe('Planetary K index (NOAA)');
+      expect(attrs.get('tonight-close')?.['aria-label']).toBe('Close');
+      expect(attrs.get('observe-close')?.['aria-label']).toBe('Return to passes');
+      expect(attrs.get('surface-examples')?.['aria-label']).toBe('Imagery location');
 
       applyLanguage('zh');
       expect(attrs.get('search')?.['aria-label']).toBe(translate('zh', 'searchPh'));
@@ -127,6 +140,25 @@ describe('i18n tables', () => {
       expect(attrs.get('coord-h')?.['aria-label']).toBe(translate('zh', 'height'));
       expect(consoleClose.textContent).toBe('关闭');
       expect(helpClose.textContent).toBe('关闭');
+      expect(attrs.get('lang-select')?.['aria-label']).toBe('语言');
+      expect(els.get('wall-clock')?.title).toBe('本地 / UTC');
+      expect(els.get('kp-info')?.title).toBe('地磁 Kp 指数（NOAA）');
+      expect(attrs.get('speed')?.['aria-label']).toBe('倍速');
+      expect(attrs.get('help-btn')?.['aria-label']).toBe('键盘快捷键');
+      expect(attrs.get('lunar-earlier')?.['aria-label']).toBe('前一天');
+      expect(attrs.get('lunar-later')?.['aria-label']).toBe('后一天');
+      expect(attrs.get('tonight-close')?.['aria-label']).toBe('关闭');
+      expect(attrs.get('tonight-results')?.['aria-label']).toBe('过境预报');
+      expect(attrs.get('observe-close')?.['aria-label']).toBe('返回过境列表');
+      expect(attrs.get('field-close')?.['aria-label']).toBe('返回过境列表');
+      expect(attrs.get('field-seek')?.['aria-label']).toBe('演练时间轴');
+      expect(attrs.get('offline-card-close')?.['aria-label']).toBe('返回');
+      expect(attrs.get('solar-close')?.['aria-label']).toBe('关闭太阳系');
+      expect(attrs.get('surface-close')?.['aria-label']).toBe('关闭');
+      expect(attrs.get('surface-wider')?.['aria-label']).toBe('缩小');
+      expect(attrs.get('surface-closer')?.['aria-label']).toBe('放大');
+      expect(attrs.get('surface-examples')?.['aria-label']).toBe('影像地点');
+      expect(attrs.get('models-close')?.['aria-label']).toBe('关闭');
 
       applyLanguage('ja');
       expect(attrs.get('search')?.['aria-label']).toBe(ja.searchPh);
@@ -140,6 +172,9 @@ describe('i18n tables', () => {
       expect(els.get('station-close')?.textContent).toBe(ja.close);
       expect(consoleClose.textContent).toBe(ja.close);
       expect(helpClose.textContent).toBe(ja.close);
+      expect(attrs.get('tonight-close')?.['aria-label']).toBe(ja.close);
+      expect(attrs.get('surface-close')?.['aria-label']).toBe(ja.close);
+      expect(attrs.get('models-close')?.['aria-label']).toBe(ja.close);
 
       for (const [code, table] of Object.entries({ ja, ko, ru, es, pt, fr }) as Array<['ja' | 'ko' | 'ru' | 'es' | 'pt' | 'fr', typeof ja]>) {
         applyLanguage(code);

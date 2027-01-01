@@ -206,13 +206,19 @@ describe('server HTTP and security helpers', () => {
 describe('serveMp4 security headers', () => {
   it('includes base security headers on 404, 200, 206, and 416 responses', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-mp4-'));
-    const file = path.join(dir, 'sample.mp4');
-    fs.writeFileSync(file, Buffer.from('0123456789abcdef'));
-    const baseHeaders = buildSecurityHeaders({});
-    const server = http.createServer((req, res) => {
-      const target = req.url === '/missing.mp4' ? path.join(dir, 'missing.mp4') : file;
-      serveMp4(req, res, target, baseHeaders);
-    });
+      const file = path.join(dir, 'sample.mp4');
+      fs.writeFileSync(file, Buffer.from('0123456789abcdef'));
+      const emptyFile = path.join(dir, 'empty.mp4');
+      fs.writeFileSync(emptyFile, Buffer.alloc(0));
+      const baseHeaders = buildSecurityHeaders({});
+      const server = http.createServer((req, res) => {
+        const target = req.url === '/missing.mp4'
+          ? path.join(dir, 'missing.mp4')
+          : req.url === '/empty.mp4'
+            ? emptyFile
+            : file;
+        serveMp4(req, res, target, baseHeaders);
+      });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const addr = server.address();
     if (!addr || typeof addr === 'string') throw new Error('expected TCP port');
@@ -243,6 +249,40 @@ describe('serveMp4 security headers', () => {
       expect(r416.status).toBe(416);
       expect(r416.headers.get('content-range')).toBe('bytes */16');
       checkHeaders(r416);
+
+      const rIfRange = await fetch(`${base}/sample.mp4`, {
+        headers: { Range: 'bytes=0-3', 'If-Range': '"v1"' },
+      });
+      expect(rIfRange.status).toBe(200);
+      expect(rIfRange.headers.get('content-range')).toBeNull();
+      expect(await rIfRange.text()).toBe('0123456789abcdef');
+      checkHeaders(rIfRange);
+
+      const rHead = await fetch(`${base}/sample.mp4`, {
+        method: 'HEAD',
+        headers: { Range: 'bytes=0-3' },
+      });
+      expect(rHead.status).toBe(200);
+      expect(rHead.headers.get('content-length')).toBe('16');
+      checkHeaders(rHead);
+
+      const rSuffix = await fetch(`${base}/sample.mp4`, { headers: { Range: 'bytes=-4' } });
+      expect(rSuffix.status).toBe(206);
+      expect(rSuffix.headers.get('content-range')).toBe('bytes 12-15/16');
+      expect(await rSuffix.text()).toBe('cdef');
+      checkHeaders(rSuffix);
+
+      for (const badRange of ['bytes=abc', 'bytes=10-5', 'bytes=0-0,1-1', 'bytes=-0']) {
+        const res = await fetch(`${base}/sample.mp4`, { headers: { Range: badRange } });
+        expect(res.status, badRange).toBe(416);
+        expect(res.headers.get('content-range')).toBe('bytes */16');
+        checkHeaders(res);
+      }
+
+      const rEmpty = await fetch(`${base}/empty.mp4`, { headers: { Range: 'bytes=0-0' } });
+      expect(rEmpty.status).toBe(416);
+      expect(rEmpty.headers.get('content-range')).toBe('bytes */0');
+      checkHeaders(rEmpty);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       fs.rmSync(dir, { recursive: true, force: true });

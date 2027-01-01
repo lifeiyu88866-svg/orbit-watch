@@ -19,11 +19,13 @@ async function createWindow() {
     return { action: 'deny' };
   });
   const appOrigin = `http://127.0.0.1:${PORT}`;
-  win.webContents.on('will-navigate', (event, url) => {
+  const guardNavigation = (event, url) => {
     if (isAppOriginUrl(url, appOrigin)) return;
     event.preventDefault();
     if (isAllowedExternalUrl(url)) void shell.openExternal(url);
-  });
+  };
+  win.webContents.on('will-navigate', guardNavigation);
+  win.webContents.on('will-redirect', guardNavigation);
   await win.loadURL(`http://127.0.0.1:${PORT}/`);
 }
 

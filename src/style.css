@@ -1107,7 +1107,7 @@ body.solid #city-go, body.solid .step {
 .tonight-weather > button { min-height: 44px; flex: 0 0 auto; font-size: 13px; }
 .tonight-weather > div { min-width: 0; flex: 1 1 160px; }
 #tonight-cloud-status { margin: 0 0 2px; color: #b3ccd8; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
-#tonight-cloud-source { color: #9ad8f3; font-size: 12px; overflow-wrap: anywhere; }
+#tonight-cloud-source { display: inline-block; padding: 6px 0; color: #9ad8f3; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
 .tonight-weather[data-state="error"] #tonight-cloud-status { color: #f2c893; }
 .tonight-pass p.tonight-cloud {
   display: inline-block; margin: 2px 0 5px; padding: 3px 7px;
