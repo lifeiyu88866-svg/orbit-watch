@@ -51,6 +51,7 @@ import {
   APOLLO_SITES,
   createLunarSystemLoader,
   formatApolloLocation,
+  formatLunarNote,
   formatLunarReadout,
 } from './lunar-panel';
 import {
@@ -1997,9 +1998,7 @@ export async function startApp(): Promise<void> {
     lunar.earlier.setAttribute('aria-label', zh ? '后退一天' : 'Back one day');
     lunar.later.setAttribute('aria-label', zh ? '前进一天' : 'Forward one day');
     for (const key of ['pair', 'orbit', 'moon'] as const) setPressed(lunar[key], mode === key);
-    lunar.note.textContent = zh
-      ? '地月大小和中心距离同尺度；地形增强显示。月相为地球中心所见，未模拟日食或月食。'
-      : 'Earth, Moon and centre distance share one scale; terrain is enhanced. Illumination is as seen from Earth’s centre and does not simulate eclipses.';
+    lunar.note.textContent = formatLunarNote(mode, mapOn, zh);
     if (currentLunar) {
       const formatted = formatLunarReadout(currentLunar, zh);
       lunar.readout.textContent = formatted.readout;
@@ -2109,10 +2108,11 @@ export async function startApp(): Promise<void> {
   const closeStationCard = (restoreFocus = true) => {
     if (els.stationCard.hidden) return;
     els.stationCard.hidden = true;
-    if (!restoreFocus) return;
-    const target = resolveFocusTarget(stationOpener, els.stationCard, els.stationsBtn);
-    target.focus({ preventScroll: true });
+    const opener = stationOpener;
     stationOpener = null;
+    if (!restoreFocus) return;
+    const target = resolveFocusTarget(opener, els.stationCard, els.stationsBtn);
+    target.focus({ preventScroll: true });
   };
   helpBtn.addEventListener('click', () => toggleHelp());
   helpClose.addEventListener('click', () => toggleHelp(false));
@@ -2872,8 +2872,13 @@ export async function startApp(): Promise<void> {
           }))
         : null,
     );
-    els.stationCard.hidden = !stationsOn;
-    if (stationsOn) paintStationResults();
+    if (stationsOn) {
+      els.stationCard.hidden = false;
+      paintStationResults();
+      els.stationClose.focus({ preventScroll: true });
+    } else {
+      closeStationCard(false);
+    }
     paintLayers();
     if (mapOn) drawMap();
   });

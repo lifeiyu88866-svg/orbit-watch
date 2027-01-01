@@ -187,7 +187,7 @@ export function mountFieldGuide(language: () => Lang) {
     if (timer !== null) window.clearInterval(timer);
     timer = null;
     stopPlaying();
-    session?.opener.focus({ preventScroll: true });
+    if (session?.opener.isConnected) session.opener.focus({ preventScroll: true });
     session = null;
     figure = null;
     el('map').replaceChildren();
