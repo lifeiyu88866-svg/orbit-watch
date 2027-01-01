@@ -87,11 +87,13 @@ describe('i18n tables', () => {
       };
     };
     const els = new Map(ids.map((id) => [id, makeEl(id)]));
+    const consoleClose = { dataset: { i18n: 'close' }, textContent: 'Close' };
+    const helpClose = { dataset: { i18n: 'close' }, textContent: 'Close' };
     vi.stubGlobal('document', {
       documentElement: { lang: 'en' },
       getElementById: (id: string) => els.get(id) ?? null,
       querySelector: () => null,
-      querySelectorAll: () => [],
+      querySelectorAll: (selector: string) => (selector === '[data-i18n]' ? [consoleClose, helpClose] : []),
     });
     try {
       applyLanguage('en');
@@ -107,6 +109,8 @@ describe('i18n tables', () => {
       expect(els.get('station-close')?.textContent).toBe('Close');
       expect(attrs.get('city-input')?.['aria-label']).toBe(translate('en', 'cityPh'));
       expect(attrs.get('coord-h')?.['aria-label']).toBe(translate('en', 'height'));
+      expect(consoleClose.textContent).toBe('Close');
+      expect(helpClose.textContent).toBe('Close');
 
       applyLanguage('zh');
       expect(attrs.get('search')?.['aria-label']).toBe(translate('zh', 'searchPh'));
@@ -121,6 +125,8 @@ describe('i18n tables', () => {
       expect(els.get('station-close')?.textContent).toBe('关闭');
       expect(attrs.get('city-input')?.['aria-label']).toBe(translate('zh', 'cityPh'));
       expect(attrs.get('coord-h')?.['aria-label']).toBe(translate('zh', 'height'));
+      expect(consoleClose.textContent).toBe('关闭');
+      expect(helpClose.textContent).toBe('关闭');
 
       applyLanguage('ja');
       expect(attrs.get('search')?.['aria-label']).toBe(ja.searchPh);
@@ -131,6 +137,8 @@ describe('i18n tables', () => {
       expect(attrs.get('add-group')?.['aria-label']).toBe('Load group');
       expect(attrs.get('station-filter')?.['aria-label']).toBe('Find a station');
       expect(attrs.get('station-close')?.['aria-label']).toBe('Close');
+      expect(consoleClose.textContent).toBe(ja.close);
+      expect(helpClose.textContent).toBe(ja.close);
     } finally {
       vi.unstubAllGlobals();
     }
