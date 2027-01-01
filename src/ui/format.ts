@@ -178,14 +178,22 @@ export function syncToggleState(
   setPressed(el, active);
 }
 
+export type EscapeTarget = 'help' | 'console' | 'more' | 'station' | 'lunar' | null;
+
 export function resolveEscapePanel(state: {
   helpOpen: boolean;
   consoleOpen: boolean;
   modalOpen?: boolean;
-}): 'help' | 'console' | null {
+  moreOpen?: boolean;
+  stationOpen?: boolean;
+  lunarOpen?: boolean;
+}): EscapeTarget {
   if (state.modalOpen) return null;
   if (state.helpOpen) return 'help';
   if (state.consoleOpen) return 'console';
+  if (state.moreOpen) return 'more';
+  if (state.stationOpen) return 'station';
+  if (state.lunarOpen) return 'lunar';
   return null;
 }
 

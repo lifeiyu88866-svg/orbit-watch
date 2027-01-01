@@ -223,9 +223,12 @@ describe('setPressed and runKeyAction', () => {
   });
 
   it('closes only the topmost open panel on Escape and defers to open dialogs', () => {
-    expect(resolveEscapePanel({ helpOpen: true, consoleOpen: true, modalOpen: true })).toBeNull();
-    expect(resolveEscapePanel({ helpOpen: true, consoleOpen: true })).toBe('help');
-    expect(resolveEscapePanel({ helpOpen: false, consoleOpen: true })).toBe('console');
-    expect(resolveEscapePanel({ helpOpen: false, consoleOpen: false })).toBeNull();
+    expect(resolveEscapePanel({ helpOpen: true, consoleOpen: true, moreOpen: true, stationOpen: true, lunarOpen: true, modalOpen: true })).toBeNull();
+    expect(resolveEscapePanel({ helpOpen: true, consoleOpen: true, moreOpen: true, stationOpen: true, lunarOpen: true })).toBe('help');
+    expect(resolveEscapePanel({ helpOpen: false, consoleOpen: true, moreOpen: true, stationOpen: true, lunarOpen: true })).toBe('console');
+    expect(resolveEscapePanel({ helpOpen: false, consoleOpen: false, moreOpen: true, stationOpen: true, lunarOpen: true })).toBe('more');
+    expect(resolveEscapePanel({ helpOpen: false, consoleOpen: false, moreOpen: false, stationOpen: true, lunarOpen: true })).toBe('station');
+    expect(resolveEscapePanel({ helpOpen: false, consoleOpen: false, moreOpen: false, stationOpen: false, lunarOpen: true })).toBe('lunar');
+    expect(resolveEscapePanel({ helpOpen: false, consoleOpen: false, moreOpen: false, stationOpen: false, lunarOpen: false })).toBeNull();
   });
 });

@@ -2057,7 +2057,12 @@ export async function startApp(): Promise<void> {
   });
   lunar.open.disabled = !earth;
   lunar.open.addEventListener('click', () => showLunar(lunarMode() === 'globe' || mapOn ? 'pair' : 'globe'));
-  lunar.exit.addEventListener('click', () => showLunar('globe'));
+  const exitLunar = () => {
+    if (lunarMode() === 'globe') return;
+    showLunar('globe');
+    lunar.open.focus({ preventScroll: true });
+  };
+  lunar.exit.addEventListener('click', exitLunar);
   for (const mode of ['pair', 'orbit', 'moon'] as const) lunar[mode].addEventListener('click', () => showLunar(mode));
   const setAtlasTime = (timeMs: number) => {
     playing = false;
@@ -2099,6 +2104,15 @@ export async function startApp(): Promise<void> {
     els.consolePanel.hidden = true;
     setExpanded(els.consoleBtn, false);
     els.consoleBtn.focus({ preventScroll: true });
+  };
+  let stationOpener: HTMLElement | null = null;
+  const closeStationCard = (restoreFocus = true) => {
+    if (els.stationCard.hidden) return;
+    els.stationCard.hidden = true;
+    if (!restoreFocus) return;
+    const target = stationOpener?.isConnected ? stationOpener : els.stationsBtn;
+    target.focus({ preventScroll: true });
+    stationOpener = null;
   };
   helpBtn.addEventListener('click', () => toggleHelp());
   helpClose.addEventListener('click', () => toggleHelp(false));
@@ -2162,6 +2176,9 @@ export async function startApp(): Promise<void> {
         helpOpen: !helpOverlay.hidden,
         consoleOpen: !els.consolePanel.hidden,
         modalOpen,
+        moreOpen: more.open,
+        stationOpen: !els.stationCard.hidden,
+        lunarOpen: !lunar.panel.hidden,
       });
       if (escapeTarget === 'help') {
         event.preventDefault();
@@ -2171,6 +2188,29 @@ export async function startApp(): Promise<void> {
       if (escapeTarget === 'console') {
         event.preventDefault();
         closeConsole();
+        return;
+      }
+      if (escapeTarget === 'more') {
+        event.preventDefault();
+        more.open = false;
+        more.querySelector('summary')?.focus({ preventScroll: true });
+        return;
+      }
+      if (escapeTarget === 'station') {
+        event.preventDefault();
+        closeStationCard(true);
+        return;
+      }
+      if (escapeTarget === 'lunar') {
+        event.preventDefault();
+        if (!guide.hidden) {
+          guide.hidden = true;
+          earth?.clearMoonSite();
+          paintLunar();
+          siteToggle.focus({ preventScroll: true });
+        } else {
+          exitLunar();
+        }
         return;
       }
     }
@@ -2711,9 +2751,10 @@ export async function startApp(): Promise<void> {
   let describeStationFn: typeof import('../data/stations')['describeStation'] | null = null;
   let formatStationDetailFieldsFn: typeof import('../data/stations')['formatStationDetailFields'] | null = null;
   let formatStationRowLabelFn: typeof import('../data/stations')['formatStationRowLabel'] | null = null;
-  const showStation = (id: number) => {
+  const showStation = (id: number, opener?: HTMLElement | null) => {
     const station = stationLoad?.stations.find((item) => item.id === id);
     if (!station || !stationLoad || !describeStationFn || !formatStationDetailFieldsFn) return;
+    stationOpener = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     const detail = describeStationFn(station, {
       source: stationLoad.source,
       url: stationLoad.url,
@@ -2744,14 +2785,14 @@ export async function startApp(): Promise<void> {
       button.type = 'button';
       button.textContent = formatStationRowLabelFn(station);
       button.addEventListener('click', () => {
-        showStation(station.id);
+        showStation(station.id, button);
         earth?.focus(station.lat, station.lon);
       });
       els.stationResults.append(button);
     }
   };
   els.stationClose.addEventListener('click', () => {
-    els.stationCard.hidden = true;
+    closeStationCard(true);
   });
   els.stationFilter.addEventListener('input', () => paintStationResults());
   els.starlinkBtn.addEventListener('click', async () => {
