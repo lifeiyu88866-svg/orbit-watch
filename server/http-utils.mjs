@@ -44,6 +44,7 @@ export const COMPRESSIBLE_EXTS = new Set([
   '.webmanifest',
   '.svg',
   '.xml',
+  '.glb',
   '.txt',
 ]);
 
@@ -106,13 +107,20 @@ export function isAllowedExternalUrl(rawUrl) {
 }
 
 /** Small bounded LRU cache for gzipped static assets so repeat requests avoid sync zlib work. */
-export function createGzipCache(maxEntries = 64) {
+export function createGzipCache(maxEntries = 64, maxBytes = 16 * 1024 * 1024) {
   const entries = new Map();
+  let totalBytes = 0;
+  const remove = (key) => {
+    const existing = entries.get(key);
+    if (!existing) return;
+    totalBytes -= existing.buffer.length;
+    entries.delete(key);
+  };
   return {
     get(key, version) {
       const hit = entries.get(key);
       if (!hit || hit.version !== version) {
-        if (hit) entries.delete(key);
+        if (hit) remove(key);
         return null;
       }
       entries.delete(key);
@@ -120,12 +128,14 @@ export function createGzipCache(maxEntries = 64) {
       return hit.buffer;
     },
     set(key, version, buffer) {
-      if (entries.has(key)) entries.delete(key);
+      if (buffer.length > maxBytes) return;
+      if (entries.has(key)) remove(key);
       entries.set(key, { version, buffer });
-      while (entries.size > maxEntries) {
+      totalBytes += buffer.length;
+      while (entries.size > maxEntries || totalBytes > maxBytes) {
         const oldest = entries.keys().next().value;
         if (oldest === undefined) break;
-        entries.delete(oldest);
+        remove(oldest);
       }
     },
     size() {

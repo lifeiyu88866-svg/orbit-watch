@@ -37,7 +37,7 @@ describe('server HTTP and security helpers', () => {
     expect(contentTypeFor('/assets/app.JS')).toBe('text/javascript; charset=utf-8');
     expect(contentTypeFor('/unknown.bin')).toBe('application/octet-stream');
     expect(isCompressibleType(contentTypeFor('/assets/app.js'))).toBe(true);
-    expect(isCompressibleType(contentTypeFor('/models/iss.glb'))).toBe(false);
+    expect(isCompressibleType(contentTypeFor('/models/iss.glb'))).toBe(true);
     expect(isCompressibleType(contentTypeFor('/textures/earth.webp'))).toBe(false);
   });
 
@@ -87,6 +87,18 @@ describe('server HTTP and security helpers', () => {
     expect(cache.size()).toBe(2);
     expect(cache.get('b', 'v1')).toBeNull();
     expect(cache.get('a', 'v2')).toBeNull();
+  });
+
+  it('enforces byte limits and skips oversized entries in gzip cache', () => {
+    const cache = createGzipCache(10, 6);
+    cache.set('a', 'v1', Buffer.from('1234'));
+    cache.set('big', 'v1', Buffer.from('1234567'));
+    expect(cache.get('a', 'v1')?.toString()).toBe('1234');
+    expect(cache.get('big', 'v1')).toBeNull();
+    cache.set('b', 'v1', Buffer.from('5678'));
+    expect(cache.size()).toBe(1);
+    expect(cache.get('a', 'v1')).toBeNull();
+    expect(cache.get('b', 'v1')?.toString()).toBe('5678');
   });
 });
 

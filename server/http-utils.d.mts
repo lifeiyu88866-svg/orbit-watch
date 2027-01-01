@@ -17,4 +17,4 @@ export interface GzipCache {
   set(key: string, version: string, buffer: Buffer): void;
   size(): number;
 }
-export function createGzipCache(maxEntries?: number): GzipCache;
+export function createGzipCache(maxEntries?: number, maxBytes?: number): GzipCache;

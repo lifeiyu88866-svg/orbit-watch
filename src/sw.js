@@ -1,5 +1,10 @@
 /* CACHE and ASSETS are generated from this production build by Vite. */
 const CORE = ['/index.html', ...ASSETS, '/data/fallback-omm.json', '/data/cities.json'];
+const immutableInBuild = pathname =>
+  ASSETS.includes(pathname) ||
+  pathname.startsWith('/models/') ||
+  pathname.startsWith('/textures/') ||
+  pathname === '/data/cities.json';
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -44,7 +49,7 @@ self.addEventListener('fetch', event => {
 
   const cached = caches.match(request, { cacheName: CACHE }).catch(() => undefined);
   // Refresh mutable resources in the background without delaying a cache miss.
-  const network = cached.then(hit => hit && ASSETS.includes(url.pathname) ? null : fetch(request));
+  const network = cached.then(hit => hit && immutableInBuild(url.pathname) ? null : fetch(request));
   event.waitUntil(network.then(response => {
     if (!response?.ok || response.status === 206) return;
     const copy = response.clone();
