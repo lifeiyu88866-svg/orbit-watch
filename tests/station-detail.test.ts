@@ -37,6 +37,13 @@ describe('ground station details', () => {
       ['Longitude', detail.lon.toFixed(5)],
       ['Status', station!.status],
     ]);
+    expect(formatStationDetailFields(detail, (ms) => new Date(ms).toISOString(), true).fields).toEqual([
+      ['名称', 'Hackerspace.gr 1'],
+      ['ID', '1'],
+      ['纬度', detail.lat.toFixed(5)],
+      ['经度', detail.lon.toFixed(5)],
+      ['状态', station!.status],
+    ]);
     expect(formatted.sourceLine).toContain('SatNOGS Network');
     expect(formatted.sourceLine).toContain(detail.url);
     expect(formatStationDetailFields({ ...detail, retrieved: null }, () => 'NEVER').sourceLine).toContain(' · — · ');

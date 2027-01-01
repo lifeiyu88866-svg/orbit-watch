@@ -58,6 +58,7 @@ export function describeStation(
 export function formatStationDetailFields(
   detail: StationDetail,
   formatUtc: (ms: number) => string,
+  zh = false,
 ): {
   title: string;
   fields: ReadonlyArray<readonly [string, string]>;
@@ -66,11 +67,11 @@ export function formatStationDetailFields(
   return {
     title: detail.name,
     fields: [
-      ['Name', detail.name],
+      [zh ? '名称' : 'Name', detail.name],
       ['ID', String(detail.id)],
-      ['Latitude', detail.lat.toFixed(5)],
-      ['Longitude', detail.lon.toFixed(5)],
-      ['Status', detail.status],
+      [zh ? '纬度' : 'Latitude', detail.lat.toFixed(5)],
+      [zh ? '经度' : 'Longitude', detail.lon.toFixed(5)],
+      [zh ? '状态' : 'Status', detail.status],
     ],
     sourceLine: `${detail.source} · ${detail.retrieved ? formatUtc(Date.parse(detail.retrieved)) : '—'} · ${detail.url}`,
   };

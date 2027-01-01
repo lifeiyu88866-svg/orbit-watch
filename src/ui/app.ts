@@ -1858,6 +1858,8 @@ export async function startApp(): Promise<void> {
     solarViewer.localize();
     tonight.localize();
     paintLunar();
+    if (activeStationId !== null) paintStationDetail(activeStationId);
+    else els.stationTitle.textContent = lang === 'zh' ? '地面站' : 'Station';
     renderConsole();
     paintChrome();
     paintBanner();
@@ -2106,9 +2108,11 @@ export async function startApp(): Promise<void> {
     els.consoleBtn.focus({ preventScroll: true });
   };
   let stationOpener: HTMLElement | null = null;
+  let activeStationId: number | null = null;
   const closeStationCard = (restoreFocus = true) => {
     if (els.stationCard.hidden) return;
     els.stationCard.hidden = true;
+    activeStationId = null;
     const opener = stationOpener;
     stationOpener = null;
     if (!restoreFocus) return;
@@ -2752,16 +2756,15 @@ export async function startApp(): Promise<void> {
   let describeStationFn: typeof import('../data/stations')['describeStation'] | null = null;
   let formatStationDetailFieldsFn: typeof import('../data/stations')['formatStationDetailFields'] | null = null;
   let formatStationRowLabelFn: typeof import('../data/stations')['formatStationRowLabel'] | null = null;
-  const showStation = (id: number, opener?: HTMLElement | null) => {
+  const paintStationDetail = (id: number) => {
     const station = stationLoad?.stations.find((item) => item.id === id);
     if (!station || !stationLoad || !describeStationFn || !formatStationDetailFieldsFn) return;
-    stationOpener = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     const detail = describeStationFn(station, {
       source: stationLoad.source,
       url: stationLoad.url,
       retrieved: stationLoad.retrieved,
     });
-    const formatted = formatStationDetailFieldsFn(detail, formatUtc);
+    const formatted = formatStationDetailFieldsFn(detail, formatUtc, lang === 'zh');
     els.stationCard.hidden = false;
     els.stationTitle.textContent = formatted.title;
     els.stationBody.replaceChildren();
@@ -2773,6 +2776,13 @@ export async function startApp(): Promise<void> {
       els.stationBody.append(dt, dd);
     }
     els.stationSource.textContent = formatted.sourceLine;
+  };
+  const showStation = (id: number, opener?: HTMLElement | null) => {
+    const station = stationLoad?.stations.find((item) => item.id === id);
+    if (!station || !stationLoad || !describeStationFn || !formatStationDetailFieldsFn) return;
+    stationOpener = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    activeStationId = id;
+    paintStationDetail(id);
   };
   const paintStationResults = () => {
     if (!stationLoad || !formatStationRowLabelFn) return;

@@ -73,7 +73,7 @@ describe('i18n tables', () => {
   });
 
   it('synchronizes aria-label for previously unlabeled form controls across en, zh, and ja', () => {
-    const ids = ['view-prev', 'view-next', 'coord-lat', 'coord-lon', 'coord-h', 'search', 'add-group', 'station-filter', 'city-input', 'scrub', 'layers'];
+    const ids = ['view-prev', 'view-next', 'alt-min', 'alt-max', 'inc-min', 'inc-max', 'coord-lat', 'coord-lon', 'coord-h', 'search', 'add-group', 'station-filter', 'station-close', 'city-input', 'scrub', 'layers'];
     const attrs = new Map<string, Record<string, string>>();
     const makeEl = (id: string) => {
       const store: Record<string, string> = {};
@@ -82,6 +82,8 @@ describe('i18n tables', () => {
         setAttribute: (k: string, v: string) => { store[k] = v; },
         dataset: {},
         title: '',
+        placeholder: '',
+        textContent: '',
       };
     };
     const els = new Map(ids.map((id) => [id, makeEl(id)]));
@@ -94,24 +96,41 @@ describe('i18n tables', () => {
     try {
       applyLanguage('en');
       expect(attrs.get('search')?.['aria-label']).toBe(translate('en', 'searchPh'));
+      expect(attrs.get('alt-min')?.['aria-label']).toBe('Alt km min');
+      expect(attrs.get('alt-max')?.['aria-label']).toBe('Alt km max');
+      expect(attrs.get('inc-min')?.['aria-label']).toBe('Inc ° min');
+      expect(attrs.get('inc-max')?.['aria-label']).toBe('Inc ° max');
       expect(attrs.get('add-group')?.['aria-label']).toBe('Load group');
       expect(attrs.get('station-filter')?.['aria-label']).toBe('Find a station');
+      expect(els.get('station-filter')?.placeholder).toBe('Find a station');
+      expect(attrs.get('station-close')?.['aria-label']).toBe('Close');
+      expect(els.get('station-close')?.textContent).toBe('Close');
       expect(attrs.get('city-input')?.['aria-label']).toBe(translate('en', 'cityPh'));
       expect(attrs.get('coord-h')?.['aria-label']).toBe(translate('en', 'height'));
 
       applyLanguage('zh');
       expect(attrs.get('search')?.['aria-label']).toBe(translate('zh', 'searchPh'));
+      expect(attrs.get('alt-min')?.['aria-label']).toBe(`${translate('zh', 'altRange')} 最小`);
+      expect(attrs.get('alt-max')?.['aria-label']).toBe(`${translate('zh', 'altRange')} 最大`);
+      expect(attrs.get('inc-min')?.['aria-label']).toBe(`${translate('zh', 'incRange')} 最小`);
+      expect(attrs.get('inc-max')?.['aria-label']).toBe(`${translate('zh', 'incRange')} 最大`);
       expect(attrs.get('add-group')?.['aria-label']).toBe('加载分组');
       expect(attrs.get('station-filter')?.['aria-label']).toBe('筛选地面站');
+      expect(els.get('station-filter')?.placeholder).toBe('筛选地面站');
+      expect(attrs.get('station-close')?.['aria-label']).toBe('关闭');
+      expect(els.get('station-close')?.textContent).toBe('关闭');
       expect(attrs.get('city-input')?.['aria-label']).toBe(translate('zh', 'cityPh'));
       expect(attrs.get('coord-h')?.['aria-label']).toBe(translate('zh', 'height'));
 
       applyLanguage('ja');
       expect(attrs.get('search')?.['aria-label']).toBe(ja.searchPh);
+      expect(attrs.get('alt-min')?.['aria-label']).toBe(`${ja.altRange} min`);
+      expect(attrs.get('inc-max')?.['aria-label']).toBe(`${ja.incRange} max`);
       expect(attrs.get('city-input')?.['aria-label']).toBe(ja.cityPh);
       expect(attrs.get('coord-h')?.['aria-label']).toBe(ja.height);
       expect(attrs.get('add-group')?.['aria-label']).toBe('Load group');
       expect(attrs.get('station-filter')?.['aria-label']).toBe('Find a station');
+      expect(attrs.get('station-close')?.['aria-label']).toBe('Close');
     } finally {
       vi.unstubAllGlobals();
     }

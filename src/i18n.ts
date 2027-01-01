@@ -450,19 +450,38 @@ export function applyLanguage(lang: Lang): void {
     ru: ['Прокрутить виды влево', 'Прокрутить виды вправо'], es: ['Ver vistas anteriores', 'Ver más vistas'],
     pt: ['Ver vistas anteriores', 'Ver mais vistas'], fr: ['Vues précédentes', 'Vues suivantes'],
   }[lang];
-  document.getElementById('view-prev')?.setAttribute('aria-label', prev);
-  document.getElementById('view-next')?.setAttribute('aria-label', next);
-  const refresh = document.getElementById('refresh');
+  const byId = (id: string) => document.getElementById(id);
+  const refresh = byId('refresh');
   if (refresh) refresh.title = translate(lang, 'refresh');
-  document.getElementById('search')?.setAttribute('aria-label', translate(lang, 'searchPh'));
-  document.getElementById('add-group')?.setAttribute('aria-label', zh ? '加载分组' : 'Load group');
-  document.getElementById('station-filter')?.setAttribute('aria-label', zh ? '筛选地面站' : 'Find a station');
-  document.getElementById('city-input')?.setAttribute('aria-label', translate(lang, 'cityPh'));
-  document.getElementById('coord-lat')?.setAttribute('aria-label', translate(lang, 'latitude'));
-  document.getElementById('coord-lon')?.setAttribute('aria-label', translate(lang, 'longitude'));
-  document.getElementById('coord-h')?.setAttribute('aria-label', translate(lang, 'height'));
-  document.getElementById('scrub')?.setAttribute('aria-label', zh ? '模拟时间' : 'Simulation time');
-  document.getElementById('layers')?.setAttribute('aria-label', zh ? '图层' : 'Data layers');
+  const alt = translate(lang, 'altRange');
+  const inc = translate(lang, 'incRange');
+  const [minSuffix, maxSuffix] = zh ? [' 最小', ' 最大'] : [' min', ' max'];
+  const filterLabel = zh ? '筛选地面站' : 'Find a station';
+  const closeLabel = zh ? '关闭' : 'Close';
+  for (const [id, label] of [
+    ['view-prev', prev],
+    ['view-next', next],
+    ['search', translate(lang, 'searchPh')],
+    ['alt-min', alt + minSuffix],
+    ['alt-max', alt + maxSuffix],
+    ['inc-min', inc + minSuffix],
+    ['inc-max', inc + maxSuffix],
+    ['add-group', zh ? '加载分组' : 'Load group'],
+    ['station-filter', filterLabel],
+    ['station-close', closeLabel],
+    ['city-input', translate(lang, 'cityPh')],
+    ['coord-lat', translate(lang, 'latitude')],
+    ['coord-lon', translate(lang, 'longitude')],
+    ['coord-h', translate(lang, 'height')],
+    ['scrub', zh ? '模拟时间' : 'Simulation time'],
+    ['layers', zh ? '图层' : 'Data layers'],
+  ] as const) {
+    byId(id)?.setAttribute('aria-label', label);
+  }
+  const stationFilter = byId('station-filter') as HTMLInputElement | null;
+  if (stationFilter) stationFilter.placeholder = filterLabel;
+  const stationClose = byId('station-close');
+  if (stationClose) stationClose.textContent = closeLabel;
   const title = document.querySelector('.layers-title');
   if (title) title.textContent = zh ? '图层' : 'Layers';
   document.querySelectorAll<HTMLButtonElement>('[data-layer]').forEach(button => {

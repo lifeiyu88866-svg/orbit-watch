@@ -82,8 +82,8 @@
           <button id="search-remote" class="ghost" type="button" data-i18n="searchRemote">Search CelesTrak</button>
         </div>
         <div class="range-row">
-          <label><span data-i18n="altRange">Alt km</span> <input id="alt-min" type="number" min="0" placeholder="min" />–<input id="alt-max" type="number" min="0" placeholder="max" /></label>
-          <label><span data-i18n="incRange">Inc °</span> <input id="inc-min" type="number" min="0" max="180" placeholder="min" />–<input id="inc-max" type="number" min="0" max="180" placeholder="max" /></label>
+          <label><span data-i18n="altRange">Alt km</span> <input id="alt-min" type="number" min="0" placeholder="min" aria-label="Alt km min" />–<input id="alt-max" type="number" min="0" placeholder="max" aria-label="Alt km max" /></label>
+          <label><span data-i18n="incRange">Inc °</span> <input id="inc-min" type="number" min="0" max="180" placeholder="min" aria-label="Inc ° min" />–<input id="inc-max" type="number" min="0" max="180" placeholder="max" aria-label="Inc ° max" /></label>
         </div>
         <div id="groups" class="groups"></div>
         <label class="watch-row"><span data-i18n="sortBy">Sort</span>
@@ -179,7 +179,7 @@
         <div id="station-card" class="station-card" hidden>
           <div class="station-card-head">
             <h3 id="station-title">Station</h3>
-            <button id="station-close" type="button">Close</button>
+            <button id="station-close" type="button" aria-label="Close">Close</button>
           </div>
           <dl id="station-body"></dl>
           <p id="station-source" class="note"></p>
