@@ -28,3 +28,26 @@ export const loadRadarModule = createLazyLoader(() => import('../scene/radar'));
 export const loadPointFeedsModule = createLazyLoader(() => import('../data/point-feeds'));
 export const loadStationsModule = createLazyLoader(() => import('../data/stations'));
 export const loadLegacyModule = createLazyLoader(() => import('../orbit/legacy'));
+export const loadScreeningClientModule = createLazyLoader(() => import('../orbit/screening-client'));
+export const loadShellClientModule = createLazyLoader(() => import('../orbit/shell-client'));
+
+/**
+ * Run `cleanup` once when the page actually unloads, skipping bfcache transitions
+ * (`event.persisted === true`) so back/forward navigation stays alive.
+ */
+export function attachPageHideCleanup(
+  target: Pick<Window, 'addEventListener'>,
+  cleanup: () => void,
+  signal?: AbortSignal,
+): void {
+  let done = false;
+  target.addEventListener(
+    'pagehide',
+    (event) => {
+      if (event.persisted || done) return;
+      done = true;
+      cleanup();
+    },
+    signal ? { signal } : undefined,
+  );
+}

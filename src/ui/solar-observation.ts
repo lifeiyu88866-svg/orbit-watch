@@ -431,16 +431,21 @@ export function mountSolarObservation(viewport: HTMLElement, tabs: HTMLElement, 
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
     stage.addEventListener(name, (event) => pointers.delete(event.pointerId));
   }
-  new ResizeObserver(() => {
+  const resizeObserver = new ResizeObserver(() => {
     endGesture();
     updateTransform(true);
-  }).observe(stage);
+  });
+  resizeObserver.observe(stage);
 
   return {
     frame,
     isArchive: () => visible && frame() !== null,
     isReplay: () => visible && replay && replaySource() !== null,
     pause: () => video?.pause(),
+    dispose: () => {
+      video?.pause();
+      resizeObserver.disconnect();
+    },
     reset,
     zoom,
     sync(active: 'sun' | 'ceres' | 'vesta' | 'mercury' | 'venus' | 'mars' | false, language: Lang, withoutModel = false) {

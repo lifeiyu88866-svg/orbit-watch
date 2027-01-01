@@ -16,8 +16,8 @@ import { sanitizeWatchlist, toggleWatchlist } from './watchlist';
 import { parsePrefs, serializePrefs } from './prefs-io';
 import type { ObservationPlan } from '../orbit/plan';
 import { gstime, propagate } from '../orbit/sgp4';
-import { ScreeningClient } from '../orbit/screening-client';
-import { ShellClient } from '../orbit/shell-client';
+import type { ScreeningClient } from '../orbit/screening-client';
+import type { ShellClient } from '../orbit/shell-client';
 import { propagateState, sampleOrbit, satrecFromOmm, type StateVector } from '../orbit/propagate';
 import { lunarOrbitAt, lunarSystemAt, type LunarSystem } from '../orbit/lunar-system';
 import { createCityLoader, loadCityIndexInWorker, nearestCity, resolveLocal, suggestCities, type CityIndex } from '../data/cities';
@@ -51,8 +51,11 @@ import {
   loadPlanRunModule,
   loadPointFeedsModule,
   loadRadarModule,
+  loadScreeningClientModule,
   loadScreeningModule,
+  loadShellClientModule,
   loadStationsModule,
+  attachPageHideCleanup,
 } from './lazy-modules';
 
 interface PlaceView {
@@ -406,7 +409,26 @@ export async function startApp(): Promise<void> {
   let starlinkPhase: 'idle' | 'loading' | 'success' | 'failure' | 'cached' = 'idle';
   let starlinkStatusText = '';
   let shellClient: ShellClient | null = null;
+  let shellClientLoading = false;
+  let shellInitGen = 0;
   let screeningClient: ScreeningClient | null = null;
+  let screeningClientPromise: Promise<ScreeningClient> | null = null;
+  const ensureScreeningClient = (): Promise<ScreeningClient> => {
+    if (disposed) return Promise.reject(new Error('App disposed'));
+    if (screeningClient) return Promise.resolve(screeningClient);
+    if (!screeningClientPromise) {
+      screeningClientPromise = loadScreeningClientModule()
+        .then(({ ScreeningClient: Client }) => {
+          if (disposed) throw new Error('App disposed');
+          if (!screeningClient) screeningClient = new Client();
+          return screeningClient;
+        })
+        .finally(() => {
+          screeningClientPromise = null;
+        });
+    }
+    return screeningClientPromise;
+  };
   let shellApplied: number | null = null;
   let shellSuspended = false;
   let shellRebuildPending = false;
@@ -706,8 +728,8 @@ export async function startApp(): Promise<void> {
         radiusKm: Number(els.radius.value),
         lang,
       };
-      if (!screeningClient) screeningClient = new ScreeningClient();
-      screeningClient.forecast(item, options)
+      ensureScreeningClient()
+        .then((client) => client.forecast(item, options))
         .then((result) => result.forecast)
         .catch(() => (disposed || token !== passToken) ? null : loadPlanRunModule().then((m) => m.runForecast(item, options)))
         .catch(() => null)
@@ -1048,8 +1070,7 @@ export async function startApp(): Promise<void> {
     current: () => selectedId,
     forecast: async (item, options) => {
       try {
-        if (!screeningClient) screeningClient = new ScreeningClient();
-        return (await screeningClient.forecast(item, options)).forecast;
+        return (await (await ensureScreeningClient()).forecast(item, options)).forecast;
       } catch {
         const { runForecast } = await loadPlanRunModule();
         return runForecast(item, options);
@@ -2643,10 +2664,9 @@ export async function startApp(): Promise<void> {
       const poolObjects = pool.map((item) => ({ id: item.noradId, name: item.name, omm: item.omm, epochMs: item.epochMs }));
       const coarseStepSec = Math.max(600, Math.ceil((hours * 3600) / 60));
       const options = { startMs: simMs, windowMinutes: hours * 60, coarseStepSec, thresholdKm, limit: 40, lang };
-      if (!screeningClient) screeningClient = new ScreeningClient();
       let result: Awaited<ReturnType<ScreeningClient['request']>>;
       try {
-        result = await screeningClient.request(primary, poolObjects, options);
+        result = await (await ensureScreeningClient()).request(primary, poolObjects, options);
       } catch {
         const { runScreening } = await loadScreeningModule();
         const started = performance.now();
@@ -2732,10 +2752,9 @@ export async function startApp(): Promise<void> {
         radiusKm: Number(els.radius.value),
         lang,
       };
-      if (!screeningClient) screeningClient = new ScreeningClient();
       let result: Awaited<ReturnType<ScreeningClient['plan']>>;
       try {
-        result = await screeningClient.plan(items, options);
+        result = await (await ensureScreeningClient()).plan(items, options);
       } catch {
         const { runPlan } = await loadPlanRunModule();
         const started = performance.now();
@@ -3108,35 +3127,56 @@ export async function startApp(): Promise<void> {
     starlinkAlt = new Float32Array(list.length);
     starlinkReady = new Uint8Array(list.length);
     starlinkCursor = 0;
-    if (!shellClient) {
-      shellClient = new ShellClient(() => enabled.has('starlink') && !tonight.isStandaloneListOpen());
-      shellClient.onPositions = (positions) => {
-        starlinkLat = positions.lat;
-        starlinkLon = positions.lon;
-        starlinkAlt = positions.alt;
-        starlinkReady = new Uint8Array(positions.count);
-        let ready = 0;
-        for (let i = 0; i < positions.count; i += 1) {
-          if (Number.isFinite(positions.lat[i])) {
-            starlinkReady[i] = 1;
-            ready += 1;
+    shellApplied = null;
+    const initGen = ++shellInitGen;
+    const initShell = (client: ShellClient) => {
+      if (disposed || initGen !== shellInitGen) return;
+      client.init(list.map((entry) => entry.omm));
+    };
+    if (shellClient) {
+      initShell(shellClient);
+      return;
+    }
+    if (shellClientLoading) return;
+    shellClientLoading = true;
+    void loadShellClientModule()
+      .then(({ ShellClient: Client }) => {
+        if (disposed) return;
+        if (!shellClient) {
+          shellClient = new Client(() => enabled.has('starlink') && !tonight.isStandaloneListOpen());
+          shellClient.onPositions = (positions) => {
+            starlinkLat = positions.lat;
+            starlinkLon = positions.lon;
+            starlinkAlt = positions.alt;
+            starlinkReady = new Uint8Array(positions.count);
+            let ready = 0;
+            for (let i = 0; i < positions.count; i += 1) {
+              if (Number.isFinite(positions.lat[i])) {
+                starlinkReady[i] = 1;
+                ready += 1;
+              }
+            }
+            // Replace a catalog-only map promptly, even if its density job is still running.
+            if (shellApplied === null && ready > 0) invalidateShellMap();
+            shellApplied = positions.timeMs;
+            shellUpdateMs = positions.elapsedMs;
+            if (ready === 0) return;
+            earth?.setShellPositions(positions.xyz, starlinkIncl);
+            paintLayers();
+          };
+          shellClient.onError = (message) => {
+            starlinkError = message;
+            paintLayers();
           }
         }
-        // Replace a catalog-only map promptly, even if its density job is still running.
-        if (shellApplied === null && ready > 0) invalidateShellMap();
-        shellApplied = positions.timeMs;
-        shellUpdateMs = positions.elapsedMs;
-        if (ready === 0) return;
-        earth?.setShellPositions(positions.xyz, starlinkIncl);
-        paintLayers();
-      };
-      shellClient.onError = (message) => {
-        starlinkError = message;
-        paintLayers();
-      };
-    }
-    shellApplied = null;
-    shellClient.init(list.map((entry) => entry.omm));
+        initShell(shellClient);
+      })
+      .catch(() => {
+        if (!disposed) starlinkError = null;
+      })
+      .finally(() => {
+        shellClientLoading = false;
+      });
   };
 
   const paintCountdown = () => {
@@ -3409,10 +3449,10 @@ export async function startApp(): Promise<void> {
         densityAt = performance.now();
         if (densityOn) drawDensity(els.distro, cells, title, 10, 10, lang);
       };
-      if (!screeningClient) screeningClient = new ScreeningClient();
       const omms = densityGenSent === catalogGen ? null : loaded.map((entry) => entry.omm);
       if (omms) densityGenSent = catalogGen;
-      screeningClient.density(catalogGen, omms, requestMs, starlinkLatLon)
+      ensureScreeningClient()
+        .then((client) => client.density(catalogGen, omms, requestMs, starlinkLatLon))
         .then((result) => finishDensity(result.cells, result.catalogCount, result.starlinkReadyCount))
         .catch(() => {
           densityGenSent = -1;
@@ -3591,7 +3631,7 @@ export async function startApp(): Promise<void> {
     }
     if (updateShell && shellClient?.available && (shellApplied === null || Math.abs(simMs - shellApplied) > 200)) {
       shellClient.request(simMs);
-    } else if (updateShell && !shellClient?.available) {
+    } else if (updateShell && !shellClientLoading && !shellClient?.available) {
       const budget = 240;
       for (let n = 0; n < budget; n += 1) {
         const index = starlinkCursor % starlinkIds.length;
@@ -3680,9 +3720,7 @@ export async function startApp(): Promise<void> {
     rafId = requestAnimationFrame(frame);
   };
   rafId = requestAnimationFrame(frame);
-  window.addEventListener('pagehide', (event) => {
-    // Preserve bfcache when the browser keeps the page alive for back/forward navigation.
-    if (event.persisted || disposed) return;
+  attachPageHideCleanup(window, () => {
     disposed = true;
     cancelAnimationFrame(rafId);
     window.clearInterval(passCountdownTimer);
@@ -3699,7 +3737,7 @@ export async function startApp(): Promise<void> {
     screeningClient?.dispose();
     shellClient?.dispose();
     earth?.dispose();
-  }, { signal: lifeSignal });
+  }, lifeSignal);
   void loadLaunchSites().then((sites) => {
     launchSites = sites;
     paintLibrary();
