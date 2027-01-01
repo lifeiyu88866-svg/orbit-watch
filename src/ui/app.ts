@@ -32,7 +32,7 @@ import type { drawDistribution as DrawDistributionFn, DistroPoint } from './dist
 import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } from '../data/status';
 import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, translate, type Lang } from '../i18n';
 import type { IpLocation } from '../data/ip-location';
-import { createTogglePrefs, formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, readJsonStorage, readStorage, reminderDelayMs, runKeyAction, setPressed, triggerBlobDownload, writeStorage } from './format';
+import { createTogglePrefs, formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, readJsonStorage, readStorage, reminderDelayMs, runKeyAction, setExpanded, setPressed, syncToggleState, triggerBlobDownload, writeStorage } from './format';
 import type { Feed, FeedPoint } from '../data/point-feeds';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
@@ -1437,8 +1437,7 @@ export async function startApp(): Promise<void> {
     };
     document.querySelectorAll<HTMLButtonElement>('.layer-btn[data-layer]').forEach((btn) => {
       const active = Boolean(state[btn.dataset.layer ?? '']);
-      btn.classList.toggle('active', active);
-      setPressed(btn, active);
+      syncToggleState(btn, active, 'active');
     });
   };
   const toggleLayer = (name: string) => {
@@ -1458,7 +1457,7 @@ export async function startApp(): Promise<void> {
   const applyQuality = () => {
     earth?.setQuality(highQuality);
     els.qualityToggle.textContent = highQuality ? '4K ✓' : '4K';
-    els.qualityToggle.classList.toggle('ok', highQuality);
+    syncToggleState(els.qualityToggle, highQuality, 'ok');
     writeStorage('orbit-watch-quality', highQuality ? '4k' : 'auto');
   };
   els.qualityToggle.addEventListener('click', () => {
@@ -2086,10 +2085,14 @@ export async function startApp(): Promise<void> {
   if (urlState.solarBody) solarViewer.show(urlState.solarBody);
 
   const helpOverlay = must<HTMLDivElement>('help-overlay');
+  const helpBtn = must<HTMLButtonElement>('help-btn');
   const toggleHelp = (force?: boolean) => {
+    const wasOpen = !helpOverlay.hidden;
     helpOverlay.hidden = force == null ? !helpOverlay.hidden : !force;
+    setExpanded(helpBtn, !helpOverlay.hidden);
+    if (wasOpen && helpOverlay.hidden) helpBtn.focus({ preventScroll: true });
   };
-  must<HTMLButtonElement>('help-btn').addEventListener('click', () => toggleHelp());
+  helpBtn.addEventListener('click', () => toggleHelp());
   must<HTMLButtonElement>('help-close').addEventListener('click', () => toggleHelp(false));
   helpOverlay.addEventListener('click', (event) => {
     if (event.target === helpOverlay) toggleHelp(false);
@@ -2300,9 +2303,12 @@ export async function startApp(): Promise<void> {
   els.consoleBtn.addEventListener('click', () => {
     renderConsole();
     els.consolePanel.hidden = !els.consolePanel.hidden;
+    setExpanded(els.consoleBtn, !els.consolePanel.hidden);
   });
   els.consoleClose.addEventListener('click', () => {
     els.consolePanel.hidden = true;
+    setExpanded(els.consoleBtn, false);
+    els.consoleBtn.focus({ preventScroll: true });
   });
   applyConsole();
   let compareToken = 0;
@@ -3068,12 +3074,12 @@ export async function startApp(): Promise<void> {
       );
     }
     els.layerNote.textContent = parts.join('  ·  ');
-    els.starlinkBtn.classList.toggle('on', enabled.has('starlink') && starlinkIds.length > 0);
-    els.stationsBtn.classList.toggle('on', stationsOn);
-    els.viewDistro.classList.toggle('on', mapOn && !densityOn && !trackOn);
-    els.viewTrack.classList.toggle('on', trackOn);
-    els.viewDensity.classList.toggle('on', densityOn);
-    els.viewGlobe.classList.toggle('on', !mapOn && lunarMode() === 'globe');
+    syncToggleState(els.starlinkBtn, enabled.has('starlink') && starlinkIds.length > 0);
+    syncToggleState(els.stationsBtn, stationsOn);
+    syncToggleState(els.viewDistro, mapOn && !densityOn && !trackOn);
+    syncToggleState(els.viewTrack, trackOn);
+    syncToggleState(els.viewDensity, densityOn);
+    syncToggleState(els.viewGlobe, !mapOn && lunarMode() === 'globe');
   };
 
   const drawTrackMap = () => {

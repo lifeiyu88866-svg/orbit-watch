@@ -165,6 +165,19 @@ export function setPressed(el: Pick<Element, 'setAttribute'>, active: boolean): 
   el.setAttribute('aria-pressed', String(active));
 }
 
+export function setExpanded(el: Pick<Element, 'setAttribute'>, expanded: boolean): void {
+  el.setAttribute('aria-expanded', String(expanded));
+}
+
+export function syncToggleState(
+  el: Pick<Element, 'setAttribute' | 'classList'>,
+  active: boolean,
+  className = 'on',
+): void {
+  el.classList.toggle(className, active);
+  setPressed(el, active);
+}
+
 export function runKeyAction(key: string, table: Readonly<Record<string, () => void>>): boolean {
   const fn = table[key.toLowerCase()];
   if (!fn) return false;

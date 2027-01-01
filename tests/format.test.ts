@@ -7,7 +7,9 @@ import {
   readStorage,
   reminderDelayMs,
   runKeyAction,
+  setExpanded,
   setPressed,
+  syncToggleState,
   triggerBlobDownload,
   writeStorage,
 } from '../src/ui/format';
@@ -175,6 +177,36 @@ describe('setPressed and runKeyAction', () => {
     expect(attrs.get('aria-pressed')).toBe('true');
     setPressed(el, false);
     expect(attrs.get('aria-pressed')).toBe('false');
+  });
+
+  it('writes stringified aria-expanded and keeps toggle class and aria-pressed in sync', () => {
+    const attrs = new Map<string, string>();
+    const classes = new Set<string>();
+    const el = {
+      setAttribute: (name: string, value: string) => { attrs.set(name, value); },
+      classList: {
+        toggle: (name: string, force?: boolean) => {
+          const next = force ?? !classes.has(name);
+          if (next) classes.add(name);
+          else classes.delete(name);
+          return next;
+        },
+      } as DOMTokenList,
+    };
+    setExpanded(el, true);
+    expect(attrs.get('aria-expanded')).toBe('true');
+    setExpanded(el, false);
+    expect(attrs.get('aria-expanded')).toBe('false');
+
+    syncToggleState(el, true);
+    expect(classes.has('on')).toBe(true);
+    expect(attrs.get('aria-pressed')).toBe('true');
+    syncToggleState(el, false);
+    expect(classes.has('on')).toBe(false);
+    expect(attrs.get('aria-pressed')).toBe('false');
+    syncToggleState(el, true, 'ok');
+    expect(classes.has('ok')).toBe(true);
+    expect(attrs.get('aria-pressed')).toBe('true');
   });
 
   it('dispatches hotkeys case-insensitively and returns false on misses', () => {

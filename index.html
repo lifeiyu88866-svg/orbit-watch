@@ -32,12 +32,12 @@
         <button id="status-pill" class="pill warn" type="button">LOADING</button>
         <div class="top-actions">
           <button id="refresh" class="ghost" type="button"><span data-i18n="refresh">Refresh elements</span><span data-i18n="refreshShort"></span></button>
-          <button id="console-btn" class="ghost" type="button" data-i18n="console">Console</button>
+          <button id="console-btn" class="ghost" type="button" data-i18n="console" aria-expanded="false" aria-controls="console-panel">Console</button>
           <details id="top-more">
             <summary class="ghost" data-i18n="more">More</summary>
             <div id="top-panel">
               <div id="display-actions">
-                <button id="quality-toggle" class="ghost" type="button">4K</button>
+                <button id="quality-toggle" class="ghost" type="button" aria-pressed="false">4K</button>
                 <button id="theme-toggle" class="ghost" type="button" data-i18n="themeGlass">Glass</button>
                 <button id="fullscreen" class="ghost" type="button" data-i18n="fullscreen">Fullscreen</button>
               </div>
@@ -134,14 +134,14 @@
           <div id="view-bar">
             <button id="tonight-open" class="ghost tonight-open" type="button" aria-haspopup="dialog" aria-controls="tonight-dialog">Tonight’s sky</button>
             <button id="observe-shortcut" class="ghost" type="button" aria-haspopup="dialog" aria-controls="observe-dialog">Observing list</button>
-            <button id="view-globe" class="ghost on" type="button" data-i18n="viewGlobe">Globe</button>
+            <button id="view-globe" class="ghost on" type="button" data-i18n="viewGlobe" aria-pressed="true">Globe</button>
             <button id="surface-open" class="ghost surface-open" type="button" aria-haspopup="dialog" aria-controls="surface-dialog">Street imagery</button>
             <button id="solar-open" class="ghost solar-open" type="button" aria-haspopup="dialog" aria-controls="solar-dialog">Solar system</button>
-            <button id="view-distro" class="ghost" type="button" data-i18n="viewDistro">Distribution</button>
-            <button id="view-density" class="ghost" type="button" data-i18n="density">Density</button>
-            <button id="view-track" class="ghost" type="button" data-i18n="groundTrack">Ground track</button>
-            <button id="toggle-starlink" class="ghost" type="button" data-i18n="starlink">Starlink</button>
-            <button id="toggle-stations" class="ghost" type="button" data-i18n="stations">Stations</button>
+            <button id="view-distro" class="ghost" type="button" data-i18n="viewDistro" aria-pressed="false">Distribution</button>
+            <button id="view-density" class="ghost" type="button" data-i18n="density" aria-pressed="false">Density</button>
+            <button id="view-track" class="ghost" type="button" data-i18n="groundTrack" aria-pressed="false">Ground track</button>
+            <button id="toggle-starlink" class="ghost" type="button" data-i18n="starlink" aria-pressed="false">Starlink</button>
+            <button id="toggle-stations" class="ghost" type="button" data-i18n="stations" aria-pressed="false">Stations</button>
           </div>
           <button id="view-next" type="button" aria-controls="view-bar" hidden></button>
         </div>
@@ -362,7 +362,7 @@
         <button id="now" type="button" data-i18n="now">Now</button>
         <button id="share" type="button" data-i18n="share">Copy link</button>
         <button id="snapshot" type="button" data-i18n="snapshot">Save PNG</button>
-        <button id="help-btn" type="button" aria-label="keyboard shortcuts">?</button>
+        <button id="help-btn" type="button" aria-label="keyboard shortcuts" aria-expanded="false" aria-controls="help-overlay">?</button>
         <label class="spin"><input id="auto-rotate" type="checkbox" autocomplete="off" aria-keyshortcuts="O" /> <span data-i18n="autoRotate">Auto-rotate view</span></label>
         <div class="clock">
           <div id="clock" class="num">—</div>
