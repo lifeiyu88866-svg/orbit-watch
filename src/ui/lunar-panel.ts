@@ -63,6 +63,7 @@ export interface LunarSystemLoaderOptions<T> {
   isDisposed: () => boolean;
   isOrbitMode: () => boolean;
   onReady: (mod: T, needOrbit: boolean) => void;
+  onError?: (error: unknown) => void;
 }
 
 export interface LunarSystemLoader<T> {
@@ -91,8 +92,9 @@ export function createLunarSystemLoader<T>(options: LunarSystemLoaderOptions<T>)
           pendingOrbit = false;
           options.onReady(mod, orbitNeeded);
         })
-        .catch(() => {
+        .catch((error) => {
           // Leave loaded null so a later user action or idle cycle can retry.
+          if (!options.isDisposed()) options.onError?.(error);
         })
         .finally(() => {
           loading = false;

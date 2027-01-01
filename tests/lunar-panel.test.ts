@@ -74,12 +74,14 @@ describe('createLunarSystemLoader', () => {
       .mockRejectedValueOnce(new Error('network'))
       .mockResolvedValueOnce({ v: 2 });
     const onReady = vi.fn();
+    const onError = vi.fn();
     let disposed = false;
     const loader = createLunarSystemLoader({
       load,
       isDisposed: () => disposed,
       isOrbitMode: () => true,
       onReady,
+      onError,
     });
 
     loader.request(false);
@@ -87,6 +89,7 @@ describe('createLunarSystemLoader', () => {
     expect(loader.current()).toBeNull();
     expect(loader.isPending()).toBe(false);
     expect(onReady).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
 
     loader.request(false);
     await flushPromises();

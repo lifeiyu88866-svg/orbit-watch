@@ -1172,14 +1172,8 @@ export async function startApp(): Promise<void> {
   els.regime.addEventListener('change', () => paintList());
   els.catalogCsv.addEventListener('click', async () => {
     try {
-      const { catalogToCsv } = await loadCsvModule();
-      const blob = new Blob([catalogToCsv(currentFiltered())], { type: 'text/csv;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'orbit-watch-catalog.csv';
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const { catalogToCsv, triggerFileDownload } = await loadCsvModule();
+      triggerFileDownload(catalogToCsv(currentFiltered()), 'orbit-watch-catalog.csv', 'text/csv;charset=utf-8');
     } catch {
       els.layerNote.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
     }
@@ -2003,14 +1997,20 @@ export async function startApp(): Promise<void> {
   let lastLunarMs = Infinity;
   let lastLunarOrbit = Infinity;
   let currentLunar: LunarSystem | null = null;
+  let lunarLoadError = false;
   const lunarMode = (): LunarView => (lunar.stage.dataset.lunarView as LunarView | undefined) ?? 'globe';
   const lunarLoader = createLunarSystemLoader({
     load: loadLunarSystemModule,
     isDisposed: () => disposed,
     isOrbitMode: () => lunarMode() === 'orbit' || lunarMode() === 'pair',
     onReady: (_mod, orbitNeeded) => {
+      lunarLoadError = false;
       updateLunar(new Date(simMs), orbitNeeded);
       if (lunarMode() !== 'globe') earth?.setLunarView(lunarMode());
+    },
+    onError: () => {
+      lunarLoadError = true;
+      if (lunarMode() !== 'globe') paintLunar();
     },
   });
   const ensureLunarSystem = (needOrbit = false) => lunarLoader.request(needOrbit);
@@ -2052,6 +2052,10 @@ export async function startApp(): Promise<void> {
       const formatted = formatLunarReadout(currentLunar, zh);
       lunar.readout.textContent = formatted.readout;
       lunar.compact.textContent = formatted.compact;
+    } else if (lunarLoadError) {
+      lunar.readout.textContent = zh
+        ? '地月星历加载失败，请再次打开或刷新页面。'
+        : 'Failed to load lunar ephemeris. Reopen or reload the page.';
     }
   };
   if (earth) earth.onMoonReady = paintLunar;

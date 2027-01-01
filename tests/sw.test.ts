@@ -128,6 +128,37 @@ describe('service worker caching policy', () => {
     expect(sw.fetchMock).not.toHaveBeenCalled();
   });
 
+  it('skips temporary /assets/*.js?retry= requests without reading or polluting cache', async () => {
+    const cachedAsset = createResponse('cached-shell-client');
+    const sw = loadSw({
+      assets: ['/assets/shell-client-abc.js'],
+      initialCaches: {
+        [CACHE_NAME]: {
+          '/assets/shell-client-abc.js': cachedAsset,
+        },
+      },
+      fetchImpl: async () => createResponse('fresh-retry', { status: 200 }),
+    });
+
+    expect(sw.dispatchFetch('/assets/shell-client-abc.js?retry=1').handled).toBe(false);
+    expect(sw.dispatchFetch('/assets/lunar-system-xyz.js?v=1&retry=2').handled).toBe(false);
+    expect(sw.fetchMock).not.toHaveBeenCalled();
+    expect(sw.cacheOps.put).not.toHaveBeenCalled();
+    expect([...sw.store.get(CACHE_NAME)!.keys()]).toEqual(['/assets/shell-client-abc.js']);
+
+    // Bare asset still hits immutable cache cleanly.
+    const bare = sw.dispatchFetch('/assets/shell-client-abc.js');
+    expect(bare.handled).toBe(true);
+    expect(await bare.responsePromise).toBe(cachedAsset);
+
+    // Non-/assets/*.js query params remain under normal SW handling.
+    const dataRetry = sw.dispatchFetch('/data/fallback-omm.json?retry=1');
+    expect(dataRetry.handled).toBe(true);
+    await dataRetry.responsePromise;
+    await Promise.all(dataRetry.waits);
+    expect(sw.fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('skips background refetch on cache hits for immutable versioned assets', async () => {
     const cachedAsset = createResponse('cached-js');
     const cachedGlb = createResponse('cached-glb');

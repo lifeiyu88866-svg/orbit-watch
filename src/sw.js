@@ -34,8 +34,13 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
+  const isRetryAsset =
+    url.pathname.startsWith('/assets/') &&
+    url.pathname.endsWith('.js') &&
+    url.searchParams.has('retry');
   if (request.method !== 'GET' || url.origin !== self.location.origin ||
-      url.pathname.startsWith('/api/') || request.headers.has('Range') || url.pathname.endsWith('.mp4')) return;
+      url.pathname.startsWith('/api/') || request.headers.has('Range') ||
+      url.pathname.endsWith('.mp4') || isRetryAsset) return;
 
   if (request.mode === 'navigate') {
     if (!['/', '/index.html'].includes(url.pathname)) return;
