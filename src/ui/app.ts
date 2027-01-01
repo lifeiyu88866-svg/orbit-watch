@@ -9,7 +9,6 @@ import { groundProjection } from '../orbit/groundtrack';
 import { compareLegacySets, downsampleSets, loadLegacyArchive, summarizeLegacySets, yearlyFirstSets, type TleSet } from '../orbit/legacy';
 import { sampleHistory } from '../orbit/history';
 import { runForecast, runPlan, type RunPlanOptions } from '../orbit/plan-run';
-import { mountTonight } from './tonight';
 import { isSunlit, sunDirectionEci } from '../orbit/visibility';
 import { sampleSkyPath, sampleSkyTrack, skyPointXY } from '../orbit/sky';
 import { passesToIcs } from '../orbit/ics';
@@ -42,9 +41,12 @@ import { loadRadar, STALE } from '../scene/radar';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
 import { spacecraftModelFor } from '../scene/model-library';
-import { mountModelViewer } from './model-viewer';
-import { mountSurfaceImagery } from './surface-imagery';
-import { mountSolarView } from './solar-view';
+import {
+  createLazyModelViewer,
+  createLazySolarView,
+  createLazySurfaceImagery,
+  createLazyTonight,
+} from './lazy-modals';
 
 interface PlaceView {
   kind: Observer['kind'];
@@ -271,7 +273,7 @@ export async function startApp(): Promise<void> {
   const catalog = new Catalog();
   let cityIndex: CityIndex | null = null;
   let selectedId = 25544;
-  const modelViewer = mountModelViewer({
+  const modelViewer = createLazyModelViewer({
     language: () => lang,
     selected: () => spacecraftModelFor(selectedId, catalog.byId.get(selectedId)?.name),
   });
@@ -446,7 +448,7 @@ export async function startApp(): Promise<void> {
     };
   };
 
-  const surfaceImagery = mountSurfaceImagery({ language: () => lang, start: placeOf });
+  const surfaceImagery = createLazySurfaceImagery({ language: () => lang, start: placeOf });
 
   const paintChrome = () => {
     els.play.textContent = playing ? translate(lang, 'pause') : translate(lang, 'play');
@@ -1005,7 +1007,7 @@ export async function startApp(): Promise<void> {
     schedulePasses();
   };
 
-  const tonight = mountTonight({
+  const tonight = createLazyTonight({
     language: () => lang,
     place: placeOf,
     weatherCity: () => observer?.kind === 'city'
@@ -2014,7 +2016,7 @@ export async function startApp(): Promise<void> {
   lunar.earlier.addEventListener('click', () => stepLunarDay(-1));
   lunar.later.addEventListener('click', () => stepLunarDay(1));
   paintLunar();
-  const solarViewer = mountSolarView({
+  const solarViewer = createLazySolarView({
     dayPreview: earth?.dayPreview,
     language: () => lang,
     time: () => simMs,

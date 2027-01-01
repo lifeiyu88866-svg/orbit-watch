@@ -31,16 +31,28 @@ async function fresh(viewport, mobile = false, setup) {
   await page.addInitScript(() => { let n=0; window.requestAnimationFrame=()=>++n; window.cancelAnimationFrame=()=>{}; });
   await page.clock.setFixedTime(new Date('2026-12-14T09:02:00Z'));
   await page.goto(startUrl, { waitUntil:'domcontentloaded', timeout: 30_000 });
-  await page.waitForFunction(() => document.querySelectorAll('#solar-bodies button').length === 9, null, { polling:120, timeout: 25_000 });
+  if (startUrl.includes('#solar=')) {
+    await page.waitForFunction(() => document.querySelectorAll('#solar-bodies button').length === 9, null, { polling:120, timeout: 25_000 });
+  } else {
+    await page.waitForSelector('#solar-open', { state: 'visible', timeout: 25_000 });
+  }
   return { context, page, requests, errors };
 }
 
-async function activate(page, selector) { await page.locator(selector).evaluate((element) => element.click()); }
+async function activate(page, selector) {
+  await page.locator(selector).evaluate((element) => element.click());
+  if (selector === '#solar-open') {
+    await page.waitForFunction(() => document.querySelectorAll('#solar-bodies button').length === 9, null, { polling:120, timeout: 25_000 });
+  }
+}
 async function tap(page, selector) {
   const target=page.locator(selector);
   await target.evaluate((element) => element.scrollIntoView({block:'center',inline:'center'}));
   const box=await target.boundingBox();
   await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+  if (selector === '#solar-open') {
+    await page.waitForFunction(() => document.querySelectorAll('#solar-bodies button').length === 9, null, { polling:120, timeout: 25_000 });
+  }
 }
 
 async function ready(page) {
