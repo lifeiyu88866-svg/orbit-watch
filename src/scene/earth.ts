@@ -276,6 +276,10 @@ function foilTexture(): THREE.CanvasTexture {
 }
 
 
+export function shouldLoadSpacecraftModel(modelsReady: boolean, highQuality: boolean): boolean {
+  return modelsReady || highQuality;
+}
+
 /** Procedural Moon: displaced sphere geometry, no photo texture.
  *  Craters are real vertex displacement (bowl + raised rim); maria are
  *  flattened, darkened vertex-colour plains; fine noise adds regolith relief. */
@@ -283,69 +287,112 @@ function buildMoonGeometry(): THREE.BufferGeometry {
   const radius = 1737.4 / EARTH_RADIUS_KM;
   const geometry = new THREE.SphereGeometry(radius, 220, 160);
   const rand = mulberry32(20261213);
-  interface Crater { dir: THREE.Vector3; ang: number; depth: number }
-  const craters: Crater[] = [];
-  for (let i = 0; i < 260; i += 1) {
+  const craterCount = 260;
+  const cX = new Float32Array(craterCount);
+  const cY = new Float32Array(craterCount);
+  const cZ = new Float32Array(craterCount);
+  const cInvAng = new Float32Array(craterCount);
+  const cCosOuter = new Float32Array(craterCount);
+  const cDepth = new Float32Array(craterCount);
+  const cOuter = new Float32Array(craterCount);
+  for (let i = 0; i < craterCount; i += 1) {
     const u = rand() * 2 - 1;
     const theta = rand() * Math.PI * 2;
     const r = Math.sqrt(1 - u * u);
-    craters.push({
-      dir: new THREE.Vector3(r * Math.cos(theta), u, r * Math.sin(theta)),
-      ang: 0.02 + Math.pow(rand(), 2.2) * 0.16,
-      depth: 0.004 + rand() * 0.012,
-    });
+    const ang = 0.02 + Math.pow(rand(), 2.2) * 0.16;
+    const outer = ang * 1.35;
+    cX[i] = r * Math.cos(theta);
+    cY[i] = u;
+    cZ[i] = r * Math.sin(theta);
+    cInvAng[i] = 1 / ang;
+    cCosOuter[i] = Math.cos(outer);
+    cDepth[i] = 0.004 + rand() * 0.012;
+    cOuter[i] = outer;
   }
-  interface Mare { dir: THREE.Vector3; ang: number }
-  const maria: Mare[] = [];
-  for (let i = 0; i < 14; i += 1) {
+  const mareCount = 14;
+  const mX = new Float32Array(mareCount);
+  const mY = new Float32Array(mareCount);
+  const mZ = new Float32Array(mareCount);
+  const mInvAng = new Float32Array(mareCount);
+  const mCosAng = new Float32Array(mareCount);
+  for (let i = 0; i < mareCount; i += 1) {
     const u = (rand() * 2 - 1) * 0.75;
     const theta = rand() * Math.PI * 2;
     const r = Math.sqrt(1 - u * u);
-    maria.push({
-      dir: new THREE.Vector3(r * Math.cos(theta), u, r * Math.sin(theta)),
-      ang: 0.35 + rand() * 0.55,
-    });
+    const ang = 0.35 + rand() * 0.55;
+    mX[i] = r * Math.cos(theta);
+    mY[i] = u;
+    mZ[i] = r * Math.sin(theta);
+    mInvAng[i] = 1 / ang;
+    mCosAng[i] = Math.cos(ang);
+  }
+  // Conservative Y-band buckets (chord |Δy| ≤ great-circle arc outer) keep output identical.
+  const BANDS = 32;
+  const bands: number[][] = Array.from({ length: BANDS }, () => []);
+  for (let i = 0; i < craterCount; i += 1) {
+    const b0 = Math.max(0, Math.floor(((cY[i] - cOuter[i]) + 1) * 0.5 * BANDS));
+    const b1 = Math.min(BANDS - 1, Math.floor(((cY[i] + cOuter[i]) + 1) * 0.5 * BANDS));
+    for (let b = b0; b <= b1; b += 1) bands[b].push(i);
   }
   const pos = geometry.attributes.position as THREE.BufferAttribute;
+  const arr = pos.array as Float32Array;
   const colors = new Float32Array(pos.count * 3);
-  const v = new THREE.Vector3();
   const base = new THREE.Color(0xc4c8cc);
   const mareCol = new THREE.Color(0x6d7278);
-  const tmp = new THREE.Color();
+  const br = base.r;
+  const bg = base.g;
+  const bb = base.b;
+  const dr = mareCol.r - br;
+  const dg = mareCol.g - bg;
+  const db = mareCol.b - bb;
   for (let i = 0; i < pos.count; i += 1) {
-    v.fromBufferAttribute(pos, i).normalize();
+    const i3 = i * 3;
+    const px = arr[i3];
+    const py = arr[i3 + 1];
+    const pz = arr[i3 + 2];
+    const invLen = 1 / Math.hypot(px, py, pz);
+    const vx = px * invLen;
+    const vy = py * invLen;
+    const vz = pz * invLen;
     let disp = 0;
     let mareMix = 0;
-    for (const mare of maria) {
-      const d = Math.acos(Math.min(1, Math.max(-1, v.dot(mare.dir))));
-      if (d < mare.ang) {
-        const t = 1 - d / mare.ang;
-        mareMix = Math.max(mareMix, Math.min(1, t * 1.6));
-      }
+    for (let j = 0; j < mareCount; j += 1) {
+      const cosD = vx * mX[j] + vy * mY[j] + vz * mZ[j];
+      if (cosD <= mCosAng[j]) continue;
+      const d = Math.acos(cosD > 1 ? 1 : cosD < -1 ? -1 : cosD);
+      const mix = (1 - d * mInvAng[j]) * 1.6;
+      if (mix > mareMix) mareMix = mix > 1 ? 1 : mix;
     }
-    for (const crater of craters) {
-      const cosD = v.dot(crater.dir);
-      if (cosD < Math.cos(crater.ang * 1.35)) continue;
-      const d = Math.acos(Math.min(1, Math.max(-1, cosD))) / crater.ang;
+    const mareScale = 1 - mareMix * 0.6;
+    const bi = Math.max(0, Math.min(BANDS - 1, Math.floor((vy + 1) * 0.5 * BANDS)));
+    const bucket = bands[bi];
+    for (let k = 0; k < bucket.length; k += 1) {
+      const j = bucket[k];
+      const cosD = vx * cX[j] + vy * cY[j] + vz * cZ[j];
+      if (cosD < cCosOuter[j]) continue;
+      const d = Math.acos(cosD > 1 ? 1 : cosD < -1 ? -1 : cosD) * cInvAng[j];
       if (d < 1) {
         // Bowl depression with a flat floor.
-        disp -= crater.depth * (0.55 + 0.45 * Math.cos(d * Math.PI)) * (1 - mareMix * 0.6);
+        disp -= cDepth[j] * (0.55 + 0.45 * Math.cos(d * Math.PI)) * mareScale;
       } else if (d < 1.35) {
         // Raised rim.
         const t = (d - 1) / 0.35;
-        disp += crater.depth * 0.55 * Math.sin(t * Math.PI) * (1 - mareMix * 0.6);
+        disp += cDepth[j] * 0.55 * Math.sin(t * Math.PI) * mareScale;
       }
     }
     // Regolith micro-relief.
-    disp += (Math.sin(v.x * 90) * Math.sin(v.y * 83) * Math.sin(v.z * 97)) * 0.0009;
+    disp += (Math.sin(vx * 90) * Math.sin(vy * 83) * Math.sin(vz * 97)) * 0.0009;
     const rr = radius + disp;
-    pos.setXYZ(i, v.x * rr, v.y * rr, v.z * rr);
-    tmp.copy(base).lerp(mareCol, mareMix * 0.85);
+    arr[i3] = vx * rr;
+    arr[i3 + 1] = vy * rr;
+    arr[i3 + 2] = vz * rr;
+    const m85 = mareMix * 0.85;
     const shade = 1 + disp * 6;
-    colors[i * 3] = tmp.r * shade;
-    colors[i * 3 + 1] = tmp.g * shade;
-    colors[i * 3 + 2] = tmp.b * shade;
+    colors[i3] = (br + dr * m85) * shade;
+    colors[i3 + 1] = (bg + dg * m85) * shade;
+    colors[i3 + 2] = (bb + db * m85) * shade;
   }
+  pos.needsUpdate = true;
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   return geometry;
@@ -1110,7 +1157,7 @@ export class EarthView {
     position.needsUpdate = true;
     const focus = focusSelected ?? focusIss;
     if (focus && this.modelOn && this.lunarView === 'globe') {
-      if (this.spacecraftModelsReady || this.highQuality) {
+      if (shouldLoadSpacecraftModel(this.spacecraftModelsReady, this.highQuality)) {
         this.showSpacecraft(spacecraftModelFor(focus.id, focus.name));
       }
       const radius = (EARTH_RADIUS_KM + focus.altKm) / EARTH_RADIUS_KM;

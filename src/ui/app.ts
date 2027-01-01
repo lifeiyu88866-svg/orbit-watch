@@ -23,7 +23,7 @@ import { ScreeningClient } from '../orbit/screening-client';
 import { ShellClient } from '../orbit/shell-client';
 import { propagateState, sampleOrbit, satrecFromOmm, type StateVector } from '../orbit/propagate';
 import { lunarOrbitAt, lunarSystemAt, type LunarSystem } from '../orbit/lunar-system';
-import { loadCityIndex, nearestCity, resolveLocal, suggestCities, type CityIndex } from '../data/cities';
+import { createCityLoader, loadCityIndexInWorker, nearestCity, resolveLocal, suggestCities, type CityIndex } from '../data/cities';
 import { EXTRA_GROUPS, searchNominatim, type OsmPlace } from '../data/celestrak';
 import { Catalog, filterSatellites, type CatalogSort, type OrbitRegime } from '../data/catalog';
 import { fetchSatcat, loadLaunchSites, type SatcatRecord } from '../data/library';
@@ -3345,24 +3345,16 @@ export async function startApp(): Promise<void> {
   exportPasses.disabled = remindPass.disabled = true;
   els.passMeta.textContent = translate(lang, 'noCity');
   els.countdown.textContent = translate(lang, 'countdownNeedCity');
-  let citiesPromise: Promise<CityIndex | null> | null = null;
-  const ensureCities = (): Promise<CityIndex | null> => {
-    if (cityIndex) return Promise.resolve(cityIndex);
-    if (!citiesPromise) {
-      citiesPromise = loadCityIndex()
-        .then((index) => {
-          cityIndex = index;
-          tonight.citiesReady();
-          return index;
-        })
-        .catch(() => {
-          citiesPromise = null;
-          els.cityNote.textContent = translate(lang, 'citiesFail');
-          return null;
-        });
-    }
-    return citiesPromise;
-  };
+  const cityLoader = createCityLoader(() => loadCityIndexInWorker(), {
+    onReady: (index) => {
+      cityIndex = index;
+      tonight.citiesReady();
+    },
+    onError: () => {
+      els.cityNote.textContent = translate(lang, 'citiesFail');
+    },
+  });
+  const ensureCities = cityLoader.ensure;
   const scheduleIdle = (task: () => void, timeoutMs: number) => {
     const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number }).requestIdleCallback;
     if (typeof ric === 'function') ric(task, { timeout: timeoutMs });

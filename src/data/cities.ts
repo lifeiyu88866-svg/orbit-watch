@@ -15,7 +15,7 @@ export interface LocalResolution {
   options: City[];
 }
 
-interface CityFile {
+export interface CityFile {
   retrieved?: string;
   url?: string;
   fields?: string[];
@@ -183,4 +183,85 @@ export async function loadCityIndex(url = '/data/cities.json'): Promise<CityInde
   const doc = (await response.json()) as CityFile;
   const parsed = citiesFromDocument(doc);
   return buildCityIndex(parsed.cities, { retrieved: parsed.retrieved, url: parsed.url });
+}
+
+interface CitiesWorkerReply {
+  id: number;
+  ok: boolean;
+  index?: CityIndex;
+  error?: string;
+}
+
+function buildCityIndexViaWorker(url: string): Promise<CityIndex> {
+  return new Promise((resolve, reject) => {
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL('./cities.worker.ts', import.meta.url), { type: 'module' });
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    let settled = false;
+    const finish = (cb: () => void) => {
+      if (settled) return;
+      settled = true;
+      worker.terminate();
+      cb();
+    };
+    worker.onmessage = (event: MessageEvent<CitiesWorkerReply>) => {
+      const data = event.data;
+      if (data?.ok && data.index) finish(() => resolve(data.index!));
+      else finish(() => reject(new Error(data?.error || 'city worker failed')));
+    };
+    worker.onerror = (event) => {
+      finish(() => reject(event.error instanceof Error ? event.error : new Error(event.message || 'city worker error')));
+    };
+    try {
+      worker.postMessage({ id: 1, url });
+    } catch (error) {
+      finish(() => reject(error));
+    }
+  });
+}
+
+export async function loadCityIndexInWorker(url = '/data/cities.json'): Promise<CityIndex> {
+  if (typeof Worker !== 'undefined') {
+    try {
+      return await buildCityIndexViaWorker(url);
+    } catch {
+      // Fall back to main-thread parsing if Worker creation or execution fails.
+    }
+  }
+  return loadCityIndex(url);
+}
+
+export interface CityLoaderHooks {
+  onReady?: (index: CityIndex) => void;
+  onError?: (error: unknown) => void;
+}
+
+export function createCityLoader(
+  load: () => Promise<CityIndex> = () => loadCityIndexInWorker(),
+  hooks: CityLoaderHooks = {},
+): { ensure: () => Promise<CityIndex | null>; current: () => CityIndex | null } {
+  let resolved: CityIndex | null = null;
+  let pending: Promise<CityIndex | null> | null = null;
+  const ensure = (): Promise<CityIndex | null> => {
+    if (resolved) return Promise.resolve(resolved);
+    if (!pending) {
+      pending = load()
+        .then((index) => {
+          resolved = index;
+          hooks.onReady?.(index);
+          return index;
+        })
+        .catch((error: unknown) => {
+          pending = null;
+          hooks.onError?.(error);
+          return null;
+        });
+    }
+    return pending;
+  };
+  return { ensure, current: () => resolved };
 }

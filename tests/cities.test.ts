@@ -1,9 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { resolveLocal, suggestCities } from '../src/data/cities';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createCityLoader, loadCityIndexInWorker, resolveLocal, suggestCities } from '../src/data/cities';
+import { shouldLoadSpacecraftModel } from '../src/scene/earth';
 import { formatInstant } from '../src/ui/format';
 import { loadCityIndex } from './helpers';
 
 const index = loadCityIndex();
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('GeoNames city resolution', () => {
   it('resolves 北京, 上海, and 新加坡 to the published records', () => {
@@ -58,5 +63,73 @@ describe('GeoNames city resolution', () => {
     expect(byCjk[0]?.id).toBe(1880252);
 
     expect(suggestCities(index, '   ')).toEqual([]);
+  });
+
+  it('preserves CityIndex lookups across structuredClone (Web Worker transfer)', () => {
+    const cloned = structuredClone(index);
+    expect(resolveLocal(cloned, '北京').chosen?.id).toBe(1816670);
+    expect(suggestCities(cloned, 'singap', 3)[0]?.id).toBe(1880252);
+  });
+
+  it('memoizes concurrent loads, retries after failure, and caches success in createCityLoader', async () => {
+    let attempts = 0;
+    let onReadyCount = 0;
+    let onErrorCount = 0;
+    const loader = createCityLoader(
+      async () => {
+        attempts += 1;
+        await Promise.resolve();
+        if (attempts === 1) throw new Error('network down');
+        return index;
+      },
+      {
+        onReady: () => { onReadyCount += 1; },
+        onError: () => { onErrorCount += 1; },
+      },
+    );
+    const [a, b] = await Promise.all([loader.ensure(), loader.ensure()]);
+    expect(a).toBeNull();
+    expect(b).toBeNull();
+    expect(attempts).toBe(1);
+    expect(onErrorCount).toBe(1);
+
+    const retried = await loader.ensure();
+    expect(retried).toBe(index);
+    expect(loader.current()).toBe(index);
+    expect(attempts).toBe(2);
+    expect(onReadyCount).toBe(1);
+
+    expect(await loader.ensure()).toBe(index);
+    expect(attempts).toBe(2);
+  });
+
+  it('falls back to main-thread fetch when Worker is unavailable or errors', async () => {
+    const fakeDoc = {
+      retrieved: '2026-01-01',
+      cities: [[1816670, 'Beijing', 'Beijing', 'CN', 39.9075, 116.39723, 18960744, 'Asia/Shanghai', 43, ['北京']]],
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => fakeDoc })));
+    vi.stubGlobal('Worker', undefined);
+    const noWorker = await loadCityIndexInWorker('/data/cities.json');
+    expect(resolveLocal(noWorker, '北京').chosen?.id).toBe(1816670);
+
+    class BrokenWorker {
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onerror: ((e: ErrorEvent) => void) | null = null;
+      postMessage() {
+        queueMicrotask(() => this.onerror?.({ message: 'boom' } as ErrorEvent));
+      }
+      terminate() {}
+    }
+    vi.stubGlobal('Worker', BrokenWorker);
+    const fallback = await loadCityIndexInWorker('/data/cities.json');
+    expect(resolveLocal(fallback, 'Beijing').chosen?.id).toBe(1816670);
+  });
+
+  it('gates spacecraft model preloading until idle ready or highQuality', () => {
+    expect(shouldLoadSpacecraftModel(false, false)).toBe(false);
+    expect(shouldLoadSpacecraftModel(true, false)).toBe(true);
+    expect(shouldLoadSpacecraftModel(false, true)).toBe(true);
+    expect(shouldLoadSpacecraftModel(true, true)).toBe(true);
   });
 });
