@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatClockLine, nextPassInMs, reminderDelayMs, triggerBlobDownload } from '../src/ui/format';
+import {
+  formatClockLine,
+  nextPassInMs,
+  readStorage,
+  reminderDelayMs,
+  triggerBlobDownload,
+  writeStorage,
+} from '../src/ui/format';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -71,5 +78,31 @@ describe('triggerBlobDownload', () => {
     expect(revoked).toEqual([]);
     vi.advanceTimersByTime(1);
     expect(revoked).toEqual(['blob:orbit-watch-test']);
+  });
+});
+
+describe('safe localStorage helpers', () => {
+  it('reads and writes values when localStorage works', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+    });
+    expect(readStorage('k')).toBeNull();
+    expect(writeStorage('k', 'v')).toBe(true);
+    expect(readStorage('k')).toBe('v');
+  });
+
+  it('returns null / false safely when localStorage is unavailable or throws', () => {
+    vi.stubGlobal('localStorage', undefined);
+    expect(readStorage('k')).toBeNull();
+    expect(writeStorage('k', 'v')).toBe(false);
+
+    vi.stubGlobal('localStorage', {
+      getItem: () => { throw new Error('SecurityError'); },
+      setItem: () => { throw new Error('QuotaExceededError'); },
+    });
+    expect(readStorage('k')).toBeNull();
+    expect(writeStorage('k', 'v')).toBe(false);
   });
 });

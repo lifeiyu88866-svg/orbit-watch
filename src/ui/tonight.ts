@@ -11,7 +11,7 @@ import { mountTonightWeather, type ForecastCity } from './tonight-weather';
 import { mountObservingList } from './observing-list';
 import { matchRefreshedPass, savedCheckWindow, type SavedPlace } from '../orbit/observing-list';
 import { skyRouteFigure } from './tonight-sky';
-import { triggerBlobDownload } from './format';
+import { readStorage, triggerBlobDownload, writeStorage } from './format';
 
 interface Site extends CalendarSite { tz: string | null }
 interface Hooks {
@@ -382,7 +382,7 @@ export function mountTonight(hooks: Hooks) {
     city.value = cityName(selected.name);
     city.blur();
     cityResults.replaceChildren();
-    try { localStorage.setItem(CITY_KEY, JSON.stringify({ id: selected.id, name: selected.name })); } catch { /* storage unavailable */ }
+    writeStorage(CITY_KEY, JSON.stringify({ id: selected.id, name: selected.name }));
     void refresh();
   }
 
@@ -426,7 +426,7 @@ export function mountTonight(hooks: Hooks) {
   function restorePlace() {
     if (hooks.place()?.tz) return;
     try {
-      const saved = JSON.parse(localStorage.getItem(CITY_KEY) ?? 'null') as { name?: string; id?: number } | null;
+      const saved = JSON.parse(readStorage(CITY_KEY) ?? 'null') as { name?: string; id?: number } | null;
       const hit = saved?.name ? hooks.search(saved.name)?.find(({ id }) => id === saved.id) : null;
       if (hit) { hooks.choose(hit); city.value = cityName(hit.name); }
     } catch { /* no usable saved city */ }

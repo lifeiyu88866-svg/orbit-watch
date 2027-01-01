@@ -1,6 +1,7 @@
 import type { Lang } from '../i18n';
 import type { SolarBody } from '../orbit/solar-system';
 import { isUpcoming, OBSERVING_LIST_KEY, parseObservingList } from '../orbit/observing-list';
+import { readStorage } from './format';
 import { createLazyLoader } from './lazy-modules';
 import type { mountModelViewer } from './model-viewer';
 import type { mountSurfaceImagery } from './surface-imagery';
@@ -189,7 +190,7 @@ function createLazyButtonModal<TMod, TApi extends { isOpen: () => boolean }>(con
 
 function upcomingCount(): number {
   try {
-    const items = parseObservingList(localStorage.getItem(OBSERVING_LIST_KEY));
+    const items = parseObservingList(readStorage(OBSERVING_LIST_KEY));
     return items.filter((item) => isUpcoming(item, Date.now())).length;
   } catch {
     return 0;

@@ -32,7 +32,7 @@ import type { drawDistribution as DrawDistributionFn, DistroPoint } from './dist
 import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } from '../data/status';
 import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, translate, type Lang } from '../i18n';
 import type { IpLocation } from '../data/ip-location';
-import { formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, reminderDelayMs, triggerBlobDownload } from './format';
+import { formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, readStorage, reminderDelayMs, triggerBlobDownload, writeStorage } from './format';
 import type { Feed, FeedPoint } from '../data/point-feeds';
 import { EarthView, type LunarView, type Marker } from '../scene/earth';
 import { formatUrlState, parseUrlState } from './url-state';
@@ -331,17 +331,13 @@ export async function startApp(): Promise<void> {
     els.themeToggle.textContent = translate(lang, theme === 'glass' ? 'themeGlass' : 'themeSolid');
   };
   const savePrefs = () => {
-    try {
-      const coords = observer?.kind === 'coords'
-        ? { lat: observer.lat, lon: observer.lon, heightM: observer.heightM }
-        : null;
-      localStorage.setItem(PREFS_KEY, serializePrefs({ coords, visibleOnly: els.visibleOnly.checked, pinned, watchlist, theme }));
-    } catch {
-      // storage unavailable; preferences simply do not persist
-    }
+    const coords = observer?.kind === 'coords'
+      ? { lat: observer.lat, lon: observer.lon, heightM: observer.heightM }
+      : null;
+    writeStorage(PREFS_KEY, serializePrefs({ coords, visibleOnly: els.visibleOnly.checked, pinned, watchlist, theme }));
   };
   try {
-    const prefs = parseStoredPrefs(localStorage.getItem(PREFS_KEY), sanitizeWatchlist);
+    const prefs = parseStoredPrefs(readStorage(PREFS_KEY), sanitizeWatchlist);
     if (prefs.visibleOnly) els.visibleOnly.checked = true;
     theme = prefs.theme;
     watchlist = prefs.watchlist;
@@ -412,9 +408,7 @@ export async function startApp(): Promise<void> {
   let densityKey = '';
   let densityJob: symbol | null = null;
   let densityGenSent = -1;
-  let savedConsole: string | null = null;
-  try { savedConsole = localStorage.getItem(CONSOLE_KEY); } catch { /* use defaults */ }
-  let consoleState: ConsoleState = loadConsole(savedConsole);
+  let consoleState: ConsoleState = loadConsole(readStorage(CONSOLE_KEY));
   const compareColors = [0xff6eb4, 0x49f0b5, 0xc6ff6a, 0xff9a3c];
   let historyAnchor: number | null = null;
   let historyEnd: number | null = null;
@@ -1421,35 +1415,31 @@ export async function startApp(): Promise<void> {
     earth?.setAutoRotate(on);
   };
   let savedRotation = false;
-  try {
-    if (localStorage.getItem('orbit-watch-model') === 'off') {
-      modelOn = false;
-      earth?.setModelVisible(false);
-    }
-    if (localStorage.getItem('orbit-watch-clouds') === 'off') {
-      cloudsOn = false;
-      earth?.setCloudsVisible(false);
-    }
-    if (localStorage.getItem('orbit-watch-atmos') === 'off') {
-      atmosOn = false;
-      earth?.setAtmosVisible(false);
-    }
-    if (localStorage.getItem('orbit-watch-stars') === 'off') {
-      starsOn = false;
-      earth?.setStarsVisible(false);
-    }
-    if (localStorage.getItem('orbit-watch-graticule') === 'off') {
-      graticuleOn = false;
-      earth?.setGraticuleVisible(false);
-    }
-    if (localStorage.getItem('orbit-watch-moon') === 'off') {
-      moonOn = false;
-      earth?.setMoonVisible(false);
-    }
-    savedRotation = localStorage.getItem('orbit-watch-rotate') === 'on';
-  } catch {
-    // storage unavailable
+  if (readStorage('orbit-watch-model') === 'off') {
+    modelOn = false;
+    earth?.setModelVisible(false);
   }
+  if (readStorage('orbit-watch-clouds') === 'off') {
+    cloudsOn = false;
+    earth?.setCloudsVisible(false);
+  }
+  if (readStorage('orbit-watch-atmos') === 'off') {
+    atmosOn = false;
+    earth?.setAtmosVisible(false);
+  }
+  if (readStorage('orbit-watch-stars') === 'off') {
+    starsOn = false;
+    earth?.setStarsVisible(false);
+  }
+  if (readStorage('orbit-watch-graticule') === 'off') {
+    graticuleOn = false;
+    earth?.setGraticuleVisible(false);
+  }
+  if (readStorage('orbit-watch-moon') === 'off') {
+    moonOn = false;
+    earth?.setMoonVisible(false);
+  }
+  savedRotation = readStorage('orbit-watch-rotate') === 'on';
   applyRotation(savedRotation && !reducedMotion.matches);
   // Only an explicit choice can start motion again or change the saved preference.
   reducedMotion.addEventListener('change', ({ matches }) => {
@@ -1458,7 +1448,7 @@ export async function startApp(): Promise<void> {
   els.autoRotate.addEventListener('change', () => {
     const on = els.autoRotate.checked;
     applyRotation(on);
-    try { localStorage.setItem('orbit-watch-rotate', on ? 'on' : 'off'); } catch { /* storage unavailable */ }
+    writeStorage('orbit-watch-rotate', on ? 'on' : 'off');
   });
   const syncLayers = () => {
     const state: Record<string, boolean> = {
@@ -1492,23 +1482,15 @@ export async function startApp(): Promise<void> {
     earth?.setQuality(highQuality);
     els.qualityToggle.textContent = highQuality ? '4K ✓' : '4K';
     els.qualityToggle.classList.toggle('ok', highQuality);
-    try {
-      localStorage.setItem('orbit-watch-quality', highQuality ? '4k' : 'auto');
-    } catch {
-      // storage unavailable
-    }
+    writeStorage('orbit-watch-quality', highQuality ? '4k' : 'auto');
   };
   els.qualityToggle.addEventListener('click', () => {
     highQuality = !highQuality;
     applyQuality();
   });
-  try {
-    if (localStorage.getItem('orbit-watch-quality') === '4k') {
-      highQuality = true;
-      applyQuality();
-    }
-  } catch {
-    // storage unavailable
+  if (readStorage('orbit-watch-quality') === '4k') {
+    highQuality = true;
+    applyQuality();
   }
   els.themeToggle.addEventListener('click', () => {
     theme = theme === 'glass' ? 'solid' : 'glass';
@@ -2188,7 +2170,7 @@ export async function startApp(): Promise<void> {
     if (event.key === 'm' || event.key === 'M') {
       modelOn = !modelOn;
       earth?.setModelVisible(modelOn);
-      try { localStorage.setItem('orbit-watch-model', modelOn ? 'on' : 'off'); } catch { /* ignore */ }
+      writeStorage('orbit-watch-model', modelOn ? 'on' : 'off');
     }
     if (event.key === 'l' || event.key === 'L') {
       showLunar('moon');
@@ -2205,22 +2187,22 @@ export async function startApp(): Promise<void> {
     if (event.key === 'n' || event.key === 'N') {
       moonOn = !moonOn;
       earth?.setMoonVisible(moonOn);
-      try { localStorage.setItem('orbit-watch-moon', moonOn ? 'on' : 'off'); } catch { /* ignore */ }
+      writeStorage('orbit-watch-moon', moonOn ? 'on' : 'off');
     }
     if (event.key === 'a' || event.key === 'A') {
       atmosOn = !atmosOn;
       earth?.setAtmosVisible(atmosOn);
-      try { localStorage.setItem('orbit-watch-atmos', atmosOn ? 'on' : 'off'); } catch { /* ignore */ }
+      writeStorage('orbit-watch-atmos', atmosOn ? 'on' : 'off');
     }
     if (event.key === 's' || event.key === 'S') {
       starsOn = !starsOn;
       earth?.setStarsVisible(starsOn);
-      try { localStorage.setItem('orbit-watch-stars', starsOn ? 'on' : 'off'); } catch { /* ignore */ }
+      writeStorage('orbit-watch-stars', starsOn ? 'on' : 'off');
     }
     if (event.key === 'g' || event.key === 'G') {
       graticuleOn = !graticuleOn;
       earth?.setGraticuleVisible(graticuleOn);
-      try { localStorage.setItem('orbit-watch-graticule', graticuleOn ? 'on' : 'off'); } catch { /* ignore */ }
+      writeStorage('orbit-watch-graticule', graticuleOn ? 'on' : 'off');
     }
     if (!event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const key = event.key.toLowerCase();
@@ -2232,10 +2214,10 @@ export async function startApp(): Promise<void> {
     if (/^[1-9]$/.test(event.key) && earth) {
       const slot = `orbit-watch-view-${event.key}`;
       if (event.shiftKey) {
-        try { localStorage.setItem(slot, JSON.stringify(earth.getView())); } catch { /* ignore */ }
+        writeStorage(slot, JSON.stringify(earth.getView()));
       } else {
         try {
-          const saved = JSON.parse(localStorage.getItem(slot) ?? 'null');
+          const saved = JSON.parse(readStorage(slot) ?? 'null');
           if (saved) earth.focus(saved.lat, saved.lon, saved.dist);
         } catch { /* ignore */ }
       }
@@ -2243,12 +2225,12 @@ export async function startApp(): Promise<void> {
     if (event.key === 'b' || event.key === 'B') {
       labelsOn = !labelsOn;
       earth?.setLabelsVisible(labelsOn);
-      try { localStorage.setItem('orbit-watch-labels', labelsOn ? 'on' : 'off'); } catch { /* ignore */ }
+      writeStorage('orbit-watch-labels', labelsOn ? 'on' : 'off');
     }
     if (event.key === 'c' || event.key === 'C') {
       cloudsOn = !cloudsOn;
       earth?.setCloudsVisible(cloudsOn);
-      try { localStorage.setItem('orbit-watch-clouds', cloudsOn ? 'on' : 'off'); } catch { /* ignore */ }
+      writeStorage('orbit-watch-clouds', cloudsOn ? 'on' : 'off');
     }
     syncLayers();
     if ((event.key === 'w' || event.key === 'W') && selectedId) {
@@ -2351,11 +2333,7 @@ export async function startApp(): Promise<void> {
       if (key === 'left' || key === 'timebar') continue;
       moduleNodes[key].hidden = !consoleState[key];
     }
-    try {
-      localStorage.setItem(CONSOLE_KEY, saveConsole(consoleState));
-    } catch {
-      /* private mode */
-    }
+    writeStorage(CONSOLE_KEY, saveConsole(consoleState));
     earth?.resize();
   };
   const renderConsole = () => {

@@ -1,17 +1,12 @@
 import { app, BrowserWindow, shell } from 'electron';
-import { isAllowedExternalUrl, isAppOriginUrl } from '../server/http-utils.mjs';
+import { isAllowedExternalUrl, isAppOriginUrl, waitForServerListening } from '../server/http-utils.mjs';
 
 const PORT = 41739;
 process.env.PORT = String(PORT);
 
 async function createWindow() {
   const { server } = await import('../server/serve.mjs');
-  if (server && !server.listening) {
-    await new Promise((resolve, reject) => {
-      server.once('listening', resolve);
-      server.once('error', reject);
-    });
-  }
+  await waitForServerListening(server);
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -32,7 +27,6 @@ async function createWindow() {
   await win.loadURL(`http://127.0.0.1:${PORT}/`);
 }
 
-app.whenReady().then(createWindow);
 app.whenReady().then(createWindow).catch((err) => {
   console.error('ORBIT WATCH failed to start:', err);
   app.exit(1);

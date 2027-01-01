@@ -1,4 +1,5 @@
 import { deflateRawSync } from 'node:zlib';
+import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import {
   APP_VERSION,
@@ -13,6 +14,7 @@ import {
   isCompressibleType,
   isTruthyEnvFlag,
   safeProxyTarget,
+  waitForServerListening,
 } from '../server/http-utils.mjs';
 import { unzipText } from '../server/legacy.mjs';
 
@@ -169,6 +171,30 @@ describe('server HTTP and security helpers', () => {
     expect(CSP_POLICY).toContain('https://network.satnogs.org');
     expect(CSP_POLICY).toContain('https://asc-planetarynames-data.s3.us-west-2.amazonaws.com');
     expect(CSP_POLICY).toContain('https://unpkg.com');
+  });
+
+  it('waits cleanly for server listening, immediate readiness, and startup errors', async () => {
+    await expect(waitForServerListening(null)).resolves.toBeUndefined();
+    const ready = Object.assign(new EventEmitter(), { listening: true });
+    await expect(waitForServerListening(ready)).resolves.toBeUndefined();
+    expect(ready.listenerCount('listening')).toBe(0);
+    expect(ready.listenerCount('error')).toBe(0);
+
+    const pending = Object.assign(new EventEmitter(), { listening: false });
+    const listeningPromise = waitForServerListening(pending);
+    pending.listening = true;
+    pending.emit('listening');
+    await expect(listeningPromise).resolves.toBeUndefined();
+    expect(pending.listenerCount('listening')).toBe(0);
+    expect(pending.listenerCount('error')).toBe(0);
+
+    const failing = Object.assign(new EventEmitter(), { listening: false });
+    const errorPromise = waitForServerListening(failing);
+    const boom = new Error('EADDRINUSE');
+    failing.emit('error', boom);
+    await expect(errorPromise).rejects.toThrow('EADDRINUSE');
+    expect(failing.listenerCount('listening')).toBe(0);
+    expect(failing.listenerCount('error')).toBe(0);
   });
 });
 

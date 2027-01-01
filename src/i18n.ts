@@ -1,3 +1,5 @@
+import { readStorage, writeStorage } from './ui/format';
+
 export type Lang = 'en' | 'zh' | 'ja' | 'ko' | 'ru' | 'es' | 'pt' | 'fr';
 
 export const LANGS: Lang[] = ['zh', 'en', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
@@ -432,10 +434,8 @@ export function translate(lang: Lang, key: I18nKey): string {
 }
 
 export function detectLanguage(): Lang {
-  try {
-    const saved = localStorage.getItem('orbit-watch-lang');
-    if (saved && (LANGS as string[]).includes(saved)) return saved as Lang;
-  } catch { /* use the browser language when site storage is blocked */ }
+  const saved = readStorage('orbit-watch-lang');
+  if (saved && (LANGS as string[]).includes(saved)) return saved as Lang;
   const nav = typeof navigator !== 'undefined' ? navigator.language.toLowerCase() : '';
   const match = LANGS.find((code) => nav.startsWith(code));
   return match ?? 'en';
@@ -472,9 +472,5 @@ export function applyLanguage(lang: Lang): void {
     const key = el.dataset.i18nPlaceholder as I18nKey | undefined;
     if (key && key in en) el.placeholder = translate(lang, key);
   });
-  try {
-    localStorage.setItem('orbit-watch-lang', lang);
-  } catch {
-    /* private mode */
-  }
+  writeStorage('orbit-watch-lang', lang);
 }

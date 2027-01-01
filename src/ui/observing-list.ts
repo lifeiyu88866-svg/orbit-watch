@@ -4,6 +4,7 @@ import {
   OBSERVING_LIST_KEY, MAX_SAVED_OBSERVATIONS, isUpcoming, nearSaved, newObservation, parseObservingList,
   type SavedObservation, type SavedPlace, type ObservationOutcome,
 } from '../orbit/observing-list';
+import { writeStorage } from './format';
 
 interface Rechecked {
   row: TonightPass;
@@ -51,8 +52,10 @@ export function mountObservingList(opts: Options) {
   }
 
   function store(next: SavedObservation[]) {
-    try { localStorage.setItem(OBSERVING_LIST_KEY,JSON.stringify({version:1,items:next})); }
-    catch { error = true; return false; }
+    if (!writeStorage(OBSERVING_LIST_KEY, JSON.stringify({ version: 1, items: next }))) {
+      error = true;
+      return false;
+    }
     error = false;
     items = next;
     paintBadge();

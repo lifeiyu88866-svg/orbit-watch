@@ -122,6 +122,23 @@ export function isAppOriginUrl(rawUrl, appOrigin) {
   }
 }
 
+/** Wait until an HTTP server is bound, resolving immediately if already listening or absent. */
+export function waitForServerListening(server) {
+  if (!server || server.listening) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const onListening = () => {
+      server.removeListener('error', onError);
+      resolve();
+    };
+    const onError = (err) => {
+      server.removeListener('listening', onListening);
+      reject(err);
+    };
+    server.once('listening', onListening);
+    server.once('error', onError);
+  });
+}
+
 export const CSP_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",

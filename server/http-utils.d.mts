@@ -13,6 +13,12 @@ export function safeProxyTarget(
 export function decodePathname(rawPathname: string): string | null;
 export function isAllowedExternalUrl(rawUrl: string): boolean;
 export function isAppOriginUrl(rawUrl: string, appOrigin: string): boolean;
+export interface ListenableServer {
+  listening?: boolean;
+  once(event: 'listening' | 'error', listener: (...args: unknown[]) => void): unknown;
+  removeListener(event: 'listening' | 'error', listener: (...args: unknown[]) => void): unknown;
+}
+export function waitForServerListening(server: ListenableServer | null | undefined): Promise<void>;
 export const CSP_POLICY: string;
 export function isTruthyEnvFlag(value: unknown): boolean;
 export function buildSecurityHeaders(env?: Record<string, string | undefined>): Record<string, string>;
