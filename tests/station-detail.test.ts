@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { describeStation, stationsFromRows } from '../src/data/stations';
+import { describeStation, formatStationDetailFields, stationsFromRows } from '../src/data/stations';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -27,5 +27,18 @@ describe('ground station details', () => {
     expect(detail.source).toBe('SatNOGS Network');
     expect(detail.url).toContain('network.satnogs.org');
     expect(detail.retrieved).toBe(doc.retrieved);
+
+    const formatted = formatStationDetailFields(detail, (ms) => new Date(ms).toISOString());
+    expect(formatted.title).toBe('Hackerspace.gr 1');
+    expect(formatted.fields).toEqual([
+      ['Name', 'Hackerspace.gr 1'],
+      ['ID', '1'],
+      ['Latitude', detail.lat.toFixed(5)],
+      ['Longitude', detail.lon.toFixed(5)],
+      ['Status', station!.status],
+    ]);
+    expect(formatted.sourceLine).toContain('SatNOGS Network');
+    expect(formatted.sourceLine).toContain(detail.url);
+    expect(formatStationDetailFields({ ...detail, retrieved: null }, () => 'NEVER').sourceLine).toContain(' · — · ');
   });
 });

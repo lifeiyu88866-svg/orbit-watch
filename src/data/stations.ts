@@ -26,10 +26,7 @@ interface StationFile {
 const SOURCE = 'SatNOGS Network';
 const URL = 'https://network.satnogs.org/api/stations/?format=json';
 
-export function describeStation(
-  station: GroundStation,
-  meta: { source: string; url: string; retrieved: string | null },
-): {
+export interface StationDetail {
   name: string;
   id: number;
   lat: number;
@@ -39,7 +36,12 @@ export function describeStation(
   source: string;
   url: string;
   retrieved: string | null;
-} {
+}
+
+export function describeStation(
+  station: GroundStation,
+  meta: { source: string; url: string; retrieved: string | null },
+): StationDetail {
   return {
     name: station.name || 'Unknown',
     id: station.id,
@@ -50,6 +52,27 @@ export function describeStation(
     source: meta.source,
     url: meta.url,
     retrieved: meta.retrieved,
+  };
+}
+
+export function formatStationDetailFields(
+  detail: StationDetail,
+  formatUtc: (ms: number) => string,
+): {
+  title: string;
+  fields: ReadonlyArray<readonly [string, string]>;
+  sourceLine: string;
+} {
+  return {
+    title: detail.name,
+    fields: [
+      ['Name', detail.name],
+      ['ID', String(detail.id)],
+      ['Latitude', detail.lat.toFixed(5)],
+      ['Longitude', detail.lon.toFixed(5)],
+      ['Status', detail.status],
+    ],
+    sourceLine: `${detail.source} · ${detail.retrieved ? formatUtc(Date.parse(detail.retrieved)) : '—'} · ${detail.url}`,
   };
 }
 

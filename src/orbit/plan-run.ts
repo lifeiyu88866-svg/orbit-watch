@@ -77,3 +77,78 @@ export function runForecast(item: PlanInputItem, options: RunPlanOptions): PassF
     periodMin: Number.isFinite(period) ? period : 90,
   });
 }
+
+export interface PlanReportFormatOptions {
+  plan: ObservationPlan;
+  visibleOnly: boolean;
+  requestedCount: number;
+  computedCount: number;
+  elapsedMs: number;
+  viaWorker: boolean;
+  lang: string;
+  timeZone: string | null;
+  labels: { visibleLikely: string; eclipsed: string; daylight: string };
+  formatUtc: (ms: number) => string;
+  formatInstant: (ms: number, tz: string | null) => { utc: string; local: string | null };
+  formatNumber: (value: number, digits: number) => string;
+  formatDuration: (sec: number) => string;
+}
+
+export function formatPlanReport(options: PlanReportFormatOptions): {
+  text: string;
+  visibleRows: ObservationPlan['rows'];
+} {
+  const {
+    plan,
+    visibleOnly,
+    requestedCount,
+    computedCount,
+    elapsedMs,
+    viaWorker,
+    lang,
+    timeZone,
+    labels,
+    formatUtc,
+    formatInstant,
+    formatNumber,
+    formatDuration,
+  } = options;
+  const zh = lang === 'zh';
+  const visibleRows = visibleOnly ? plan.rows.filter((row) => row.visibleLikely) : plan.rows;
+  const rows = visibleRows.slice(0, 12).map((row) => {
+    const when = row.riseMs == null ? '—' : formatInstant(row.riseMs, timeZone).local ?? formatUtc(row.riseMs);
+    const vis = row.visibleLikely ? labels.visibleLikely : !row.sunlit ? labels.eclipsed : labels.daylight;
+    return `${row.name} · ${row.noradId} · ${row.origin} · epoch ${formatUtc(row.epochMs)} · rise ${when} · max el ${formatNumber(row.maxElevationDeg, 1)}° · ${row.durationSec == null ? '—' : formatDuration(row.durationSec)} · ${vis}`;
+  });
+  const head = [
+    ...plan.assumptions,
+    zh
+      ? `计算耗时 ${formatNumber(elapsedMs, 0)} ms（${viaWorker ? 'Worker' : '主线程回退'}）。`
+      : `Computed in ${formatNumber(elapsedMs, 0)} ms (${viaWorker ? 'worker' : 'main-thread fallback'}).`,
+  ];
+  if (visibleOnly) {
+    head.push(
+      zh
+        ? `只显示可能可见：${visibleRows.length}/${plan.rows.length} 次。`
+        : `Likely visible only: ${visibleRows.length} of ${plan.rows.length} passes.`,
+    );
+  }
+  if (visibleRows.length > 12) {
+    head.push(
+      zh
+        ? `共 ${visibleRows.length} 次过境，下面只显示最早的 12 次。`
+        : `${visibleRows.length} passes found; showing the first 12.`,
+    );
+  }
+  if (requestedCount > computedCount) {
+    head.push(
+      zh
+        ? `收藏共 ${requestedCount} 颗，只计算前 20 颗。`
+        : `${requestedCount} watched; computing the first 20.`,
+    );
+  }
+  return {
+    text: [...head, rows.length ? rows.join('\n') : zh ? '这个窗口里没有过境。' : 'No pass in this window.'].join('\n'),
+    visibleRows,
+  };
+}

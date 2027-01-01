@@ -283,3 +283,54 @@ export function separationSeries(
   }
   return points;
 }
+
+export interface ScreeningReportFormatOptions {
+  report: ScreenReport;
+  poolLength: number;
+  coarseStepSec: number;
+  elapsedMs: number;
+  viaWorker: boolean;
+  lang: string;
+  formatUtc: (ms: number) => string;
+  formatNumber: (value: number, digits: number) => string;
+}
+
+export interface FormattedScreeningReport {
+  header: string;
+  emptyText: string;
+  rows: Array<{ bId: number; tMs: number; title: string; text: string }>;
+}
+
+export function formatScreeningReport(options: ScreeningReportFormatOptions): FormattedScreeningReport {
+  const { report, poolLength, coarseStepSec, elapsedMs, viaWorker, lang, formatUtc, formatNumber } = options;
+  const zh = lang === 'zh';
+  const coarseMin = Math.round(coarseStepSec / 60);
+  const head = [
+    ...report.notes,
+    zh
+      ? `比较了 ${poolLength} 个非 Starlink 目标中最接近的 ${report.compared} 个（先按窗口内 ${coarseMin} 分钟粗采样的最小间距排序，再细筛查）。Starlink 不在此筛查内。这不是精确碰撞预警。`
+      : `Compared the ${report.compared} closest of ${poolLength} non-Starlink objects, ranked by their smallest sampled separation over the window (${coarseMin} min coarse samples) before the detailed screen. Starlink is not included in this screen.`,
+    zh
+      ? `计算耗时 ${formatNumber(elapsedMs, 0)} ms（${viaWorker ? 'Worker' : '主线程回退'}）。`
+      : `Computed in ${formatNumber(elapsedMs, 0)} ms (${viaWorker ? 'worker' : 'main-thread fallback'}).`,
+  ];
+  if (report.events.length > 12) {
+    head.push(
+      zh
+        ? `共 ${report.events.length} 条接近记录，下面只显示最近的 12 条。`
+        : `${report.events.length} approaches found; showing the 12 closest.`,
+    );
+  }
+  const title = zh ? '点击选中该目标并跳到最近点时刻' : 'Select this object and jump to closest approach';
+  const rows = report.events.slice(0, 12).map((event) => ({
+    bId: event.bId,
+    tMs: event.tMs,
+    title,
+    text: `${event.bName} · ${event.bId} · miss ${formatNumber(event.missKm, 2)} km at ${formatUtc(event.tMs)} · epochs ${formatUtc(event.aEpochMs)} (${formatNumber(event.aAgeHours, 1)} h) and ${formatUtc(event.bEpochMs)} (${formatNumber(event.bAgeHours, 1)} h) · sample ${event.stepSec}s`,
+  }));
+  return {
+    header: head.join('\n'),
+    emptyText: zh ? '这个阈值内没有接近。' : 'No approach inside this threshold.',
+    rows,
+  };
+}

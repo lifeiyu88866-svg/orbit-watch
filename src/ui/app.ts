@@ -93,6 +93,12 @@ import {
   loadStationsModule,
   attachPageHideCleanup,
 } from './lazy-modules';
+import {
+  decideStarlinkClick,
+  resolveShellReplay,
+  resolveStarlinkFailure,
+  shouldSkipShellRebuild,
+} from './starlink-state';
 
 interface PlaceView {
   kind: Observer['kind'];
@@ -2572,39 +2578,36 @@ export async function startApp(): Promise<void> {
         const fallback = runScreening(primary, poolObjects, options);
         result = { ...fallback, elapsedMs: performance.now() - started, viaWorker: false };
       }
+      const { formatScreeningReport } = await loadScreeningModule();
       const report = result.report;
-      const coarseMin = Math.round(coarseStepSec / 60);
-      const head = [
-        ...report.notes,
-        lang === 'zh'
-          ? `比较了 ${result.poolLength} 个非 Starlink 目标中最接近的 ${report.compared} 个（先按窗口内 ${coarseMin} 分钟粗采样的最小间距排序，再细筛查）。Starlink 不在此筛查内。这不是精确碰撞预警。`
-          : `Compared the ${report.compared} closest of ${result.poolLength} non-Starlink objects, ranked by their smallest sampled separation over the window (${coarseMin} min coarse samples) before the detailed screen. Starlink is not included in this screen.`,
-      ];
-      head.push(lang === 'zh'
-        ? `计算耗时 ${formatNumber(result.elapsedMs, 0)} ms（${result.viaWorker ? 'Worker' : '主线程回退'}）。`
-        : `Computed in ${formatNumber(result.elapsedMs, 0)} ms (${result.viaWorker ? 'worker' : 'main-thread fallback'}).`);
-      if (report.events.length > 12) {
-        head.push(lang === 'zh' ? `共 ${report.events.length} 条接近记录，下面只显示最近的 12 条。` : `${report.events.length} approaches found; showing the 12 closest.`);
-      }
+      const formatted = formatScreeningReport({
+        report,
+        poolLength: result.poolLength,
+        coarseStepSec,
+        elapsedMs: result.elapsedMs,
+        viaWorker: result.viaWorker,
+        lang,
+        formatUtc,
+        formatNumber,
+      });
       lastScreenEvents = report.events;
-      const shown = report.events.slice(0, 12);
       els.screenList.replaceChildren();
       const headDiv = document.createElement('div');
-      headDiv.textContent = head.join('\n');
+      headDiv.textContent = formatted.header;
       els.screenList.append(headDiv);
-      if (!shown.length) {
+      if (!formatted.rows.length) {
         const empty = document.createElement('div');
-        empty.textContent = lang === 'zh' ? '这个阈值内没有接近。' : 'No approach inside this threshold.';
+        empty.textContent = formatted.emptyText;
         els.screenList.append(empty);
       }
-      for (const event of shown) {
+      for (const rowData of formatted.rows) {
         const row = document.createElement('button');
         row.type = 'button';
         row.className = 'screen-event';
-        row.dataset.norad = String(event.bId);
-        row.dataset.t = String(event.tMs);
-        row.title = lang === 'zh' ? '点击选中该目标并跳到最近点时刻' : 'Select this object and jump to closest approach';
-        row.textContent = `${event.bName} · ${event.bId} · miss ${formatNumber(event.missKm, 2)} km at ${formatUtc(event.tMs)} · epochs ${formatUtc(event.aEpochMs)} (${formatNumber(event.aAgeHours, 1)} h) and ${formatUtc(event.bEpochMs)} (${formatNumber(event.bAgeHours, 1)} h) · sample ${event.stepSec}s`;
+        row.dataset.norad = String(rowData.bId);
+        row.dataset.t = String(rowData.tMs);
+        row.title = rowData.title;
+        row.textContent = rowData.text;
         els.screenList.append(row, document.createTextNode('\n'));
       }
       void drawScreenChart(report.events[0] ?? null, entry.noradId, simMs, hours * 60, thresholdKm);
@@ -2659,32 +2662,29 @@ export async function startApp(): Promise<void> {
         const started = performance.now();
         result = { plan: runPlan(items, options), elapsedMs: performance.now() - started, viaWorker: false };
       }
+      const { formatPlanReport } = await loadPlanRunModule();
       const plan = result.plan;
-      const planRows = els.visibleOnly.checked ? plan.rows.filter((row) => row.visibleLikely) : plan.rows;
-      lastPlanRows = planRows;
-      const rows = planRows.slice(0, 12).map((row) => {
-        const when = row.riseMs == null ? '—' : formatInstant(row.riseMs, view?.tz ?? null).local ?? formatUtc(row.riseMs);
-        const vis = row.visibleLikely
-          ? translate(lang, 'visibleLikely')
-          : !row.sunlit
-            ? translate(lang, 'eclipsed')
-            : translate(lang, 'daylight');
-        return `${row.name} · ${row.noradId} · ${row.origin} · epoch ${formatUtc(row.epochMs)} · rise ${when} · max el ${formatNumber(row.maxElevationDeg, 1)}° · ${row.durationSec == null ? '—' : formatDuration(row.durationSec, lang)} · ${vis}`;
+      const formatted = formatPlanReport({
+        plan,
+        visibleOnly: els.visibleOnly.checked,
+        requestedCount: requestedIds.length,
+        computedCount: ids.length,
+        elapsedMs: result.elapsedMs,
+        viaWorker: result.viaWorker,
+        lang,
+        timeZone: view?.tz ?? null,
+        labels: {
+          visibleLikely: translate(lang, 'visibleLikely'),
+          eclipsed: translate(lang, 'eclipsed'),
+          daylight: translate(lang, 'daylight'),
+        },
+        formatUtc,
+        formatInstant,
+        formatNumber,
+        formatDuration: (sec) => formatDuration(sec, lang),
       });
-      const planHead = [...plan.assumptions];
-      planHead.push(lang === 'zh'
-        ? `计算耗时 ${formatNumber(result.elapsedMs, 0)} ms（${result.viaWorker ? 'Worker' : '主线程回退'}）。`
-        : `Computed in ${formatNumber(result.elapsedMs, 0)} ms (${result.viaWorker ? 'worker' : 'main-thread fallback'}).`);
-      if (els.visibleOnly.checked) {
-        planHead.push(lang === 'zh' ? `只显示可能可见：${planRows.length}/${plan.rows.length} 次。` : `Likely visible only: ${planRows.length} of ${plan.rows.length} passes.`);
-      }
-      if (planRows.length > 12) {
-        planHead.push(lang === 'zh' ? `共 ${planRows.length} 次过境，下面只显示最早的 12 次。` : `${planRows.length} passes found; showing the first 12.`);
-      }
-      if (requestedIds.length > ids.length) {
-        planHead.push(lang === 'zh' ? `收藏共 ${requestedIds.length} 颗，只计算前 20 颗。` : `${requestedIds.length} watched; computing the first 20.`);
-      }
-      els.planBody.textContent = [...planHead, rows.length ? rows.join('\n') : lang === 'zh' ? '这个窗口里没有过境。' : 'No pass in this window.'].join('\n');
+      lastPlanRows = formatted.visibleRows;
+      els.planBody.textContent = formatted.text;
     })();
   };
   els.planGo.addEventListener('click', () => {
@@ -2823,31 +2823,27 @@ export async function startApp(): Promise<void> {
     drawHistoryChart(ordered, legacy);
   });
   let describeStationFn: typeof import('../data/stations')['describeStation'] | null = null;
+  let formatStationDetailFieldsFn: typeof import('../data/stations')['formatStationDetailFields'] | null = null;
   const showStation = (id: number) => {
     const station = stationLoad?.stations.find((item) => item.id === id);
-    if (!station || !stationLoad || !describeStationFn) return;
+    if (!station || !stationLoad || !describeStationFn || !formatStationDetailFieldsFn) return;
     const detail = describeStationFn(station, {
       source: stationLoad.source,
       url: stationLoad.url,
       retrieved: stationLoad.retrieved,
     });
+    const formatted = formatStationDetailFieldsFn(detail, formatUtc);
     els.stationCard.hidden = false;
-    els.stationTitle.textContent = detail.name;
+    els.stationTitle.textContent = formatted.title;
     els.stationBody.replaceChildren();
-    for (const [label, value] of [
-      ['Name', detail.name],
-      ['ID', String(detail.id)],
-      ['Latitude', detail.lat.toFixed(5)],
-      ['Longitude', detail.lon.toFixed(5)],
-      ['Status', detail.status],
-    ] as const) {
+    for (const [label, value] of formatted.fields) {
       const dt = document.createElement('dt');
       dt.textContent = label;
       const dd = document.createElement('dd');
       dd.textContent = value;
       els.stationBody.append(dt, dd);
     }
-    els.stationSource.textContent = `${detail.source} · ${detail.retrieved ? formatUtc(Date.parse(detail.retrieved)) : '—'} · ${detail.url}`;
+    els.stationSource.textContent = formatted.sourceLine;
   };
   const paintStationResults = () => {
     if (!stationLoad) return;
@@ -2872,16 +2868,19 @@ export async function startApp(): Promise<void> {
   });
   els.stationFilter.addEventListener('input', () => paintStationResults());
   els.starlinkBtn.addEventListener('click', async () => {
-    if (starlinkPhase === 'loading') return;
     const have = catalog.entries.some((entry) => entry.group === 'starlink');
-    if (have && starlinkPhase !== 'failure') {
-      if (enabled.has('starlink')) {
-        enabled.delete('starlink');
-        disabled.add('starlink');
-      } else {
-        enabled.add('starlink');
-        disabled.delete('starlink');
-      }
+    const action = decideStarlinkClick({
+      phase: starlinkPhase,
+      hasEntries: have,
+      isEnabled: enabled.has('starlink'),
+    });
+    if (action === 'ignore-loading') return;
+    if (action === 'toggle-off') {
+      enabled.delete('starlink');
+      disabled.add('starlink');
+    } else if (action === 'toggle-on') {
+      enabled.add('starlink');
+      disabled.delete('starlink');
     } else {
       starlinkPhase = 'loading';
       starlinkError = null;
@@ -2898,17 +2897,17 @@ export async function startApp(): Promise<void> {
         starlinkError = null;
       } catch (error) {
         const kept = catalog.entries.some((entry) => entry.group === 'starlink');
-        const http = error instanceof Error ? Number(/HTTP (\d+)/.exec(error.message)?.[1]) : Number.NaN;
-        starlinkPhase = kept ? 'cached' : 'failure';
+        const failure = resolveStarlinkFailure(error, kept);
+        starlinkPhase = failure.phase;
         starlinkError = formatGroupLoadStatus(
           {
-            phase: kept ? 'cached' : 'failure',
+            phase: failure.phase,
             attempt: 3,
             tries: 4,
             waitMs: 0,
-            kind: http === 403 ? 'forbidden' : error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'other',
-            status: Number.isFinite(http) ? http : null,
-            keptPrevious: kept,
+            kind: failure.kind,
+            status: failure.status,
+            keptPrevious: failure.keptPrevious,
           },
           'Starlink',
         );
@@ -2925,6 +2924,7 @@ export async function startApp(): Promise<void> {
       try {
         const stationsMod = await loadStationsModule();
         describeStationFn = stationsMod.describeStation;
+        formatStationDetailFieldsFn = stationsMod.formatStationDetailFields;
         stationLoad = await stationsMod.loadStations();
       } catch {
         els.layerNote.textContent = lang === 'zh' ? '地面站模块加载失败，请重试。' : 'Ground stations module failed to load. Click again to retry.';
@@ -2995,22 +2995,34 @@ export async function startApp(): Promise<void> {
     shellRebuildPending = tonight.isStandaloneListOpen();
     if (shellRebuildPending) return;
     const list = catalog.entries.filter((entry) => entry.group === 'starlink');
-    if (list.length === starlinkIds.length && list.every((entry, index) => entry.noradId === starlinkIds[index])) return;
-    starlinkIds = list.map((entry) => entry.noradId);
-    starlinkIncl = new Float32Array(list.map((entry) => asNumber(entry.omm.INCLINATION)));
-    starlinkLat = new Float32Array(list.length);
-    starlinkLon = new Float32Array(list.length);
-    starlinkAlt = new Float32Array(list.length);
-    starlinkReady = new Uint8Array(list.length);
-    starlinkCursor = 0;
-    shellApplied = null;
-    const ommList = list.map((entry) => entry.omm);
-    pendingShellOmm.set(ommList);
-    if (shellClient) {
-      const latest = pendingShellOmm.take();
-      if (!disposed && latest) shellClient.init(latest);
+    const isActive = enabled.has('starlink') && !tonight.isStandaloneListOpen();
+    const sameList = list.length === starlinkIds.length && list.every((entry, index) => entry.noradId === starlinkIds[index]);
+    if (shouldSkipShellRebuild({ sameList, clientReady: Boolean(shellClient), hasPending: pendingShellOmm.get() !== null, isActive })) {
       return;
     }
+    if (!sameList) {
+      starlinkIds = list.map((entry) => entry.noradId);
+      starlinkIncl = new Float32Array(list.map((entry) => asNumber(entry.omm.INCLINATION)));
+      starlinkLat = new Float32Array(list.length);
+      starlinkLon = new Float32Array(list.length);
+      starlinkAlt = new Float32Array(list.length);
+      starlinkReady = new Uint8Array(list.length);
+      starlinkCursor = 0;
+      shellApplied = null;
+      pendingShellOmm.set(list.map((entry) => entry.omm));
+    }
+    const direct = resolveShellReplay({
+      disposed,
+      clientReady: Boolean(shellClient),
+      isActive,
+      pending: pendingShellOmm.get(),
+    });
+    if (direct.initPayload && shellClient) {
+      pendingShellOmm.take();
+      shellClient.init(direct.initPayload);
+      return;
+    }
+    if (shellClient || !isActive || direct.nextPending === null) return;
     if (shellClientLoading) return;
     shellClientLoading = true;
     void loadShellClientModule()
@@ -3043,8 +3055,16 @@ export async function startApp(): Promise<void> {
             paintLayers();
           }
         }
-        const latest = pendingShellOmm.take();
-        if (latest) shellClient.init(latest);
+        const replay = resolveShellReplay({
+          disposed,
+          clientReady: true,
+          isActive: enabled.has('starlink') && !tonight.isStandaloneListOpen(),
+          pending: pendingShellOmm.get(),
+        });
+        if (replay.initPayload) {
+          pendingShellOmm.take();
+          shellClient.init(replay.initPayload);
+        }
       })
       .catch(() => {
         if (!disposed) starlinkError = null;

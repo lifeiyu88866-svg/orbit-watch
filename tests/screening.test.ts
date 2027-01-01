@@ -123,3 +123,32 @@ describe('separationSeries', () => {
     expect(Math.max(...diff.map((point) => point.km))).toBeGreaterThan(1000);
   });
 });
+
+describe('formatScreeningReport', () => {
+  it('formats localized header, event cap, empty text, and clickable rows', async () => {
+    const { formatScreeningReport } = await import('../src/orbit/screening');
+    const iss = omm(25544);
+    const epoch = Date.parse(`${iss.EPOCH}Z`);
+    const { report } = runScreening(
+      { id: 25544, name: 'ISS', omm: iss, epochMs: epoch },
+      [{ id: 25545, name: 'ISS copy', omm: iss, epochMs: epoch }],
+      { startMs: epoch, windowMinutes: 60, coarseStepSec: 600, thresholdKm: 50, lang: 'zh' },
+    );
+    const formatted = formatScreeningReport({
+      report,
+      poolLength: 10,
+      coarseStepSec: 600,
+      elapsedMs: 12.4,
+      viaWorker: true,
+      lang: 'zh',
+      formatUtc: (ms) => `T${ms}`,
+      formatNumber: (v, d) => v.toFixed(d),
+    });
+    expect(formatted.header).toContain('10 个非 Starlink 目标');
+    expect(formatted.header).toContain('12 ms（Worker）');
+    expect(formatted.emptyText).toBe('这个阈值内没有接近。');
+    expect(formatted.rows).toHaveLength(1);
+    expect(formatted.rows[0].bId).toBe(25545);
+    expect(formatted.rows[0].text).toContain('ISS copy · 25545');
+  });
+});

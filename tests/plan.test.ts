@@ -114,3 +114,42 @@ describe('plan assumptions language', () => {
     expect(plan.assumptions.join(' ')).not.toMatch(/guarantee/);
   });
 });
+
+describe('formatPlanReport', () => {
+  it('filters likely-visible rows and formats watch-cap and worker notes', async () => {
+    const { formatPlanReport } = await import('../src/orbit/plan-run');
+    const plan = observationPlan({
+      observerLabel: 'Beijing',
+      nowMs: 0,
+      windowHours: 24,
+      minElevationDeg: 10,
+      mode: 'sky',
+      items: [
+        { noradId: 25544, name: 'ISS', origin: 'live', epochMs: 10, ageHours: 1, passes: [pass] },
+        { noradId: 48274, name: 'CSS', origin: 'bundled', epochMs: 20, ageHours: 2, passes: [{ ...pass, visibleLikely: false, sunlit: false }] },
+      ],
+      lang: 'en',
+    });
+    const formatted = formatPlanReport({
+      plan,
+      visibleOnly: true,
+      requestedCount: 25,
+      computedCount: 20,
+      elapsedMs: 42.1,
+      viaWorker: false,
+      lang: 'en',
+      timeZone: null,
+      labels: { visibleLikely: 'visible', eclipsed: 'eclipsed', daylight: 'daylight' },
+      formatUtc: (ms) => `U${ms}`,
+      formatInstant: (ms) => ({ utc: `U${ms}`, local: `L${ms}` }),
+      formatNumber: (v, d) => v.toFixed(d),
+      formatDuration: (s) => `${s}s`,
+    });
+    expect(formatted.visibleRows).toHaveLength(1);
+    expect(formatted.visibleRows[0].noradId).toBe(25544);
+    expect(formatted.text).toContain('Likely visible only: 1 of 2 passes.');
+    expect(formatted.text).toContain('25 watched; computing the first 20.');
+    expect(formatted.text).toContain('main-thread fallback');
+    expect(formatted.text).toContain('ISS · 25544 · live');
+  });
+});
