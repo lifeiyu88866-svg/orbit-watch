@@ -1253,23 +1253,33 @@ export async function startApp(): Promise<void> {
   let radarState = '';
   let radarTime = 0;
   let radarTimer = 0;
+  let radarCopy: typeof import('../scene/radar').formatRadarCopy | undefined;
+  let radarCopyLoading = false;
+  const ensureRadarCopy = () => {
+    if (radarCopy || radarCopyLoading) return;
+    radarCopyLoading = true;
+    void loadRadarModule().then(({ formatRadarCopy }) => {
+      radarCopy = formatRadarCopy;
+      if (!disposed && radarOn) paintRadar();
+    }).catch(() => {}).finally(() => { radarCopyLoading = false; });
+  };
   const paintRadar = () => {
     radarPanel.hidden = !radarOn;
     if (!radarOn) return;
-    const zh = lang === 'zh';
-    const stale = radarTime && Date.now() - radarTime >= RADAR_STALE_MS;
-    const text = radarState === 'globe' ? (zh ? '请切回三维地球查看雷达' : 'Switch to Globe for radar')
-      : radarState === 'unsupported' ? (zh ? '雷达需要 WebGL' : 'Radar requires WebGL')
-      : radarState === 'failed' ? (zh ? '雷达或覆盖图不可用' : 'Radar or coverage unavailable')
-      : !radarTime ? (zh ? '正在加载雷达…' : 'Loading radar…')
-      : (zh ? '雷达合成帧 ' : 'Radar frame ') + formatUtc(radarTime) + (stale ? (zh ? ' · 已过时' : ' · Stale') : '');
-    must('radar-status').textContent = text;
-    must('radar-key').textContent = !radarTime ? '' : zh
-      ? '彩色为降水回波，斜纹为常规覆盖外，其余未报回波。仅供学习，非预报或安全指引。'
-      : 'Color shows echoes. Stripes mark areas outside typical coverage. Elsewhere no echo reported. No forecast or safety use.';
-    must('radar-credit').textContent = zh ? '天气数据来自 RainViewer' : 'Weather data by RainViewer';
+    const stale = Boolean(radarTime && Date.now() - radarTime >= RADAR_STALE_MS);
     radarRetry.hidden = radarState !== 'failed' && !stale;
-    radarRetry.textContent = zh ? (stale ? '刷新' : '重试') : stale ? 'Refresh' : 'Retry';
+    if (!radarCopy) {
+      must('radar-status').textContent = '';
+      must('radar-key').textContent = '';
+      must('radar-credit').textContent = '';
+      ensureRadarCopy();
+      return;
+    }
+    const copy = radarCopy({ mode: radarState, time: radarTime, stale, utc: radarTime ? formatUtc(radarTime) : '' }, lang);
+    must('radar-status').textContent = copy.status;
+    must('radar-key').textContent = copy.key;
+    must('radar-credit').textContent = copy.credit;
+    radarRetry.textContent = copy.retry;
   };
   const syncRadar = (retry = false) => {
     const mode = !radarOn ? '' : !earth ? 'unsupported' : mapOn || lunarMode() !== 'globe' ? 'globe' : 'load';
@@ -1284,7 +1294,11 @@ export async function startApp(): Promise<void> {
     if (mode !== 'load') return;
     const request = radarRequest = new AbortController();
     radarTimer = window.setTimeout(() => request.abort(), 25_000);
-    void loadRadarModule().then(({ loadRadar }) => loadRadar(request.signal)).then(layer => {
+    void loadRadarModule().then(({ loadRadar, formatRadarCopy }) => {
+      radarCopy = formatRadarCopy;
+      if (!disposed && radarOn) paintRadar();
+      return loadRadar(request.signal);
+    }).then(layer => {
       if (disposed || request !== radarRequest) return layer.dispose();
       clearTimeout(radarTimer);
       earth!.setRadar(layer);

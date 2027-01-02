@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createLatestSlot, createLazyLoader, extractRetryAssetUrl, RADAR_STALE_MS } from '../src/ui/lazy-modules';
-import { STALE } from '../src/scene/radar';
+import { LANGS } from '../src/i18n';
+import { formatRadarCopy, STALE } from '../src/scene/radar';
 
 describe('createLazyLoader', () => {
   it('deduplicates concurrent loads and caches the resolved module', async () => {
@@ -38,6 +39,36 @@ describe('createLazyLoader', () => {
 
   it('keeps RADAR_STALE_MS aligned with src/scene/radar.ts STALE', () => {
     expect(RADAR_STALE_MS).toBe(STALE);
+  });
+
+  it('formats radar status, legend, credit, and retry copy across all 8 locales', () => {
+    const utc = '2026-01-02 03:04:05 UTC';
+    const enFailed = formatRadarCopy({ mode: 'failed', time: 0, stale: false, utc: '' }, 'en');
+    for (const lang of LANGS) {
+      const globe = formatRadarCopy({ mode: 'globe', time: 0, stale: false, utc: '' }, lang);
+      const unsupported = formatRadarCopy({ mode: 'unsupported', time: 0, stale: false, utc: '' }, lang);
+      const loading = formatRadarCopy({ mode: 'load', time: 0, stale: false, utc: '' }, lang);
+      const failed = formatRadarCopy({ mode: 'failed', time: 0, stale: false, utc: '' }, lang);
+      const fresh = formatRadarCopy({ mode: 'load', time: 1_700_000_000_000, stale: false, utc }, lang);
+      const stale = formatRadarCopy({ mode: 'load', time: 1_700_000_000_000, stale: true, utc }, lang);
+      expect(globe.status.length, `${lang} globe`).toBeGreaterThan(0);
+      expect(unsupported.status.length, `${lang} unsupported`).toBeGreaterThan(0);
+      expect(loading.status.length, `${lang} loading`).toBeGreaterThan(0);
+      expect(loading.key, `${lang} loading key empty`).toBe('');
+      expect(failed.status.length, `${lang} failed`).toBeGreaterThan(0);
+      expect(fresh.status, `${lang} fresh utc`).toContain(utc);
+      expect(fresh.key.length, `${lang} fresh key`).toBeGreaterThan(0);
+      expect(fresh.credit, `${lang} credit`).toContain('RainViewer');
+      expect(stale.status, `${lang} stale differs`).not.toBe(fresh.status);
+      expect(stale.retry, `${lang} refresh differs`).not.toBe(failed.retry);
+      if (lang !== 'en') {
+        expect(failed.status, `${lang} failed localized`).not.toBe(enFailed.status);
+        expect(failed.retry, `${lang} retry localized`).not.toBe(enFailed.retry);
+      }
+      if (lang !== 'zh' && lang !== 'ja') {
+        expect(stale.status + stale.key + stale.credit + stale.retry, `${lang} zh residue`).not.toMatch(/[\u4e00-\u9fff]/);
+      }
+    }
   });
 
   it('extracts only same-origin /assets/*.js URLs and strips prior query params', () => {
