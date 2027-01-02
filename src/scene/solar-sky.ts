@@ -20,12 +20,14 @@ export function makeSolarSky(canvas: HTMLCanvasElement) {
   });
   const last = new Quaternion();
   const point = new Vector3();
+  let drawn = false;
   return (camera: PerspectiveCamera, model: HTMLCanvasElement, dpr: number) => {
     const { width, height } = model;
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
-    } else if (Math.abs(last.dot(camera.quaternion)) > 1 - 1e-12) return;
+    } else if (drawn && Math.abs(last.dot(camera.quaternion)) > 1 - 1e-12) return;
+    drawn = true;
     last.copy(camera.quaternion);
     const inverse = last.clone().invert();
     const focal = height * camera.projectionMatrix.elements[5] / 2;

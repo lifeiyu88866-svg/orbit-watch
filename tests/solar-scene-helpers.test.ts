@@ -161,4 +161,28 @@ describe('solar-sky', () => {
     draw!(camera, model, 1);
     expect(ctx.clearRect).toHaveBeenCalledTimes(2);
   });
+
+  it('still draws the first frame when canvas is pre-sized to match model with an identity quaternion', () => {
+    const ctx = {
+      clearRect: vi.fn(),
+      beginPath: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      fillRect: vi.fn(),
+      createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+      fillStyle: '',
+      globalAlpha: 1,
+    };
+    const canvas = { width: 400, height: 300, getContext: vi.fn(() => ctx) } as unknown as HTMLCanvasElement;
+    const model = { width: 400, height: 300 } as unknown as HTMLCanvasElement;
+    const camera = new THREE.PerspectiveCamera(45, 400 / 300, 0.1, 100);
+    const draw = makeSolarSky(canvas);
+    draw!(camera, model, 1);
+    expect(ctx.clearRect).toHaveBeenCalledTimes(1);
+    draw!(camera, model, 1);
+    expect(ctx.clearRect).toHaveBeenCalledTimes(1);
+    camera.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.2);
+    draw!(camera, model, 1);
+    expect(ctx.clearRect).toHaveBeenCalledTimes(2);
+  });
 });
