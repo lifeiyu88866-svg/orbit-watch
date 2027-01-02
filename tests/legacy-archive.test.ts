@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { compareLegacySets, formatLegacyArchiveReport, legacyEntry, loadLegacyArchive, parseLegacyTle, summarizeLegacySets, tleEpochMs, yearlyFirstSets, downsampleSets } from '../src/orbit/legacy';
-import { MAX_LEGACY_ZIP_BYTES, readResponseBytesLimited } from '../server/legacy.mjs';
+import { legacyTextCached, MAX_LEGACY_ZIP_BYTES, readResponseBytesLimited } from '../server/legacy.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const text = readFileSync(resolve(root, 'public/data/legacy/zarya.txt'), 'utf8');
@@ -177,5 +177,95 @@ describe('server legacy download byte limit', () => {
     } as unknown as Response;
     await expect(readResponseBytesLimited(noStream, 2)).rejects.toThrow('2 byte limit');
     expect([...await readResponseBytesLimited(noStream, 3)]).toEqual([1, 2, 3]);
+  });
+
+  it('caches hits, deduplicates concurrent fetches, and avoids caching HTTP errors or oversized bodies', async () => {
+    const { vi } = await import('vitest');
+    const { zipSync, strToU8 } = await import('fflate');
+    const zipped = zipSync({ 'sample.txt': strToU8('LINE1\nLINE2\n') });
+    const origFetch = globalThis.fetch;
+    try {
+      // Invalid slug rejected without fetching
+      const invalidSpy = vi.fn(async () => { throw new Error('should not fetch'); });
+      globalThis.fetch = invalidSpy as unknown as typeof fetch;
+      await expect(legacyTextCached('INVALID/SLUG')).rejects.toThrow('invalid archive name');
+      expect(invalidSpy).not.toHaveBeenCalled();
+
+      // Non-2xx throws and does not pollute cache; subsequent retry succeeds and caches
+      let httpCalls = 0;
+      globalThis.fetch = vi.fn(async () => {
+        httpCalls += 1;
+        if (httpCalls === 1) return new Response('nope', { status: 503 });
+        return new Response(zipped, { status: 200 });
+      }) as unknown as typeof fetch;
+      await expect(legacyTextCached('r58-http-err')).rejects.toThrow('HTTP 503');
+      const firstOk = await legacyTextCached('r58-http-err');
+      const secondOk = await legacyTextCached('r58-http-err');
+      expect(firstOk).toEqual({ text: 'LINE1\nLINE2\n', cached: false });
+      expect(secondOk).toEqual({ text: 'LINE1\nLINE2\n', cached: true });
+      expect(httpCalls).toBe(2);
+
+      // Concurrent in-flight requests share one fetch
+      let dedupCalls = 0;
+      globalThis.fetch = vi.fn(async () => {
+        dedupCalls += 1;
+        await new Promise((r) => setTimeout(r, 15));
+        return new Response(zipped, { status: 200 });
+      }) as unknown as typeof fetch;
+      const [a, b] = await Promise.all([legacyTextCached('r58-dedup'), legacyTextCached('r58-dedup')]);
+      expect(dedupCalls).toBe(1);
+      expect(a).toEqual({ text: 'LINE1\nLINE2\n', cached: false });
+      expect(b).toEqual({ text: 'LINE1\nLINE2\n', cached: true });
+
+      // Oversized Content-Length cancels body and does not poison cache
+      let hdrCancelled = false;
+      let hdrCalls = 0;
+      globalThis.fetch = vi.fn(async () => {
+        hdrCalls += 1;
+        if (hdrCalls === 1) {
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-length': String(MAX_LEGACY_ZIP_BYTES + 1) }),
+            body: { cancel: async () => { hdrCancelled = true; }, getReader: () => { throw new Error('must not read'); } },
+          } as unknown as Response;
+        }
+        return new Response(zipped, { status: 200 });
+      }) as unknown as typeof fetch;
+      await expect(legacyTextCached('r58-hdr-cap')).rejects.toThrow(`${MAX_LEGACY_ZIP_BYTES} byte limit`);
+      expect(hdrCancelled).toBe(true);
+      expect(await legacyTextCached('r58-hdr-cap')).toEqual({ text: 'LINE1\nLINE2\n', cached: false });
+      expect(hdrCalls).toBe(2);
+
+      // Spoofed Content-Length with chunked overflow cancels reader and does not poison cache
+      let chunkCancelled = false;
+      let chunkCalls = 0;
+      const halfPlus = new Uint8Array(MAX_LEGACY_ZIP_BYTES / 2 + 1);
+      globalThis.fetch = vi.fn(async () => {
+        chunkCalls += 1;
+        if (chunkCalls === 1) {
+          let idx = 0;
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-length': '12' }),
+            body: {
+              getReader: () => ({
+                read: async () => (idx++ < 2 ? { done: false, value: halfPlus } : { done: true, value: undefined }),
+                cancel: async () => { chunkCancelled = true; },
+                releaseLock: () => {},
+              }),
+            },
+          } as unknown as Response;
+        }
+        return new Response(zipped, { status: 200 });
+      }) as unknown as typeof fetch;
+      await expect(legacyTextCached('r58-chunk-cap')).rejects.toThrow(`${MAX_LEGACY_ZIP_BYTES} byte limit`);
+      expect(chunkCancelled).toBe(true);
+      expect(await legacyTextCached('r58-chunk-cap')).toEqual({ text: 'LINE1\nLINE2\n', cached: false });
+      expect(chunkCalls).toBe(2);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

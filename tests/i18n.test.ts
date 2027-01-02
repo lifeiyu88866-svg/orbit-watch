@@ -70,6 +70,11 @@ describe('i18n tables', () => {
       expect(table.passTitle, `${lang}.passTitle`).not.toBe(translate('en', 'passTitle'));
       expect(Object.keys(table).length, `${lang} key count`).toBe(keys.length);
     }
+    for (const lang of LANGS) {
+      expect(translate(lang, 'continuousRegion'), `${lang}.continuousRegion distinct`).not.toBe(translate(lang, 'continuous'));
+    }
+    expect(translate('en', 'continuousRegion')).toMatch(/region/i);
+    expect(translate('zh', 'continuousRegion')).toContain('区域');
   });
 
   it('synchronizes aria-label for previously unlabeled form controls across en, zh, and ja', () => {

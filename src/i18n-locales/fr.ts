@@ -107,6 +107,7 @@ export default {
   minRange: 'Distance minimale',
   inProgress: 'En cours',
   continuous: 'Au-dessus du masque pendant toute la fenêtre. Lever et coucher ne sont pas inventés.',
+  continuousRegion: 'Dans la région pendant toute la fenêtre. Entrée et sortie ne sont pas inventées.',
   noRise: 'Déjà au-dessus du masque au début de la fenêtre. Heure de lever introuvable.',
   noSet: 'Toujours au-dessus du masque à la fin de la fenêtre. Le coucher est hors fenêtre.',
   passAfter: 'Début du passage',

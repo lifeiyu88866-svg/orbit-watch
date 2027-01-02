@@ -107,6 +107,7 @@ export default {
   minRange: 'Distancia mínima',
   inProgress: 'En curso',
   continuous: 'Sobre la máscara durante toda la ventana. La salida y la puesta no se inventan.',
+  continuousRegion: 'Dentro de la región durante toda la ventana. La entrada y la salida no se inventan.',
   noRise: 'Ya sobre la máscara al inicio de la ventana. No se encontró la hora de salida.',
   noSet: 'Sigue sobre la máscara al final de la ventana. La puesta está fuera de esta ventana.',
   passAfter: 'Inicio del paso',

@@ -159,7 +159,7 @@ function mountViewBar() {
   });
   for (const item of items) {
     item.addEventListener('focus', () => reveal(item));
-    item.addEventListener('click', () => reveal(item));
+    onClick(item, () => reveal(item));
   }
   const resize = new ResizeObserver(() => {
     const active = bar.querySelector<HTMLElement>(':focus') ?? bar.querySelector<HTMLElement>('[id^="view-"].on');
@@ -173,6 +173,8 @@ function mountViewBar() {
 
 const focusQuiet = (el: HTMLElement | null | undefined) => el?.focus({ preventScroll: true });
 const mk = <K extends keyof HTMLElementTagNameMap>(tag: K) => document.createElement(tag);
+const onClick = (el: EventTarget, fn: (event: MouseEvent) => void) => el.addEventListener('click', fn as EventListener);
+const onChange = (el: EventTarget, fn: (event: Event) => void) => el.addEventListener('change', fn);
 
 export async function startApp(): Promise<void> {
   const els = {
@@ -611,7 +613,7 @@ export async function startApp(): Promise<void> {
       const title = mk('h3');
       const flags = [
         pass.inProgress ? translate(lang, 'inProgress') : '',
-        pass.kind === 'continuous' ? translate(lang, 'continuous') : '',
+        pass.kind === 'continuous' ? translate(lang, sky ? 'continuous' : 'continuousRegion') : '',
         pass.kind === 'clipped' && !pass.riseExact ? translate(lang, 'noRise') : '',
         pass.kind === 'clipped' && !pass.setExact ? translate(lang, 'noSet') : '',
       ].filter(Boolean);
@@ -811,7 +813,7 @@ export async function startApp(): Promise<void> {
       const input = mk('input');
       input.type = 'checkbox';
       input.checked = enabled.has(group);
-      input.addEventListener('change', () => {
+      onChange(input, () => {
         if (input.checked) {
           enabled.add(group);
           disabled.delete(group);
@@ -959,7 +961,7 @@ export async function startApp(): Promise<void> {
       } else {
         button.textContent = `${item.place.label} · OSM`;
       }
-      button.addEventListener('click', () => chooseSuggestion(item));
+      onClick(button, () => chooseSuggestion(item));
       li.append(button);
       els.suggest.append(li);
     });
@@ -1139,7 +1141,7 @@ export async function startApp(): Promise<void> {
   };
 
   els.listScroll.addEventListener('scroll', () => paintList());
-  els.listRows.addEventListener('click', (event) => {
+  onClick(els.listRows, (event) => {
     const star = (event.target as HTMLElement).closest<HTMLElement>('[data-star]');
     if (star?.dataset.star) {
       watchlist = toggleWatchlist(watchlist, Number(star.dataset.star));
@@ -1157,9 +1159,9 @@ export async function startApp(): Promise<void> {
     schedulePasses();
   });
   els.search.addEventListener('input', () => paintList());
-  els.watchOnly.addEventListener('change', () => paintList());
-  els.sortBy.addEventListener('change', () => paintList());
-  els.regime.addEventListener('change', () => paintList());
+  onChange(els.watchOnly, () => paintList());
+  onChange(els.sortBy, () => paintList());
+  onChange(els.regime, () => paintList());
   const exportCsv = async (
     statusEl: HTMLElement,
     build: (csv: Awaited<ReturnType<typeof loadCsvModule>>) => [string, string],
@@ -1172,7 +1174,7 @@ export async function startApp(): Promise<void> {
       statusEl.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
     }
   };
-  els.catalogCsv.addEventListener('click', () => void exportCsv(els.layerNote, (m) => [m.catalogToCsv(currentFiltered()), 'orbit-watch-catalog.csv']));
+  onClick(els.catalogCsv, () => void exportCsv(els.layerNote, (m) => [m.catalogToCsv(currentFiltered()), 'orbit-watch-catalog.csv']));
   let lastIp: IpLocation | null | undefined;
   let ipPending: Promise<void> | null = null;
   const paintIp = (): Promise<void> => {
@@ -1198,7 +1200,7 @@ export async function startApp(): Promise<void> {
       });
     return ipPending;
   };
-  els.ipInfo.addEventListener('click', () => {
+  onClick(els.ipInfo, () => {
     if (lastIp) {
       els.coordLat.value = lastIp.lat.toFixed(4);
       els.coordLon.value = lastIp.lon.toFixed(4);
@@ -1302,7 +1304,7 @@ export async function startApp(): Promise<void> {
       paintRadar();
     });
   };
-  radarRetry.addEventListener('click', () => {
+  onClick(radarRetry, () => {
     focusQuiet(document.querySelector<HTMLButtonElement>('[data-layer=radar]'));
     syncRadar(true);
   });
@@ -1426,7 +1428,7 @@ export async function startApp(): Promise<void> {
   reducedMotion.addEventListener('change', ({ matches }) => {
     if (matches) applyRotation(false);
   });
-  els.autoRotate.addEventListener('change', () => {
+  onChange(els.autoRotate, () => {
     const on = els.autoRotate.checked;
     applyRotation(on);
     writeStorage('orbit-watch-rotate', on ? 'on' : 'off');
@@ -1452,7 +1454,7 @@ export async function startApp(): Promise<void> {
     syncLayers();
   };
   document.querySelectorAll<HTMLButtonElement>('.layer-btn[data-layer]').forEach((btn) => {
-    btn.addEventListener('click', () => toggleLayer(btn.dataset.layer ?? ''));
+    onClick(btn, () => toggleLayer(btn.dataset.layer ?? ''));
   });
   syncLayers();
   const applyQuality = () => {
@@ -1461,7 +1463,7 @@ export async function startApp(): Promise<void> {
     syncToggleState(els.qualityToggle, highQuality, 'ok');
     writeStorage('orbit-watch-quality', highQuality ? '4k' : 'auto');
   };
-  els.qualityToggle.addEventListener('click', () => {
+  onClick(els.qualityToggle, () => {
     highQuality = !highQuality;
     applyQuality();
   });
@@ -1469,13 +1471,13 @@ export async function startApp(): Promise<void> {
     highQuality = true;
     applyQuality();
   }
-  els.themeToggle.addEventListener('click', () => {
+  onClick(els.themeToggle, () => {
     theme = theme === 'glass' ? 'solid' : 'glass';
     applyTheme();
     savePrefs();
   });
   applyTheme();
-  els.prefsExport.addEventListener('click', () => {
+  onClick(els.prefsExport, () => {
     const coords = observer?.kind === 'coords'
       ? { lat: observer.lat, lon: observer.lon, heightM: observer.heightM }
       : null;
@@ -1494,8 +1496,8 @@ export async function startApp(): Promise<void> {
       });
   });
   let prefsImportToken = 0;
-  els.prefsImport.addEventListener('click', () => els.prefsFile.click());
-  els.prefsFile.addEventListener('change', () => {
+  onClick(els.prefsImport, () => els.prefsFile.click());
+  onChange(els.prefsFile, () => {
     const file = els.prefsFile.files?.[0];
     els.prefsFile.value = '';
     if (!file) return;
@@ -1532,7 +1534,7 @@ export async function startApp(): Promise<void> {
   for (const input of [els.altMin, els.altMax, els.incMin, els.incMax]) {
     input.addEventListener('input', () => paintList());
   }
-  els.searchRemote.addEventListener('click', async () => {
+  onClick(els.searchRemote, async () => {
     const query = els.search.value.trim();
     if (!query) return;
     els.loadNote.textContent = translate(lang, 'loadingGroup');
@@ -1548,10 +1550,10 @@ export async function startApp(): Promise<void> {
       els.loadNote.textContent = `${translate(lang, 'remoteFail')}: ${error instanceof Error ? error.message : 'error'}`;
     }
   });
-  els.refresh.addEventListener('click', () => {
+  onClick(els.refresh, () => {
     void catalog.refresh();
   });
-  els.addGroup.addEventListener('change', async () => {
+  onChange(els.addGroup, async () => {
     const group = els.addGroup.value;
     els.addGroup.value = '';
     if (!group) return;
@@ -1564,12 +1566,12 @@ export async function startApp(): Promise<void> {
       els.loadNote.textContent = `${translate(lang, 'groupFail')}: ${error instanceof Error ? error.message : 'error'}`;
     }
   });
-  els.focusSat.addEventListener('click', () => {
+  onClick(els.focusSat, () => {
     const state = states.get(selectedId);
     if (state) earth?.focus(state.latDeg, state.lonDeg);
     paintLunar();
   });
-  els.focusCity.addEventListener('click', () => {
+  onClick(els.focusCity, () => {
     const view = placeOf();
     if (view) earth?.focus(view.lat, view.lon, 1.05);
     paintLunar();
@@ -1603,17 +1605,17 @@ export async function startApp(): Promise<void> {
     }
     if (event.key === 'Escape') els.suggest.hidden = true;
   });
-  els.cityGo.addEventListener('click', () => {
+  onClick(els.cityGo, () => {
     void commitCity(els.city.value);
   });
   document.querySelectorAll<HTMLButtonElement>('[data-city]').forEach((button) => {
-    button.addEventListener('click', () => {
+    onClick(button, () => {
       const name = button.dataset.city ?? '';
       els.city.value = name;
       void commitCity(name);
     });
   });
-  exportPasses.addEventListener('click', async () => {
+  onClick(exportPasses, async () => {
     const result = currentPrediction();
     if (!result) return;
     const { entry, view, forecast } = result;
@@ -1635,7 +1637,7 @@ export async function startApp(): Promise<void> {
       els.passMeta.textContent = lang === 'zh' ? '日历导出模块加载失败，请重试。' : 'Calendar export module failed to load. Click again to retry.';
     }
   });
-  remindPass.addEventListener('click', async () => {
+  onClick(remindPass, async () => {
     const result = currentPrediction();
     if (!result) return;
     const now = Date.now();
@@ -1673,7 +1675,7 @@ export async function startApp(): Promise<void> {
       ? `已设置提醒：${formatUtc(riseMs)} 过境前 5 分钟。页面需保持打开。`
       : `Reminder set for 5 minutes before the ${formatUtc(riseMs)} pass. Keep this page open.`;
   });
-  els.visibleOnly.addEventListener('change', () => { cancelReminder(); savePrefs(); paintPasses(); });
+  onChange(els.visibleOnly, () => { cancelReminder(); savePrefs(); paintPasses(); });
   const passInputs = [els.modeSky, els.modeRegion, els.minEl, els.radius, els.window];
   for (const input of passInputs) {
     input.addEventListener('input', () => {
@@ -1682,7 +1684,7 @@ export async function startApp(): Promise<void> {
       schedulePasses();
     });
   }
-  must<HTMLButtonElement>('geo-go').addEventListener('click', () => {
+  onClick(must<HTMLButtonElement>('geo-go'), () => {
     const request = startSiteChoice();
     const failed = () => {
       if (request === gpsRequest) els.cityNote.textContent = translate(lang, 'locationFailed');
@@ -1753,19 +1755,19 @@ export async function startApp(): Promise<void> {
     paintResolved();
     schedulePasses();
   };
-  els.coordGo.addEventListener('click', () => applyCoordinates('manual'));
-  els.play.addEventListener('click', () => {
+  onClick(els.coordGo, () => applyCoordinates('manual'));
+  onClick(els.play, () => {
     playing = !playing;
     if (!playing) schedulePasses();
     speed = Number(els.speed.value) || 60;
     if (playing && speed !== 1) followNow = false;
     paintChrome();
   });
-  els.speed.addEventListener('change', () => {
+  onChange(els.speed, () => {
     speed = Number(els.speed.value) || 1;
     if (playing && speed !== 1) followNow = false;
   });
-  els.now.addEventListener('click', () => {
+  onClick(els.now, () => {
     playing = false;
     followNow = true;
     simMs = Date.now();
@@ -1775,7 +1777,7 @@ export async function startApp(): Promise<void> {
     schedulePasses();
   });
   document.querySelectorAll<HTMLButtonElement>('.step').forEach((button) => {
-    button.addEventListener('click', () => {
+    onClick(button, () => {
       playing = false;
       followNow = false;
       simMs += Number(button.dataset.ms) || 0;
@@ -1831,7 +1833,7 @@ export async function startApp(): Promise<void> {
     }
   });
 
-  els.fullscreen.addEventListener('click', async () => {
+  onClick(els.fullscreen, async () => {
     const root = document.getElementById('app');
     if (!root) return;
     try {
@@ -1872,7 +1874,7 @@ export async function startApp(): Promise<void> {
       if (ok && lang === bootLang) repaintLanguage();
     });
   }
-  els.lang.addEventListener('change', async () => {
+  onChange(els.lang, async () => {
     const nextLang = els.lang.value as Lang;
     lang = nextLang;
     if (!isLanguageLoaded(nextLang)) {
@@ -1932,7 +1934,7 @@ export async function startApp(): Promise<void> {
     button.type = 'button';
     button.className = 'ghost';
     button.textContent = String(site[0]);
-    button.addEventListener('click', () => {
+    onClick(button, () => {
       if (!earth || guide.hidden) return;
       landing = site;
       earth.centerMoonSite(site[1], site[2]);
@@ -2012,7 +2014,7 @@ export async function startApp(): Promise<void> {
     }
   };
   if (earth) earth.onMoonReady = paintLunar;
-  siteToggle.addEventListener('click', () => {
+  onClick(siteToggle, () => {
     guide.hidden = !guide.hidden;
     if (guide.hidden) earth?.clearMoonSite();
     paintLunar();
@@ -2051,19 +2053,19 @@ export async function startApp(): Promise<void> {
     paintLayers();
     paintLunar();
   };
-  lunarMedia.addEventListener('change', () => {
+  onChange(lunarMedia, () => {
     const mode = lunarMode();
     if (!mapOn && mode !== 'globe') showLunar(mode);
     else paintLunar();
   });
   lunar.open.disabled = !earth;
-  lunar.open.addEventListener('click', () => showLunar(lunarMode() === 'globe' || mapOn ? 'pair' : 'globe'));
+  onClick(lunar.open, () => showLunar(lunarMode() === 'globe' || mapOn ? 'pair' : 'globe'));
   const exitLunar = () => {
     if (lunarMode() === 'globe') return;
     showLunar('globe');
     focusQuiet(lunar.open);
   };
-  lunar.exit.addEventListener('click', exitLunar);
+  onClick(lunar.exit, exitLunar);
   for (const mode of ['pair', 'orbit', 'moon'] as const) lunar[mode].addEventListener('click', () => showLunar(mode));
   const setAtlasTime = (timeMs: number) => {
     playing = false;
@@ -2076,8 +2078,8 @@ export async function startApp(): Promise<void> {
     schedulePasses();
   };
   const stepLunarDay = (days: number) => setAtlasTime(simMs + days * 86_400_000);
-  lunar.earlier.addEventListener('click', () => stepLunarDay(-1));
-  lunar.later.addEventListener('click', () => stepLunarDay(1));
+  onClick(lunar.earlier, () => stepLunarDay(-1));
+  onClick(lunar.later, () => stepLunarDay(1));
   paintLunar();
   const solarViewer = createLazySolarView({
     dayPreview: earth?.dayPreview,
@@ -2118,13 +2120,13 @@ export async function startApp(): Promise<void> {
     const target = resolveFocusTarget(opener, els.stationCard, els.stationsBtn);
     focusQuiet(target);
   };
-  helpBtn.addEventListener('click', () => toggleHelp());
-  helpClose.addEventListener('click', () => toggleHelp(false));
-  helpOverlay.addEventListener('click', (event) => {
+  onClick(helpBtn, () => toggleHelp());
+  onClick(helpClose, () => toggleHelp(false));
+  onClick(helpOverlay, (event) => {
     if (event.target === helpOverlay) toggleHelp(false);
   });
   const snapshotBtn = must<HTMLButtonElement>('snapshot');
-  snapshotBtn.addEventListener('click', () => {
+  onClick(snapshotBtn, () => {
     const canvas = must<HTMLCanvasElement>('globe');
     earth?.render();
     canvas.toBlob((blob) => {
@@ -2134,7 +2136,7 @@ export async function startApp(): Promise<void> {
     }, 'image/png');
   });
   const shareBtn = must<HTMLButtonElement>('share');
-  shareBtn.addEventListener('click', async () => {
+  onClick(shareBtn, async () => {
     const url = `${window.location.origin}${window.location.pathname}${formatUrlState(selectedId, simMs)}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -2292,7 +2294,7 @@ export async function startApp(): Promise<void> {
     schedulePasses();
   });
 
-  els.viewGlobe.addEventListener('click', () => {
+  onClick(els.viewGlobe, () => {
     if (lunarMode() !== 'globe') earth?.setLunarView('globe');
     mapOn = false;
     densityOn = false;
@@ -2301,7 +2303,7 @@ export async function startApp(): Promise<void> {
     paintLayers();
     paintLunar();
   });
-  els.viewDistro.addEventListener('click', () => {
+  onClick(els.viewDistro, () => {
     mapOn = true;
     densityOn = false;
     trackOn = false;
@@ -2310,7 +2312,7 @@ export async function startApp(): Promise<void> {
     paintLayers();
     paintLunar();
   });
-  els.viewDensity.addEventListener('click', () => {
+  onClick(els.viewDensity, () => {
     mapOn = true;
     densityOn = true;
     trackOn = false;
@@ -2319,7 +2321,7 @@ export async function startApp(): Promise<void> {
     paintLayers();
     paintLunar();
   });
-  els.viewTrack.addEventListener('click', () => {
+  onClick(els.viewTrack, () => {
     mapOn = true;
     densityOn = false;
     trackOn = true;
@@ -2368,7 +2370,7 @@ export async function startApp(): Promise<void> {
       const input = mk('input');
       input.type = 'checkbox';
       input.checked = consoleState[key];
-      input.addEventListener('change', () => {
+      onChange(input, () => {
         consoleState = { ...consoleState, [key]: input.checked };
         applyConsole();
       });
@@ -2376,7 +2378,7 @@ export async function startApp(): Promise<void> {
       els.consoleOptions.append(label);
     }
   };
-  els.consoleBtn.addEventListener('click', () => {
+  onClick(els.consoleBtn, () => {
     const nextOpen = els.consolePanel.hidden;
     if (nextOpen) {
       renderConsole();
@@ -2387,7 +2389,7 @@ export async function startApp(): Promise<void> {
       closeConsole();
     }
   });
-  els.consoleClose.addEventListener('click', closeConsole);
+  onClick(els.consoleClose, closeConsole);
   applyConsole();
   let compareToken = 0;
   const paintCompare = () => {
@@ -2435,20 +2437,20 @@ export async function startApp(): Promise<void> {
       triggerFileDownload(`${trimmed}\n`, formatExportFilename(kind, 'txt', selectedId, simMs), 'text/plain;charset=utf-8');
     }).catch(() => {});
   };
-  els.screenExport.addEventListener('click', () => downloadText('screening', els.screenList.textContent ?? ''));
+  onClick(els.screenExport, () => downloadText('screening', els.screenList.textContent ?? ''));
   let lastScreenEvents: ApproachEvent[] = [];
-  els.screenCsv.addEventListener('click', () => {
+  onClick(els.screenCsv, () => {
     if (!lastScreenEvents.length) return;
     void exportCsv(els.screenLegend, (m) => [m.screeningToCsv(lastScreenEvents), m.formatExportFilename('screening', 'csv', selectedId)]);
   });
-  els.planExport.addEventListener('click', () => downloadText('plan', els.planBody.textContent ?? ''));
+  onClick(els.planExport, () => downloadText('plan', els.planBody.textContent ?? ''));
   let lastPlanRows: ObservationPlan['rows'] = [];
-  els.planCsv.addEventListener('click', () => {
+  onClick(els.planCsv, () => {
     if (!lastPlanRows.length) return;
     void exportCsv(els.planBody, (m) => [m.planToCsv(lastPlanRows), m.formatExportFilename('plan', 'csv', selectedId)]);
   });
-  els.historyExport.addEventListener('click', () => downloadText('history', els.historyBody.textContent ?? ''));
-  els.comparePin.addEventListener('click', () => {
+  onClick(els.historyExport, () => downloadText('history', els.historyBody.textContent ?? ''));
+  onClick(els.comparePin, () => {
     if (!selectedId || pinned.includes(selectedId)) {
       paintCompare();
       return;
@@ -2458,12 +2460,12 @@ export async function startApp(): Promise<void> {
     trackKey = '';
     paintCompare();
   });
-  els.compareCsv.addEventListener('click', () => {
+  onClick(els.compareCsv, () => {
     const rows = pinned.map((id) => snapshotOf(id)).filter((row): row is OrbitSnapshot => !!row);
     if (!rows.length) return;
     void exportCsv(els.compareBody, (m) => [m.compareToCsv(rows), m.formatExportFilename('compare', 'csv')]);
   });
-  els.compareClear.addEventListener('click', () => {
+  onClick(els.compareClear, () => {
     pinned = [];
     savePrefs();
     trackKey = '';
@@ -2471,7 +2473,7 @@ export async function startApp(): Promise<void> {
     paintCompare();
   });
   document.querySelectorAll<HTMLButtonElement>('.screen-preset').forEach((button) => {
-    button.addEventListener('click', () => {
+    onClick(button, () => {
       els.screenKm.value = button.dataset.km ?? '50';
       els.screenHours.value = button.dataset.hours ?? '3';
       els.screenGo.click();
@@ -2506,7 +2508,7 @@ export async function startApp(): Promise<void> {
       els.screenLegend.textContent = lang === 'zh' ? '距离曲线模块加载失败。' : 'Separation chart module failed to load.';
     }
   };
-  els.screenGo.addEventListener('click', () => {
+  onClick(els.screenGo, () => {
     const entry = catalog.byId.get(selectedId);
     if (!entry) {
       els.screenList.textContent = lang === 'zh' ? '没有选中的卫星。' : 'No satellite is selected.';
@@ -2565,7 +2567,7 @@ export async function startApp(): Promise<void> {
       void drawScreenChart(report.events[0] ?? null, entry.noradId, simMs, hours * 60, thresholdKm);
     })();
   });
-  els.screenList.addEventListener('click', (event) => {
+  onClick(els.screenList, (event) => {
     const row = (event.target as HTMLElement).closest<HTMLButtonElement>('.screen-event');
     if (!row?.dataset.norad) return;
     selectedId = Number(row.dataset.norad);
@@ -2639,10 +2641,10 @@ export async function startApp(): Promise<void> {
       els.planBody.textContent = formatted.text;
     })();
   };
-  els.planGo.addEventListener('click', () => {
+  onClick(els.planGo, () => {
     buildPlanFor(pinned.length ? pinned : selectedId ? [selectedId] : []);
   });
-  els.planWatch.addEventListener('click', () => {
+  onClick(els.planWatch, () => {
     if (!watchlist.length) {
       els.planBody.textContent = lang === 'zh' ? '收藏名单是空的，先在目录里点星标收藏卫星。' : 'Watchlist is empty; star satellites in the catalog first.';
       return;
@@ -2688,7 +2690,7 @@ export async function startApp(): Promise<void> {
   els.historyChart.addEventListener('mouseleave', () => {
     els.historyLegend.textContent = historyLegendBase;
   });
-  els.historyChart.addEventListener('click', (event) => {
+  onClick(els.historyChart, (event) => {
     const set = historyPointAt(event.clientX);
     if (!set) return;
     simMs = set.epochMs;
@@ -2698,7 +2700,7 @@ export async function startApp(): Promise<void> {
     paintChrome();
     schedulePasses();
   });
-  els.historyCompare.addEventListener('click', async () => {
+  onClick(els.historyCompare, async () => {
     const entry = catalog.byId.get(selectedId);
     if (!entry) {
       els.historyBody.textContent = lang === 'zh' ? '没有选中的卫星。' : 'No satellite is selected.';
@@ -2779,18 +2781,18 @@ export async function startApp(): Promise<void> {
       const button = mk('button');
       button.type = 'button';
       button.textContent = formatStationRowLabelFn(station);
-      button.addEventListener('click', () => {
+      onClick(button, () => {
         showStation(station.id, button);
         earth?.focus(station.lat, station.lon);
       });
       els.stationResults.append(button);
     }
   };
-  els.stationClose.addEventListener('click', () => {
+  onClick(els.stationClose, () => {
     closeStationCard(true);
   });
   els.stationFilter.addEventListener('input', () => paintStationResults());
-  els.starlinkBtn.addEventListener('click', async () => {
+  onClick(els.starlinkBtn, async () => {
     const have = catalog.entries.some((entry) => entry.group === 'starlink');
     const action = decideStarlinkClick({
       phase: starlinkPhase,
@@ -2842,7 +2844,7 @@ export async function startApp(): Promise<void> {
     paintLayers();
     if (enabled.has('starlink')) rebuildStarlink();
   });
-  els.stationsBtn.addEventListener('click', async () => {
+  onClick(els.stationsBtn, async () => {
     if (!stationLoad) {
       els.layerNote.textContent = 'SatNOGS…';
       try {
@@ -2877,7 +2879,7 @@ export async function startApp(): Promise<void> {
     paintLayers();
     if (mapOn) drawMap();
   });
-  els.historyPlay.addEventListener('click', () => {
+  onClick(els.historyPlay, () => {
     const minutes = Number(els.historyWindow.value) || 90;
     historyEnd = Date.now();
     historyAnchor = historyEnd - minutes * 60_000;
@@ -2891,7 +2893,7 @@ export async function startApp(): Promise<void> {
     paintChrome();
     schedulePasses();
   });
-  els.historyWindow.addEventListener('change', () => {
+  onChange(els.historyWindow, () => {
     lastHistoryKey = '';
   });
 

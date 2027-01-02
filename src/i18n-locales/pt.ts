@@ -107,6 +107,7 @@ export default {
   minRange: 'Distância mínima',
   inProgress: 'Em curso',
   continuous: 'Acima da máscara durante toda a janela. Nascer e pôr não são inventados.',
+  continuousRegion: 'Dentro da região durante toda a janela. Entrada e saída não são inventadas.',
   noRise: 'Já acima da máscara no início da janela. Horário de nascer não encontrado.',
   noSet: 'Ainda acima da máscara no fim da janela. O pôr está fora desta janela.',
   passAfter: 'Início da passagem',
