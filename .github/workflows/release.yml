@@ -74,11 +74,39 @@ jobs:
       - name: Read version
         id: version
         run: echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
-      - uses: softprops/action-gh-release@v3
-        with:
-          tag_name: v${{ steps.version.outputs.version }}
-          name: ORBIT WATCH ${{ steps.version.outputs.version }}
-          files: |
-            artifacts/*.exe
-            artifacts/*.apk
-          generate_release_notes: true
+      - name: Create or update GitHub Release idempotently
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.version.outputs.version }}
+          RELEASE_NAME: ORBIT WATCH ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(artifacts/*.exe artifacts/*.apk)
+          if [ "${#files[@]}" -lt 2 ]; then
+            echo "Expected both .exe and .apk artifacts, found: ${files[*]:-none}" >&2
+            exit 1
+          fi
+          echo "Artifacts to upload: ${files[*]}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$RELEASE_NAME" --generate-notes
+          fi
+          for f in "${files[@]}"; do
+            attempt=1
+            until gh release upload "$TAG" "$f" --clobber; do
+              if [ "$attempt" -ge 4 ]; then
+                echo "Failed uploading $f after $attempt attempts" >&2
+                exit 1
+              fi
+              sleep $((attempt * 5))
+              attempt=$((attempt + 1))
+            done
+          done
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) (\(.size) B) \(.updatedAt)"'
+          for f in "${files[@]}"; do
+            base=$(basename "$f")
+            gh release view "$TAG" --json assets --jq ".assets[].name" | grep -Fxq "$base" || {
+              echo "Missing uploaded asset on $TAG: $base" >&2
+              exit 1
+            }
+          done
