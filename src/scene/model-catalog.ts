@@ -68,6 +68,8 @@ export const MODELS = [
   { id: 'landsat123', en: 'Landsat 1–3 (Earth Observation)', zh: '陆地卫星 1–3 号（Landsat）', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'sev', en: 'Space Exploration Vehicle (SEV)', zh: '太空探索车（SEV）', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'grace', en: 'GRACE (Gravity Recovery)', zh: '重力场恢复与气候实验卫星（GRACE）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'cygnss', en: 'CYGNSS (Cyclone Winds)', zh: '飓风全球导航卫星（CYGNSS）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'acrimsat', en: 'ACRIMSAT (Solar Irradiance)', zh: '太阳辐照度监测卫星（ACRIMSAT）', kind: 'deep-space', metresPerUnit: 1 },
 ] as const satisfies readonly ModelInfo[];
 
 export type ModelId = typeof MODELS[number]['id'];
