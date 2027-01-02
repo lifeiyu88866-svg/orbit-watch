@@ -568,10 +568,9 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
 
   if (layer === 'milky-way') {
     const sgraItem = COSMIC_DEEP_OBJECTS.find((o) => o.id === 'sgra')!;
-    const sgraPos = cosmicLayerPosition(sgraItem, layer, mode, SPAN);
-    const sgraVec = new THREE.Vector3(sgraPos.x, sgraPos.y, sgraPos.z);
     // Barred spiral Milky Way centered at Sgr A*, tilted to expose spiral structure & galactic bar
-    const diskR = mode === 'true' ? (52_850 / COSMIC_LAYER_MAX_LY['milky-way']) * SPAN : 22;
+    const diskR = mode === 'true' ? (52_850 / COSMIC_LAYER_MAX_LY['milky-way']) * SPAN : 24;
+    const sgraVec = new THREE.Vector3(0, 0, 0);
     const disk = makeSpiralGalaxy(diskR, '#ffdfa3', '#84c5ff', 4, 6200, 105700, {
       barFactor: 0.65,
       armTwist: 3.15,
@@ -595,31 +594,41 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     group.add(core);
     pins.push({ id: 'sgra', pos: sgraVec, distLy: sgraItem.distLy });
 
-    // Sun at origin (Orion Spur)
+    // Place the Sun strictly inside the tilted spiral disk at its real 26.7 / 52.85 kly radius on an arm
+    const sunFrac = 26_700 / 52_850;
+    const sunR = diskR * sunFrac;
+    const sunRNorm = (sunFrac - 0.08) / 0.92;
+    const sunAngle = (1 / 4) * Math.PI * 2 + Math.log(1 + sunRNorm * 4.2) * 3.15;
+    const sunVec = new THREE.Vector3(Math.cos(sunAngle) * sunR, 0, Math.sin(sunAngle) * sunR).applyEuler(disk.rotation);
     const sunDot = new THREE.Mesh(
       new THREE.SphereGeometry(0.65, 14, 12),
       new THREE.MeshBasicMaterial({ color: '#ffd888' }),
     );
+    sunDot.position.copy(sunVec);
     group.add(sunDot);
-    group.add(makeGlowSprite('#ffd888', 5.2, 0.95));
-    pins.push({ id: 'sun', pos: new THREE.Vector3(0, 0, 0), distLy: 0 });
+    const sunGlow = makeGlowSprite('#ffd888', 5.2, 0.95);
+    sunGlow.position.copy(sunVec);
+    group.add(sunGlow);
+    pins.push({ id: 'sun', pos: sunVec, distLy: 0 });
 
     // Line from Sun to Galactic Center
     group.add(new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), sgraVec]),
+      new THREE.BufferGeometry().setFromPoints([sunVec, sgraVec]),
       new THREE.LineBasicMaterial({ color: '#ffbf76', transparent: true, opacity: 0.48 }),
     ));
     // Include LMC edge reference
     const lmcItem = COSMIC_DEEP_OBJECTS.find((o) => o.id === 'lmc')!;
     const lmcP = cosmicLayerPosition(lmcItem, layer, mode, SPAN);
-    const lmcVec = new THREE.Vector3(lmcP.x, lmcP.y, lmcP.z);
+    const lmcDir = new THREE.Vector3(lmcP.x, lmcP.y, lmcP.z).normalize();
+    const lmcDist = mode === 'true' ? (lmcItem.distLy / COSMIC_LAYER_MAX_LY['milky-way']) * SPAN : diskR * 1.28;
+    const lmcVec = lmcDir.multiplyScalar(lmcDist);
     const lmcGlow = makeGlowSprite(lmcItem.color, 5.5, 0.72);
     lmcGlow.position.copy(lmcVec);
     group.add(lmcGlow);
     pins.push({ id: 'lmc', pos: lmcVec, distLy: lmcItem.distLy });
 
-    const focus = sgraVec.clone().multiplyScalar(0.7);
-    return { group, pins, camOffset: new THREE.Vector3(36, 30, 52), focus };
+    const camOffset = mode === 'true' ? new THREE.Vector3(24, 22, 36) : new THREE.Vector3(34, 34, 50);
+    return { group, pins, camOffset, focus: sgraVec.clone() };
   }
 
   if (layer === 'local-group') {

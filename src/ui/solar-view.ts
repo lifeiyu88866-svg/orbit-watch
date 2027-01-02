@@ -162,11 +162,13 @@ export function mountSolarView(hooks: Hooks) {
     pt: 'Rosetta 3D ↗',
     fr: 'Rosetta 3D ↗',
   };
-  type BodyProbeId = 'messenger' | 'magellan' | 'perseverance';
+  type BodyProbeId = 'messenger' | 'magellan' | 'perseverance' | 'dawn';
   const BODY_PROBE_MAP: Partial<Record<Id, BodyProbeId>> = {
     mercury: 'messenger',
     venus: 'magellan',
     mars: 'perseverance',
+    ceres: 'dawn',
+    vesta: 'dawn',
   };
   const PROBE_LINK_LABELS: Record<BodyProbeId, Record<Lang, string>> = {
     messenger: {
@@ -180,6 +182,10 @@ export function mountSolarView(hooks: Hooks) {
     perseverance: {
       en: 'Perseverance 3D ↗', zh: '毅力号 3D ↗', ja: 'パーサヴィアランス 3D ↗', ko: '퍼서비어런스 3D ↗',
       ru: 'Персеверанс 3D ↗', es: 'Perseverance 3D ↗', pt: 'Perseverance 3D ↗', fr: 'Perseverance 3D ↗',
+    },
+    dawn: {
+      en: 'Dawn 3D ↗', zh: '黎明号 3D ↗', ja: 'ドーン 3D ↗', ko: '돈 3D ↗',
+      ru: 'Dawn 3D ↗', es: 'Dawn 3D ↗', pt: 'Dawn 3D ↗', fr: 'Dawn 3D ↗',
     },
   };
   const scaleControl = get<HTMLSelectElement>('scale');
@@ -264,7 +270,7 @@ export function mountSolarView(hooks: Hooks) {
   let cosmicToken = 0;
   const cosmicNotice = createLocaleNotice('solar-cosmic-notice', () => ensureCosmic(true));
   cosmicPanel.before(cosmicNotice.el);
-  function openModelGallery(id: 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex' | 'perseverance' | 'ingenuity' | 'rosetta' | 'messenger' | 'magellan') {
+  function openModelGallery(id: 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex' | 'perseverance' | 'ingenuity' | 'rosetta' | 'dawn' | 'messenger' | 'magellan' | 'pioneer10' | 'kepler') {
     const trigger = document.getElementById('models-open') as HTMLButtonElement | null;
     if (!trigger) return;
     handingOff = true;
