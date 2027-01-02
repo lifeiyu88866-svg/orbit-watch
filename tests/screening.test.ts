@@ -272,4 +272,27 @@ describe('formatScreeningReport', () => {
     expect(capped.rows[0].text).toContain('50000');
     expect(capped.rows[0].text).toContain('miss 0.00 km');
   });
+
+  it('re-translates report notes when formatted in a different locale than compute time', async () => {
+    const { formatScreeningReport } = await import('../src/orbit/screening');
+    const iss = omm(25544);
+    const epoch = Date.parse(`${iss.EPOCH}Z`);
+    const { report } = runScreening(
+      { id: 25544, name: 'ISS', omm: iss, epochMs: epoch },
+      [{ id: 25545, name: 'ISS copy', omm: iss, epochMs: epoch }],
+      { startMs: epoch, windowMinutes: 60, coarseStepSec: 600, thresholdKm: 50, lang: 'en' },
+    );
+    const enHead = formatScreeningReport({
+      report, poolLength: 1, coarseStepSec: 600, elapsedMs: 5, viaWorker: true,
+      lang: 'en', formatUtc: (ms) => `T${ms}`, formatNumber: (v, d) => v.toFixed(d),
+    }).header.split('\n')[0];
+    for (const l of ['zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr']) {
+      const head = formatScreeningReport({
+        report, poolLength: 1, coarseStepSec: 600, elapsedMs: 5, viaWorker: true,
+        lang: l, formatUtc: (ms) => `T${ms}`, formatNumber: (v, d) => v.toFixed(d),
+      }).header.split('\n')[0];
+      expect(head).not.toBe(enHead);
+      if (l !== 'zh' && l !== 'ja') expect(head).not.toMatch(/\p{Script=Han}/u);
+    }
+  });
 });

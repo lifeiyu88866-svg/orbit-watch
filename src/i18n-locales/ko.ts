@@ -212,4 +212,7 @@ export default {
   watchlistEmpty: '관심 목록이 비어 있습니다. 먼저 카탈로그에서 별표를 눌러 추가하세요.',
   historyBusy: '과거 궤도 요소 불러오는 중…',
   moduleLoadFail: '불러오기 실패: {name}. 다시 클릭하여 재시도하세요.',
+  tonightOpen: '오늘 밤 하늘',
+  tonightCurrent: '이 위성의 오늘 밤 통과',
+  observeList: '관측 목록',
 }

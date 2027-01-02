@@ -1,4 +1,4 @@
-import type { Lang } from '../i18n';
+import { translate, type Lang } from '../i18n';
 import type { SolarBody } from '../orbit/solar-system';
 import { isUpcoming, OBSERVING_LIST_KEY, parseObservingList } from '../orbit/observing-list';
 import { readStorage } from './format';
@@ -327,15 +327,13 @@ export function createLazyTonight(hooks: TonightHooks, options?: LazyModalOption
   const loadModule = createLazyLoader(() => import('./tonight'));
   let pendingTrigger: HTMLButtonElement | null = null;
 
-  const t = (lang: Lang, zh: string, en: string) => (lang === 'zh' ? zh : en);
-
   const paintLabels = () => {
     const lang = hooks.language();
-    if (open) open.textContent = t(lang, '今晚观测', 'Tonight’s sky');
-    if (current) current.textContent = t(lang, '今晚看当前目标', 'Tonight for this satellite');
+    if (open) open.textContent = translate(lang, 'tonightOpen');
+    if (current) current.textContent = translate(lang, 'tonightCurrent');
     if (shortcut) {
       const count = upcomingCount();
-      shortcut.textContent = t(lang, '观测清单', 'Observing list') + (count ? ` · ${count}` : '');
+      shortcut.textContent = translate(lang, 'observeList') + (count ? ` · ${count}` : '');
     }
   };
 

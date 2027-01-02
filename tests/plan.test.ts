@@ -277,4 +277,25 @@ describe('formatPlanReport', () => {
     expect(formatted.text).toContain('daylight');
     expect(formatted.text).toContain('— · daylight');
   });
+
+  it('re-translates plan assumptions when formatted in a different locale than compute time', async () => {
+    const { formatPlanReport } = await import('../src/orbit/plan-run');
+    const plan = observationPlan({
+      observerLabel: 'Beijing', nowMs: 0, windowHours: 24, minElevationDeg: 10, mode: 'sky',
+      items: [{ noradId: 25544, name: 'ISS', origin: 'live', epochMs: 10, ageHours: 1, passes: [pass] }],
+      lang: 'en',
+    });
+    const fmt = (lang: string) => formatPlanReport({
+      plan, visibleOnly: false, requestedCount: 1, computedCount: 1, elapsedMs: 7, viaWorker: true,
+      lang, timeZone: null, labels: { visibleLikely: 'v', eclipsed: 'e', daylight: 'd' },
+      formatUtc: (ms) => `U${ms}`, formatInstant: (ms) => ({ utc: `U${ms}`, local: null }),
+      formatNumber: (v, d) => v.toFixed(d), formatDuration: (s) => `${s}s`,
+    }).text.split('\n')[0];
+    const enHead = fmt('en');
+    for (const l of ['zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr']) {
+      const head = fmt(l);
+      expect(head).not.toBe(enHead);
+      if (l !== 'zh' && l !== 'ja') expect(head).not.toMatch(/\p{Script=Han}/u);
+    }
+  });
 });

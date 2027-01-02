@@ -212,4 +212,7 @@ export default {
   watchlistEmpty: 'La lista de seguimiento está vacía; marca satélites en el catálogo primero.',
   historyBusy: 'Cargando elementos históricos…',
   moduleLoadFail: 'No se pudo cargar: {name}. Pulsa de nuevo para reintentar.',
+  tonightOpen: 'Cielo de hoy',
+  tonightCurrent: 'Pasos hoy de este satélite',
+  observeList: 'Lista de observación',
 }

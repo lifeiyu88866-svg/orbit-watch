@@ -212,4 +212,7 @@ export default {
   watchlistEmpty: 'A lista de favoritos está vazia; marque satélites no catálogo primeiro.',
   historyBusy: 'Carregando elementos históricos…',
   moduleLoadFail: 'Falha ao carregar: {name}. Clique novamente para tentar de novo.',
+  tonightOpen: 'Céu de hoje',
+  tonightCurrent: 'Passagens hoje deste satélite',
+  observeList: 'Lista de observação',
 }

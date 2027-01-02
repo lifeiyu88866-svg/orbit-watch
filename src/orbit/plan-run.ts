@@ -1,7 +1,7 @@
 import type { Omm, PassMode } from '../types';
 import { asNumber, periodMinutes } from './metrics';
 import { predictPasses, type ObserverSite } from './passes';
-import { observationPlan, type ObservationPlan } from './plan';
+import { formatPlanAssumptions, observationPlan, type ObservationPlan } from './plan';
 import { satrecFromOmm } from './propagate';
 
 export interface PlanInputItem {
@@ -188,7 +188,7 @@ export function formatPlanReport(options: PlanReportFormatOptions): {
     return `${row.name} · ${row.noradId} · ${row.origin} · epoch ${formatUtc(row.epochMs)} · rise ${when} · max el ${formatNumber(row.maxElevationDeg, 1)}° · ${row.durationSec == null ? '—' : formatDuration(row.durationSec)} · ${vis}`;
   });
   const head = [
-    ...plan.assumptions,
+    ...formatPlanAssumptions(lang, plan.observerLabel, plan.mode, plan.windowHours, plan.minElevationDeg),
     copy.computed(formatNumber(elapsedMs, 0), viaWorker),
   ];
   if (visibleOnly) {

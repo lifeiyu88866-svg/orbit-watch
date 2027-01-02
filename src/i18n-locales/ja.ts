@@ -212,4 +212,7 @@ export default {
   watchlistEmpty: 'ウォッチリストは空です。先にカタログで星を付けてください。',
   historyBusy: '履歴軌道要素を読み込み中…',
   moduleLoadFail: '読み込みに失敗しました：{name}。もう一度クリックして再試行してください。',
+  tonightOpen: '今夜の空',
+  tonightCurrent: 'この衛星の今夜の通過',
+  observeList: '観測リスト',
 }

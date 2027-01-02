@@ -1914,6 +1914,9 @@ export async function startApp(): Promise<void> {
     renderConsole();
     if (!pinned.length) paintCompare();
     if (satcatFailed || formatSatcatStatusFn) paintLibrary();
+    repaintScreen?.();
+    repaintScreenChart?.();
+    repaintPlan?.();
     if (stationsFailed) paintLayers();
     for (const [el, entry] of liveMsgs) {
       if (el.textContent === entry.text) showMsg(el, entry.render);
@@ -2482,12 +2485,15 @@ export async function startApp(): Promise<void> {
   };
   onClick(els.screenExport, () => downloadText('screening', els.screenList.textContent ?? ''));
   let lastScreenEvents: ApproachEvent[] = [];
+  let repaintScreen: (() => void) | null = null;
+  let repaintScreenChart: (() => void) | null = null;
   onClick(els.screenCsv, () => {
     if (!lastScreenEvents.length) return;
     void exportCsv(els.screenLegend, (m) => [m.screeningToCsv(lastScreenEvents), m.formatExportFilename('screening', 'csv', selectedId)]);
   });
   onClick(els.planExport, () => downloadText('plan', els.planBody.textContent ?? ''));
   let lastPlanRows: ObservationPlan['rows'] = [];
+  let repaintPlan: (() => void) | null = null;
   onClick(els.planCsv, () => {
     if (!lastPlanRows.length) return;
     void exportCsv(els.planBody, (m) => [m.planToCsv(lastPlanRows), m.formatExportFilename('plan', 'csv', selectedId)]);
@@ -2534,6 +2540,7 @@ export async function startApp(): Promise<void> {
     const a = catalog.satrecFor(primaryId);
     const b = event ? catalog.satrecFor(event.bId) : null;
     if (!ctx || !event || !a || !b) {
+      repaintScreenChart = null;
       canvas.hidden = true;
       els.screenLegend.textContent = '';
       return;
@@ -2545,8 +2552,12 @@ export async function startApp(): Promise<void> {
         loadChartsModule(),
       ]);
       series = separationSeries(a, b, startMs, windowMinutes);
-      if (!disposed) renderScreenChart(canvas, els.screenLegend, event, series, startMs, windowMinutes, thresholdKm, lang);
+      repaintScreenChart = () => {
+        if (!disposed) renderScreenChart(canvas, els.screenLegend, event, series, startMs, windowMinutes, thresholdKm, lang);
+      };
+      repaintScreenChart();
     } catch {
+      repaintScreenChart = null;
       canvas.hidden = true;
       showMsg(els.screenLegend, () => moduleFail('screenTitle'));
     }
@@ -2554,12 +2565,14 @@ export async function startApp(): Promise<void> {
   onClick(els.screenGo, () => {
     const entry = catalog.byId.get(selectedId);
     if (!entry) {
+      repaintScreen = repaintScreenChart = null;
       showMsg(els.screenList, () => translate(lang, 'noSelectedSat'));
       return;
     }
     const thresholdKm = Number(els.screenKm.value) || 50;
     const hours = Number(els.screenHours.value) || 3;
     const pool = catalog.entries.filter((item) => item.group !== 'starlink' && item.noradId !== entry.noradId);
+    repaintScreen = repaintScreenChart = null;
     showMsg(els.screenList, () => translate(lang, 'screeningBusy'));
     void (async () => {
       const primary = { id: entry.noradId, name: entry.name, omm: entry.omm, epochMs: entry.epochMs };
@@ -2576,38 +2589,31 @@ export async function startApp(): Promise<void> {
         result = { ...fallback, elapsedMs: performance.now() - started, viaWorker: false };
       }
       const { formatScreeningReport } = await loadScreeningModule();
-      const report = result.report;
-      const formatted = formatScreeningReport({
-        report,
-        poolLength: result.poolLength,
-        coarseStepSec,
-        elapsedMs: result.elapsedMs,
-        viaWorker: result.viaWorker,
-        lang,
-        formatUtc,
-        formatNumber,
-      });
-      lastScreenEvents = report.events;
-      els.screenList.replaceChildren();
-      const headDiv = mk('div');
-      headDiv.textContent = formatted.header;
-      els.screenList.append(headDiv);
-      if (!formatted.rows.length) {
-        const empty = mk('div');
-        empty.textContent = formatted.emptyText;
-        els.screenList.append(empty);
-      }
-      for (const rowData of formatted.rows) {
-        const row = mk('button');
-        row.type = 'button';
-        row.className = 'screen-event';
-        row.dataset.norad = String(rowData.bId);
-        row.dataset.t = String(rowData.tMs);
-        row.title = rowData.title;
-        row.textContent = rowData.text;
-        els.screenList.append(row, document.createTextNode('\n'));
-      }
-      void drawScreenChart(report.events[0] ?? null, entry.noradId, simMs, hours * 60, thresholdKm);
+      repaintScreen = () => {
+        const formatted = formatScreeningReport({ report: result.report, poolLength: result.poolLength, coarseStepSec, elapsedMs: result.elapsedMs, viaWorker: result.viaWorker, lang, formatUtc, formatNumber });
+        lastScreenEvents = result.report.events;
+        els.screenList.replaceChildren();
+        const headDiv = mk('div');
+        headDiv.textContent = formatted.header;
+        els.screenList.append(headDiv);
+        if (!formatted.rows.length) {
+          const empty = mk('div');
+          empty.textContent = formatted.emptyText;
+          els.screenList.append(empty);
+        }
+        for (const rowData of formatted.rows) {
+          const row = mk('button');
+          row.type = 'button';
+          row.className = 'screen-event';
+          row.dataset.norad = String(rowData.bId);
+          row.dataset.t = String(rowData.tMs);
+          row.title = rowData.title;
+          row.textContent = rowData.text;
+          els.screenList.append(row, document.createTextNode('\n'));
+        }
+      };
+      repaintScreen();
+      void drawScreenChart(result.report.events[0] ?? null, entry.noradId, simMs, hours * 60, thresholdKm);
     })();
   });
   onClick(els.screenList, (event) => {
@@ -2628,6 +2634,7 @@ export async function startApp(): Promise<void> {
   const buildPlanFor = (requestedIds: number[]) => {
     const view = placeOf();
     const ids = requestedIds.slice(0, 20);
+    repaintPlan = null;
     showMsg(els.planBody, () => translate(lang, 'planBusy'));
     void (async () => {
       const items = ids.flatMap((id) => {
@@ -2660,28 +2667,28 @@ export async function startApp(): Promise<void> {
         result = { plan: runPlan(items, options), elapsedMs: performance.now() - started, viaWorker: false };
       }
       const { formatPlanReport } = await loadPlanRunModule();
-      const plan = result.plan;
-      const formatted = formatPlanReport({
-        plan,
-        visibleOnly: els.visibleOnly.checked,
-        requestedCount: requestedIds.length,
-        computedCount: ids.length,
-        elapsedMs: result.elapsedMs,
-        viaWorker: result.viaWorker,
-        lang,
-        timeZone: view?.tz ?? null,
-        labels: {
-          visibleLikely: translate(lang, 'visibleLikely'),
-          eclipsed: translate(lang, 'eclipsed'),
-          daylight: translate(lang, 'daylight'),
-        },
-        formatUtc,
-        formatInstant,
-        formatNumber,
-        formatDuration: (sec) => formatDuration(sec, lang),
-      });
-      lastPlanRows = formatted.visibleRows;
-      els.planBody.textContent = formatted.text;
+      const visibleOnly = els.visibleOnly.checked;
+      const timeZone = view?.tz ?? null;
+      repaintPlan = () => {
+        const formatted = formatPlanReport({
+          plan: result.plan,
+          visibleOnly,
+          requestedCount: requestedIds.length,
+          computedCount: ids.length,
+          elapsedMs: result.elapsedMs,
+          viaWorker: result.viaWorker,
+          lang,
+          timeZone,
+          labels: { visibleLikely: translate(lang, 'visibleLikely'), eclipsed: translate(lang, 'eclipsed'), daylight: translate(lang, 'daylight') },
+          formatUtc,
+          formatInstant,
+          formatNumber,
+          formatDuration: (sec) => formatDuration(sec, lang),
+        });
+        lastPlanRows = formatted.visibleRows;
+        els.planBody.textContent = formatted.text;
+      };
+      repaintPlan();
     })();
   };
   onClick(els.planGo, () => {
@@ -2689,6 +2696,7 @@ export async function startApp(): Promise<void> {
   });
   onClick(els.planWatch, () => {
     if (!watchlist.length) {
+      repaintPlan = null;
       showMsg(els.planBody, () => translate(lang, 'watchlistEmpty'));
       return;
     }

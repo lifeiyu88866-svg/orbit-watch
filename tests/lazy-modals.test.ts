@@ -448,4 +448,71 @@ describe('lazy-modals', () => {
     expect(status.hidden).toBe(true);
     expect(open.getAttribute('title')).toBeNull();
   });
+
+  it('localizes pre-mount tonight trigger labels across all 8 locales with en fallback', async () => {
+    const { elements, storage } = setupGlobals(['tonight-open', 'tonight-current', 'observe-shortcut']);
+    const open = elements.get('tonight-open')!;
+    const current = elements.get('tonight-current')!;
+    const shortcut = elements.get('observe-shortcut')!;
+    const peakMs = Date.now() + 3_600_000;
+    storage.set('orbit-watch-observing-list-v1', JSON.stringify({
+      version: 1,
+      items: [{
+        id: '25544-1',
+        noradId: 25544,
+        name: 'ISS',
+        place: { lat: 1.3, lon: 103.8, heightKm: 0.02, tz: 'Asia/Singapore', label: 'Singapore' },
+        epochMs: peakMs - 60_000,
+        peakMs,
+        riseMs: peakMs - 120_000,
+        setMs: peakMs + 120_000,
+        azimuthDeg: 180,
+        elevationDeg: 55,
+        savedMs: peakMs - 180_000,
+        outcome: null,
+      }],
+    }));
+
+    let lang = 'en';
+    const { ensureLanguage } = await import('../src/i18n');
+    const { createLazyTonight } = await import('../src/ui/lazy-modals');
+    const api = createLazyTonight({
+      language: () => lang as never,
+      place: () => null,
+      weatherCity: () => null,
+      search: () => [],
+      choose: vi.fn(),
+      entries: () => [],
+      current: () => 25544,
+      forecast: vi.fn(),
+      track: () => null,
+      point: () => null,
+      preview: vi.fn(),
+    });
+
+    const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
+    await Promise.all(langs.map((l) => ensureLanguage(l as never)));
+    const byLang = new Map<string, [string, string, string]>();
+    for (const l of [...langs, 'xx']) {
+      lang = l;
+      api.localize();
+      const triple: [string, string, string] = [open.textContent, current.textContent, shortcut.textContent];
+      for (const s of triple) {
+        expect(s.trim().length).toBeGreaterThan(0);
+        expect(s).not.toMatch(/  /);
+        expect(s).not.toMatch(/。 /);
+        if (l !== 'zh' && l !== 'ja') expect(s).not.toMatch(/\p{Script=Han}/u);
+      }
+      expect(triple[2]).toMatch(/ · 1$/);
+      byLang.set(l, triple);
+    }
+
+    const enTriple = byLang.get('en')!;
+    expect(byLang.get('xx')).toEqual(enTriple);
+    for (const l of langs) {
+      if (l === 'en') continue;
+      const cur = byLang.get(l)!;
+      cur.forEach((s, idx) => expect(s).not.toBe(enTriple[idx]));
+    }
+  });
 });

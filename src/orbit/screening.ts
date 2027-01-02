@@ -424,7 +424,13 @@ export function formatScreeningReport(options: ScreeningReportFormatOptions): Fo
   const copy = screeningLocale(lang);
   const coarseMin = Math.round(coarseStepSec / 60);
   const head = [
-    ...report.notes,
+    ...copy.notes(
+      report.thresholdKm,
+      report.windowMinutes,
+      new Date(report.startMs).toISOString(),
+      report.stepSec,
+      report.refineStepSec,
+    ),
     copy.compared(report.compared, poolLength, coarseMin),
     copy.computed(formatNumber(elapsedMs, 0), viaWorker),
   ];

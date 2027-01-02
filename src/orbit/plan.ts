@@ -87,6 +87,17 @@ const PLAN_ASSUMPTIONS: Record<string, AssumptionsBuilder> = {
   ],
 };
 
+export function formatPlanAssumptions(
+  lang: string | undefined,
+  observerLabel: string | null,
+  mode: string,
+  windowHours: number,
+  minElevationDeg: number,
+): string[] {
+  const builder = PLAN_ASSUMPTIONS[lang ?? 'en'] ?? PLAN_ASSUMPTIONS.en;
+  return builder(observerLabel, mode, windowHours, minElevationDeg);
+}
+
 export function observationPlan(args: {
   observerLabel: string | null;
   nowMs: number;
@@ -96,8 +107,7 @@ export function observationPlan(args: {
   items: PlanItem[];
   lang?: string;
 }): ObservationPlan {
-  const builder = PLAN_ASSUMPTIONS[args.lang ?? 'en'] ?? PLAN_ASSUMPTIONS.en;
-  const assumptions = builder(args.observerLabel, args.mode, args.windowHours, args.minElevationDeg);
+  const assumptions = formatPlanAssumptions(args.lang, args.observerLabel, args.mode, args.windowHours, args.minElevationDeg);
   if (!args.observerLabel) {
     return { ...args, rows: [], assumptions };
   }

@@ -218,6 +218,9 @@ const en = {
   watchlistEmpty: 'Watchlist is empty; star satellites in the catalog first.',
   historyBusy: 'Loading historical elements…',
   moduleLoadFail: 'Failed to load: {name}. Click again to retry.',
+  tonightOpen: 'Tonight’s sky',
+  tonightCurrent: 'Tonight for this satellite',
+  observeList: 'Observing list',
 } as const;
 
 const zh = {
@@ -434,6 +437,9 @@ const zh = {
   watchlistEmpty: '收藏名单是空的，先在目录里点星标收藏卫星。',
   historyBusy: '正在读取历史根数…',
   moduleLoadFail: '加载失败：{name}。请重试。',
+  tonightOpen: '今晚观测',
+  tonightCurrent: '今晚看当前目标',
+  observeList: '观测清单',
 } as const satisfies Record<keyof typeof en, string>;
 
 export type I18nKey = keyof typeof en;
