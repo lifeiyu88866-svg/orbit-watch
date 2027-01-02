@@ -48,6 +48,8 @@ export const MODELS = [
   { id: 'themis', en: 'THEMIS (Magnetosphere)', zh: '西弥斯号（磁层探测器）', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'ibex', en: 'IBEX (Heliosphere)', zh: '星际边界探测器（IBEX）', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'cluster2', en: 'Cluster II (Magnetosphere)', zh: '星簇二号（Cluster II）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'maven', en: 'MAVEN (Mars)', zh: '马文号（火星大气探测）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'sentinel6', en: 'Sentinel-6 (Ocean Altimetry)', zh: '哨兵 6 号（海洋测高）', kind: 'deep-space', metresPerUnit: 1 },
 ] as const satisfies readonly ModelInfo[];
 
 export type ModelId = typeof MODELS[number]['id'];
