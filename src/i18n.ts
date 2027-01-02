@@ -5,6 +5,7 @@ export type Lang = 'en' | 'zh' | 'ja' | 'ko' | 'ru' | 'es' | 'pt' | 'fr';
 export const LANGS: Lang[] = ['zh', 'en', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
 
 const en = {
+  appTitle: 'ORBIT WATCH 2.5 · Satellite Tracker',
   subtitle: 'ORBIT WATCH 2.5 · SGP4 · CELESTRAK',
   searchPh: 'Search name or NORAD',
   searchRemote: 'Search CelesTrak',
@@ -228,6 +229,7 @@ const en = {
 } as const;
 
 const zh = {
+  appTitle: '全球太空态势中心 · ORBIT WATCH 2.5',
   subtitle: 'ORBIT WATCH 2.5 · SGP4 · CELESTRAK',
   searchPh: '搜索名称或 NORAD 编号',
   searchRemote: '在 CelesTrak 搜索',
@@ -513,6 +515,7 @@ export function applyLanguage(lang: Lang): void {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
   const byId = (id: string) => document.getElementById(id);
   const tr = (k: I18nKey) => translate(lang, k);
+  document.title = tr('appTitle');
   const [prev, next, wallTitle, kpTitle, filterLabel, backPasses, ...aria] = tr('ariaUi').split('|');
   const setTitle = (id: string, text: string) => { const el = byId(id); if (el) el.title = text; };
   setTitle('refresh', tr('refresh'));

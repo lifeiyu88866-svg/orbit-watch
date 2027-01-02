@@ -161,6 +161,7 @@ describe('i18n tables', () => {
     const layerButtons = layerKeys.map((layer) => ({ dataset: { layer }, textContent: '' }));
     vi.stubGlobal('document', {
       documentElement: { lang: 'en' },
+      title: '',
       getElementById: (id: string) => els.get(id) ?? null,
       querySelector: (selector: string) => (selector === '.layers-title' ? layersTitle : null),
       querySelectorAll: (selector: string) => (
@@ -171,6 +172,7 @@ describe('i18n tables', () => {
     });
     try {
       applyLanguage('en');
+      expect(document.title).toBe(translate('en', 'appTitle'));
       expect(attrs.get('search')?.['aria-label']).toBe(translate('en', 'searchPh'));
       expect(attrs.get('alt-min')?.['aria-label']).toBe('Alt km min');
       expect(attrs.get('alt-max')?.['aria-label']).toBe('Alt km max');
@@ -193,6 +195,7 @@ describe('i18n tables', () => {
       expect(attrs.get('surface-examples')?.['aria-label']).toBe('Imagery location');
 
       applyLanguage('zh');
+      expect(document.title).toBe('全球太空态势中心 · ORBIT WATCH 2.5');
       expect(attrs.get('search')?.['aria-label']).toBe(translate('zh', 'searchPh'));
       expect(attrs.get('alt-min')?.['aria-label']).toBe(`${translate('zh', 'altRange')} 最小`);
       expect(attrs.get('alt-max')?.['aria-label']).toBe(`${translate('zh', 'altRange')} 最大`);
@@ -228,6 +231,7 @@ describe('i18n tables', () => {
       expect(attrs.get('models-close')?.['aria-label']).toBe('关闭');
 
       applyLanguage('ja');
+      expect(document.title).toBe(ja.appTitle);
       expect(attrs.get('search')?.['aria-label']).toBe(ja.searchPh);
       expect(attrs.get('alt-min')?.['aria-label']).toBe(`${ja.altRange} 最小`);
       expect(attrs.get('inc-max')?.['aria-label']).toBe(`${ja.incRange} 最大`);
@@ -253,6 +257,8 @@ describe('i18n tables', () => {
       ];
       for (const [code, table] of Object.entries({ ja, ko, ru, es, pt, fr }) as Array<['ja' | 'ko' | 'ru' | 'es' | 'pt' | 'fr', typeof ja]>) {
         applyLanguage(code);
+        expect(document.title, `${code} document.title`).toBe(table.appTitle);
+        expect(document.title, `${code} document.title differs from en`).not.toBe(translate('en', 'appTitle'));
         const [minS, maxS, lTitle, ...lBtns] = table.layerUi.split('|');
         const [prev, next, wallTitle, kpTitle, filterLabel, backPasses, ...aria] = table.ariaUi.split('|');
         expect(attrs.get('alt-min')?.['aria-label'], `${code} alt-min`).toBe(`${table.altRange}${minS}`);
@@ -291,7 +297,7 @@ describe('i18n tables', () => {
       return /\.(ts|js|mjs)$/.test(entry) ? [full] : [];
     });
 
-    // Explicit allowlist: 5 non-copy locale/CJK-separator lines plus remaining
+    // Explicit allowlist: 5 non-copy locale/CJK-separator lines
     // (0 bilingual copy branches remain anywhere in src/).
     const allowlist = new Set([
       "src/data/library.ts:return [loc.unavailable, reason, loc.ommNote].filter(Boolean).join(lang === 'zh' || lang === 'ja' ? '' : ' ');",

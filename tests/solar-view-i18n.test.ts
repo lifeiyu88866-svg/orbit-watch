@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Lang } from '../src/i18n';
 import {
   SOLAR_LANDMARK_KEYS,
@@ -7,15 +7,23 @@ import {
   SOLAR_PLANET_KEYS,
   SOLAR_TABLE_SIZES,
   SOLAR_UI_KEYS,
+  ensureSolarLanguage,
   fillSolarTemplate,
+  isSolarLanguageLoaded,
   solarViewLabels,
 } from '../src/ui/solar-view-i18n';
 
 const HAN_RE = /[\u4e00-\u9fff]/;
 const PLACEHOLDER_RE = /\{[a-z]+\}/g;
 const EXPECTED_PLACEHOLDERS = (value: string) => [...(value.match(PLACEHOLDER_RE) ?? [])].sort();
+const EXTRA_LANGS: readonly Lang[] = ['ja', 'ko', 'ru', 'es', 'pt', 'fr'];
 
 describe('solar-view-i18n (8 locales + fallback)', () => {
+  beforeAll(async () => {
+    const results = await Promise.all(EXTRA_LANGS.map((lang) => ensureSolarLanguage(lang)));
+    expect(results).toEqual(EXTRA_LANGS.map(() => true));
+  });
+
   it('covers all 8 locales with exact slot counts', () => {
     expect(SOLAR_LANGS).toEqual(['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr']);
     expect(SOLAR_TABLE_SIZES).toEqual({ names: 20, notes: 9, landmarks: 9, ui: 194 });
@@ -117,5 +125,76 @@ describe('solar-view-i18n (8 locales + fallback)', () => {
       expect(ui.descCharon + ui.descCharonKubrick).not.toContain('。 ');
       expect(ui.creditCharon3 + ui.creditUtc).not.toContain('。 ');
     }
+  });
+
+  it('keeps en/zh built-in and marks preloaded extra locales as loaded', () => {
+    for (const lang of SOLAR_LANGS) {
+      expect(isSolarLanguageLoaded(lang), `${lang} loaded`).toBe(true);
+    }
+  });
+});
+
+describe('solar-view-i18n lazy loading', () => {
+  it('keeps en/zh synchronous with zero loader calls and falls back to en before load', async () => {
+    vi.resetModules();
+    const mod = await import('../src/ui/solar-view-i18n');
+    const spy = vi.fn(async () => ({ default: { names: '', notes: '', landmarks: '', ui: '' } }));
+
+    expect(mod.isSolarLanguageLoaded('en')).toBe(true);
+    expect(mod.isSolarLanguageLoaded('zh')).toBe(true);
+    expect(mod.isSolarLanguageLoaded('ja')).toBe(false);
+    expect(mod.solarViewLabels('ja').lang).toBe('en');
+    expect(mod.solarViewLabels('ja').names.pluto).toBe('Pluto');
+
+    expect(await mod.ensureSolarLanguage('en', { loader: spy })).toBe(true);
+    expect(await mod.ensureSolarLanguage('zh', { loader: spy })).toBe(true);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('deduplicates concurrent loads for the same locale', async () => {
+    vi.resetModules();
+    const mod = await import('../src/ui/solar-view-i18n');
+    const jaPack = (await import('../src/ui/solar-view-locales/ja')).default;
+    let resolvePack!: (value: { default: typeof jaPack }) => void;
+    const loader = vi.fn(() => new Promise<{ default: typeof jaPack }>((resolve) => {
+      resolvePack = resolve;
+    }));
+
+    const p1 = mod.ensureSolarLanguage('ja', { loader });
+    const p2 = mod.ensureSolarLanguage('ja', { loader });
+    expect(loader).toHaveBeenCalledTimes(1);
+
+    resolvePack({ default: jaPack });
+    expect(await Promise.all([p1, p2])).toEqual([true, true]);
+    expect(mod.isSolarLanguageLoaded('ja')).toBe(true);
+    expect(mod.solarViewLabels('ja').lang).toBe('ja');
+  });
+
+  it('blocks automatic retries after failure and recovers on explicit retry', async () => {
+    vi.resetModules();
+    const mod = await import('../src/ui/solar-view-i18n');
+    const ruPack = (await import('../src/ui/solar-view-locales/ru')).default;
+    let calls = 0;
+    const loader = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) throw new Error('network abort');
+      return { default: ruPack };
+    });
+
+    expect(await mod.ensureSolarLanguage('ru', { loader })).toBe(false);
+    expect(mod.solarLanguageFailed('ru')).toBe(true);
+    expect(mod.isSolarLanguageLoaded('ru')).toBe(false);
+    expect(mod.solarViewLabels('ru').lang).toBe('en');
+
+    // Background refresh (default retry: false) must skip without calling loader.
+    expect(await mod.ensureSolarLanguage('ru', { loader })).toBe(false);
+    expect(loader).toHaveBeenCalledTimes(1);
+
+    // Explicit user retry resets the gate and loads the pack cleanly.
+    expect(await mod.ensureSolarLanguage('ru', { retry: true, loader })).toBe(true);
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(mod.solarLanguageFailed('ru')).toBe(false);
+    expect(mod.isSolarLanguageLoaded('ru')).toBe(true);
+    expect(mod.solarViewLabels('ru').lang).toBe('ru');
   });
 });

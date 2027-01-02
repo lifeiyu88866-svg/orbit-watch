@@ -1,4 +1,5 @@
 export default {
+  appTitle: 'ORBIT WATCH 2.5 · Seguimiento satelital',
   subtitle: 'ORBIT WATCH 2.5 · SGP4 · CELESTRAK',
   searchPh: 'Buscar nombre o NORAD',
   searchRemote: 'Buscar en CelesTrak',

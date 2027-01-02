@@ -21,7 +21,14 @@ import {
   applyPlanetTerrain, DEFAULT_TERRAIN_FACTOR, setTerrainFactor, SOLAR_TERRAIN, terrainLocation,
 } from '../scene/solar-terrain';
 import { mountSolarObservation, resolveSolarRetryFocusTarget, solarObsNote } from './solar-observation';
-import { fillSolarTemplate, solarViewLabels, type SolarLandmarkKey } from './solar-view-i18n';
+import {
+  ensureSolarLanguage,
+  fillSolarTemplate,
+  isSolarLanguageLoaded,
+  solarLanguageFailed,
+  solarViewLabels,
+  type SolarLandmarkKey,
+} from './solar-view-i18n';
 import { formatSolarHash, isLocalViewHost, parseSolarUtc } from './url-state';
 import { triggerBlobDownload } from './format';
 
@@ -154,6 +161,22 @@ export function mountSolarView(hooks: Hooks) {
   const loc = () => solarViewLabels(hooks.language());
   const fill = fillSolarTemplate;
   const label = (b: Overview | Moon) => loc().names[b.id];
+  let localeToken = 0;
+  function syncSolarLocale(retry = false) {
+    if (!dialog.open) return;
+    const target = hooks.language();
+    if (isSolarLanguageLoaded(target)) {
+      localeToken += 1;
+      return;
+    }
+    if (!retry && solarLanguageFailed(target)) return;
+    const token = ++localeToken;
+    void ensureSolarLanguage(target, { retry }).then((ok) => {
+      if (!ok || token !== localeToken || hooks.language() !== target || !dialog.open) return;
+      paintText();
+      render();
+    });
+  }
 
   function closeJump() {
     form.hidden = true;
@@ -1107,7 +1130,7 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function paintText() {
-    const { ui, names, notes, landmarks: landmarkLabels } = loc();
+    const { lang: resolvedLang, ui, names, notes, landmarks: landmarkLabels } = loc();
     const current = minor ?? selected;
     const subject = moon?.body ?? current;
     const mosaic = !!moon || current.id === 'ceres' || current.id === 'vesta' || current.id === 'pluto';
@@ -1235,7 +1258,7 @@ export function mountSolarView(hooks: Hooks) {
     const guide = crater ?? (terrainVisible && viewport.dataset.terrain === 'ready'
       && (selected.id === 'mars' || selected.id === 'mercury') ? selected.id : null);
     if (guide) {
-      if (paintedLandmarks !== guide || landmarks.dataset.lang !== hooks.language()) {
+      if (paintedLandmarks !== guide || landmarks.dataset.lang !== resolvedLang) {
         landmarks.classList.toggle('craters', !!crater);
         landmarks.setAttribute('aria-label', crater ? ui.centerCrater : ui.centerLandmark);
         const buttons = LANDMARKS[guide].map(([lat, lon, lmKey, wide]) => {
@@ -1247,7 +1270,7 @@ export function mountSolarView(hooks: Hooks) {
           return button;
         });
         landmarks.replaceChildren(...buttons);
-        landmarks.dataset.lang = hooks.language();
+        landmarks.dataset.lang = resolvedLang;
         paintedLandmarks = guide;
       }
       landmarks.hidden = false;
@@ -1525,6 +1548,7 @@ export function mountSolarView(hooks: Hooks) {
   let shownSecond = NaN;
   function refresh(time: number, force = false) {
     if (!dialog.open || !Number.isFinite(time)) return;
+    syncSolarLocale(false);
     const second = Math.floor(time / 1000);
     if (force || second !== shownSecond) {
       shownSecond = second;
@@ -1620,6 +1644,7 @@ export function mountSolarView(hooks: Hooks) {
       if (mode !== 'inspect') return setMode('inspect');
     }
     if (mode === 'inspect' && !viewError) showDetail();
+    syncSolarLocale(true);
     refresh(hooks.time(), true);
     home();
   }
@@ -1690,6 +1715,10 @@ export function mountSolarView(hooks: Hooks) {
   orbitGroup.visible = true;
   detailGroup.visible = false;
   paintText();
+  const localize = () => {
+    syncSolarLocale(true);
+    paintText();
+  };
 
-  return { show, close: () => dialog.close(), refresh, localize: paintText, isOpen: () => dialog.open };
+  return { show, close: () => dialog.close(), refresh, localize, isOpen: () => dialog.open };
 }
