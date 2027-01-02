@@ -754,6 +754,7 @@ body.solid #city-go, body.solid .step {
   .solar-sheet:has(#solar-compare:not([hidden])) .solar-metrics div { padding-block: 4px; }
 }
 #solar-earth-moon { min-height: 40px; }
+#solar-rosetta:not([hidden]) { display: flex; width: fit-content; align-items: center; margin-top: 8px; min-height: 40px; }
 .solar-caption { padding: 6px 8px; border-left: 2px solid #b79063; margin: 8px 0; font-size: 13px; color: #c1d0dd; }
 .solar-inset {
   border: 1px solid #35606e; border-radius: 12px; padding: 0 10px; margin: 8px 0;

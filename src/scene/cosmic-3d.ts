@@ -178,6 +178,9 @@ function makeSpiralGalaxy(
     haloOpacity?: number;
     coreOpacity?: number;
     innerCoreOpacity?: number;
+    armSpreadScale?: number;
+    cloudAlphaScale?: number;
+    starAlphaScale?: number;
   } = {},
 ): THREE.Group {
   const group = new THREE.Group();
@@ -185,6 +188,9 @@ function makeSpiralGalaxy(
   const barFactor = opts.barFactor ?? 0;
   const armTwist = opts.armTwist ?? 2.85;
   const bulgeRatio = opts.bulgeRatio ?? 0.24;
+  const armSpreadScale = opts.armSpreadScale ?? 1;
+  const cloudAlphaScale = opts.cloudAlphaScale ?? 1;
+  const starAlphaScale = opts.starAlphaScale ?? 1;
   const cCore = new THREE.Color(coreColor);
   const cArm = new THREE.Color(armColor);
   const cBlue = new THREE.Color('#9ad1ff');
@@ -209,7 +215,7 @@ function makeSpiralGalaxy(
     const r = (0.05 + rNorm * 0.88) * radius;
     const arm = i % arms;
     const spin = Math.log(1 + rNorm * 4.2) * armTwist;
-    const spread = gauss() * (0.19 + rNorm * 0.24);
+    const spread = gauss() * (0.19 + rNorm * 0.24) * armSpreadScale;
     const angle = (arm / arms) * Math.PI * 2 + spin + spread;
     const thick = radius * 0.03 * (1 - rNorm * 0.55);
     cPos[i * 3] = Math.cos(angle) * r;
@@ -222,7 +228,7 @@ function makeSpiralGalaxy(
     cCol[i * 3 + 1] = tmp.g;
     cCol[i * 3 + 2] = tmp.b;
     cSize[i] = radius * (0.16 + rng() * 0.18) * (0.72 + rNorm * 0.55);
-    cAlpha[i] = (0.05 + 0.07 * Math.exp(-rNorm * 0.85)) * (0.72 + rng() * 0.45);
+    cAlpha[i] = (0.05 + 0.07 * Math.exp(-rNorm * 0.85)) * (0.72 + rng() * 0.45) * cloudAlphaScale;
   }
   const cloudGeom = new THREE.BufferGeometry();
   cloudGeom.setAttribute('position', new THREE.BufferAttribute(cPos, 3));
@@ -292,7 +298,7 @@ function makeSpiralGalaxy(
       const roll = rng();
       const isKnot = roll < 0.065 && rNorm > 0.16;
       const isInterArm = roll > 0.80;
-      const spread = gauss() * (isKnot ? 0.09 : isInterArm ? 0.78 : 0.22 + rNorm * 0.25);
+      const spread = gauss() * (isKnot ? 0.09 * armSpreadScale : isInterArm ? 0.78 : (0.22 + rNorm * 0.25) * armSpreadScale);
       const angle = (arm / arms) * Math.PI * 2 + spin + spread;
       const thickness = radius * 0.028 * (1 - rNorm * 0.55);
       pos[i * 3] = Math.cos(angle) * r;
@@ -307,7 +313,7 @@ function makeSpiralGalaxy(
       col[i * 3 + 1] = tmp.g * bright;
       col[i * 3 + 2] = tmp.b * bright;
       sizes[i] = radius * (isKnot ? 0.036 + rng() * 0.028 : 0.011 + Math.pow(rng(), 2.3) * 0.026);
-      alphas[i] = isKnot ? 0.58 + rng() * 0.3 : isInterArm ? 0.20 + rng() * 0.18 : 0.28 + rng() * 0.48;
+      alphas[i] = (isKnot ? 0.58 + rng() * 0.3 : isInterArm ? 0.20 + rng() * 0.18 : 0.28 + rng() * 0.48) * starAlphaScale;
     }
   }
   const geom = new THREE.BufferGeometry();
@@ -627,7 +633,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
         const gal = makeSpiralGalaxy(
           isM31 ? (mode === 'true' ? 5.2 : 9.4) : (mode === 'true' ? 2.6 : 5.2),
           isM31 ? '#ffe8b5' : '#fef3c7',
-          item.color,
+          isM31 ? '#9dc1db' : item.color,
           2,
           isM31 ? 3600 : 1600,
           isM31 ? 3100 : 3300,
@@ -635,9 +641,12 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
             bulgeRatio: isM31 ? 0.3 : 0.22,
             armTwist: isM31 ? 2.9 : 2.5,
             knotTint: '#f9a8d4',
-            haloOpacity: isM31 ? 0.06 : 0.055,
-            coreOpacity: isM31 ? 0.31 : 0.28,
-            innerCoreOpacity: isM31 ? 0.52 : 0.48,
+            haloOpacity: isM31 ? 0.055 : 0.055,
+            coreOpacity: isM31 ? 0.27 : 0.28,
+            innerCoreOpacity: isM31 ? 0.48 : 0.48,
+            armSpreadScale: isM31 ? 1.52 : 1.0,
+            cloudAlphaScale: isM31 ? 0.68 : 1.0,
+            starAlphaScale: isM31 ? 0.78 : 1.0,
           },
         );
         gal.position.copy(v);
@@ -645,7 +654,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
         gal.rotation.set(isM31 ? 1.18 : 0.72, isM31 ? 0.42 : 0.25, isM31 ? 0.52 : -0.35);
         group.add(gal);
         if (isM31) {
-          const core = makeGlowSprite('#ffe4ad', mode === 'true' ? 3.0 : 4.2, 0.40);
+          const core = makeGlowSprite('#ffe4ad', mode === 'true' ? 3.0 : 4.2, 0.32);
           core.position.copy(v);
           group.add(core);
         }

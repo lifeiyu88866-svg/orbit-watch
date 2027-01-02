@@ -137,6 +137,22 @@ export function mountSolarView(hooks: Hooks) {
   const cosmicButton = get<HTMLButtonElement>('cosmic');
   const cosmicPanel = get('cosmic-panel');
   const earthMoon = get<HTMLButtonElement>('earth-moon');
+  const rosettaLink = document.createElement('button');
+  rosettaLink.id = 'solar-rosetta';
+  rosettaLink.type = 'button';
+  rosettaLink.className = 'ghost';
+  rosettaLink.hidden = true;
+  earthMoon.after(rosettaLink);
+  const ROSETTA_LINK_LABEL: Record<Lang, string> = {
+    en: 'Rosetta 3D ↗',
+    zh: '罗塞塔号 3D ↗',
+    ja: 'ロゼッタ 3D ↗',
+    ko: '로제타 3D ↗',
+    ru: 'Розетта 3D ↗',
+    es: 'Rosetta 3D ↗',
+    pt: 'Rosetta 3D ↗',
+    fr: 'Rosetta 3D ↗',
+  };
   const scaleControl = get<HTMLSelectElement>('scale');
   const credits = get('credit');
   const belt = get('belt');
@@ -219,7 +235,7 @@ export function mountSolarView(hooks: Hooks) {
   let cosmicToken = 0;
   const cosmicNotice = createLocaleNotice('solar-cosmic-notice', () => ensureCosmic(true));
   cosmicPanel.before(cosmicNotice.el);
-  function openModelGallery(id: 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex' | 'perseverance' | 'ingenuity') {
+  function openModelGallery(id: 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex' | 'perseverance' | 'ingenuity' | 'rosetta') {
     const trigger = document.getElementById('models-open') as HTMLButtonElement | null;
     if (!trigger) return;
     handingOff = true;
@@ -1545,6 +1561,8 @@ export function mountSolarView(hooks: Hooks) {
     }
     earthMoon.hidden = current.id !== 'earth';
     earthMoon.textContent = ui.earthMoon;
+    rosettaLink.hidden = current !== COMET;
+    rosettaLink.textContent = ROSETTA_LINK_LABEL[hooks.language()] ?? ROSETTA_LINK_LABEL.en;
     get('selected').textContent = label(subject);
     get('metrics').hidden = !!moon || dawnImage || hirise || hollows || ushas;
     if (hirise || hollows || ushas) compare.hidden = true;
@@ -1943,6 +1961,7 @@ export function mountSolarView(hooks: Hooks) {
   }
   get('now').addEventListener('click', () => { hooks.now(); refresh(hooks.time(), true); });
   earthMoon.addEventListener('click', () => { handingOff = true; dialog.close(); hooks.earthMoon(); });
+  rosettaLink.addEventListener('click', () => openModelGallery('rosetta'));
   orbitGroup.visible = true;
   detailGroup.visible = false;
   paintText();

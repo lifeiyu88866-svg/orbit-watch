@@ -3,7 +3,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { ModelId, ModelInfo } from './model-catalog';
 
 export type { ModelId, ModelInfo };
-export type SpacecraftId = Exclude<ModelId, 'earth' | 'moon' | 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex' | 'perseverance' | 'ingenuity' | 'rosetta' | 'insight'>;
+export type SpacecraftId = Exclude<ModelId, 'earth' | 'moon' | 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex' | 'perseverance' | 'ingenuity' | 'rosetta' | 'insight' | 'chandra' | 'dawn'>;
 
 export function spacecraftModelFor(noradId: number, name = ''): SpacecraftId {
   const upper = name.toUpperCase();

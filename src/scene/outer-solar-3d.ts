@@ -5,6 +5,8 @@ import {
   EARTH_REF_J2000,
   OUTER_SOLAR_BANDS,
   OUTER_SOLAR_MAX_AU,
+  cosmicDeepLabels,
+  formatCosmicDistance,
   j2000EclipticToSceneVec,
   outerSolarLabels,
   outerSolarScenePosition,
@@ -525,6 +527,17 @@ export function mountOuterSolar3D(
     pinLayer.append(btn);
   });
 
+  const scaleBar = document.createElement('div');
+  scaleBar.className = 'cosmic-3d-scalebar';
+  scaleBar.setAttribute('aria-live', 'off');
+  const scaleBarLine = document.createElement('span');
+  scaleBarLine.className = 'cosmic-3d-scalebar-line';
+  scaleBarLine.setAttribute('aria-hidden', 'true');
+  const scaleBarLabel = document.createElement('span');
+  scaleBarLabel.className = 'cosmic-3d-scalebar-label';
+  scaleBar.append(scaleBarLine, scaleBarLabel);
+  pinLayer.append(scaleBar);
+
   host.replaceChildren(renderer.domElement, pinLayer);
 
   const scene = new THREE.Scene();
@@ -586,7 +599,8 @@ export function mountOuterSolar3D(
       const rawX = (projVec.x * 0.5 + 0.5) * w;
       const rawY = (-projVec.y * 0.5 + 0.5) * h;
       const x = Math.max(40, Math.min(w - 40, rawX));
-      const y = Math.max(16, Math.min(h - 16, rawY));
+      const bottomPad = x < w * 0.55 ? 28 : 16;
+      const y = Math.max(16, Math.min(h - bottomPad, rawY));
       btn.hidden = false;
       btn.style.left = `${x.toFixed(1)}px`;
       btn.style.top = `${y.toFixed(1)}px`;
@@ -595,11 +609,50 @@ export function mountOuterSolar3D(
     });
   }
 
+  function pickNiceScaleAu(targetAu: number): number {
+    if (!Number.isFinite(targetAu) || targetAu <= 0) return 1;
+    const exp = Math.floor(Math.log10(targetAu));
+    const base = 10 ** exp;
+    const norm = targetAu / base;
+    const step = norm >= 7.5 ? 10 : norm >= 3.5 ? 5 : norm >= 1.8 ? 2.5 : norm >= 1.4 ? 2 : 1;
+    return step * base;
+  }
+
+  function updateScaleBar() {
+    const w = host.clientWidth || 300;
+    const h = host.clientHeight || 240;
+    if (mode === 'log') {
+      scaleBar.dataset.mode = 'log';
+      scaleBarLine.style.width = `${Math.min(48, Math.max(28, Math.round(w * 0.12)))}px`;
+      scaleBarLabel.textContent = `${cosmicDeepLabels(lang).telemetry.scaleLogPrefix} · 0–${formatCosmicDistance(OUTER_SOLAR_MAX_AU, lang).primary}`;
+      return;
+    }
+    scaleBar.dataset.mode = 'true';
+    const dist = Math.max(controls.minDistance, camera.position.distanceTo(controls.target));
+    const visH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+    const auPerPx = visH / Math.max(120, h);
+    const maxBarPx = Math.min(126, Math.max(62, Math.round(w * 0.34)));
+    const minBarPx = 36;
+    let niceAu = pickNiceScaleAu(maxBarPx * 0.72 * auPerPx);
+    let barPx = niceAu / Math.max(auPerPx, 1e-12);
+    if (barPx > maxBarPx) {
+      niceAu = pickNiceScaleAu(maxBarPx * 0.52 * auPerPx);
+      barPx = niceAu / Math.max(auPerPx, 1e-12);
+    } else if (barPx < minBarPx) {
+      niceAu = pickNiceScaleAu(minBarPx * 1.4 * auPerPx);
+      barPx = niceAu / Math.max(auPerPx, 1e-12);
+    }
+    const clampedPx = Math.max(24, Math.min(maxBarPx, Math.round(barPx)));
+    scaleBarLine.style.width = `${clampedPx}px`;
+    scaleBarLabel.textContent = formatCosmicDistance(niceAu, lang).primary;
+  }
+
   function renderOnce() {
     if (disposed) return;
     updateCameraClips();
     renderer.render(scene, camera);
     projectPins();
+    updateScaleBar();
   }
 
   function stopAnim() {
@@ -700,6 +753,7 @@ export function mountOuterSolar3D(
       lang = nextLang;
       updatePinLabels();
       projectPins();
+      updateScaleBar();
     },
     setScaleMode,
     focus,

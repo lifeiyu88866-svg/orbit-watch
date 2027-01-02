@@ -9,9 +9,9 @@ import { modelViewerLabels } from '../src/ui/model-viewer';
 
 describe('the model library', () => {
   it('lists every asset once and labels named models separately from representative types', () => {
-    expect(new Set(MODELS.map((model) => model.id)).size).toBe(23);
+    expect(new Set(MODELS.map((model) => model.id)).size).toBe(25);
     expect(MODELS.filter((model) => model.kind === 'reference').map((model) => model.id)).toEqual(['iss', 'tiangong', 'hubble']);
-    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1', 'cassini', 'parker', 'juno', 'osirisrex', 'perseverance', 'ingenuity', 'rosetta', 'insight']);
+    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1', 'cassini', 'parker', 'juno', 'osirisrex', 'perseverance', 'ingenuity', 'rosetta', 'insight', 'chandra', 'dawn']);
     expect(spacecraftModelFor(25544, 'ISS')).toBe('iss');
     expect(spacecraftModelFor(20580, 'HST')).toBe('hubble');
     expect(spacecraftModelFor(48274, 'CSS (TIANHE)')).toBe('tiangong');
@@ -81,6 +81,8 @@ describe('the model library', () => {
       ['ingenuity', 0.9, 1.3, 8_000, 400_000, 6],
       ['rosetta', 30.0, 34.0, 15_000, 450_000, 5],
       ['insight', 5.5, 6.8, 130_000, 3_000_000, 10],
+      ['chandra', 18.0, 21.0, 25_000, 450_000, 3],
+      ['dawn', 18.0, 21.5, 25_000, 450_000, 3],
     ] as const) {
       const bytes = await readFile(`public/models/${id}.glb`);
       expect(bytes.byteLength, `${id}.glb Meshopt budget`).toBeLessThan(maxBytes);
@@ -119,7 +121,7 @@ describe('the model library', () => {
     }
   });
 
-  it('localizes model viewer controls and all 23 model names across 8 locales with en fallback', () => {
+  it('localizes model viewer controls and all 25 model names across 8 locales with en fallback', () => {
     const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
     const en = modelViewerLabels('en');
     expect(modelViewerLabels('xx')).toEqual(en);
@@ -154,6 +156,11 @@ describe('the model library', () => {
           expect(labels.names.rosetta, `${lang}.names.rosetta`).not.toBe(en.names.rosetta);
         }
         expect(labels.names.insight, `${lang}.names.insight`).not.toBe(en.names.insight);
+        expect(labels.names.chandra, `${lang}.names.chandra`).not.toBe(en.names.chandra);
+        expect(labels.names.dawn, `${lang}.names.dawn`).not.toBe(en.names.dawn);
+        if (!['es', 'pt'].includes(lang)) {
+          expect(labels.cometLink, `${lang}.cometLink`).not.toBe(en.cometLink);
+        }
         if (!['es', 'pt', 'fr'].includes(lang)) {
           expect(labels.names.cassini, `${lang}.names.cassini`).not.toBe(en.names.cassini);
           expect(labels.names.voyager1, `${lang}.names.voyager1`).not.toBe(en.names.voyager1);
