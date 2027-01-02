@@ -636,6 +636,8 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
   let cmbGroup: THREE.Group | null = null;
   let webPts: THREE.Points | null = null;
   let webFilaments: THREE.LineSegments | null = null;
+  let tidalArcPts: THREE.Points | null = null;
+  let tidalArcLines: THREE.LineSegments | null = null;
 
   if (layer === 'stars') {
     for (const r of [12, 24, 36, 48]) {
@@ -767,7 +769,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     pins.push({ id: 'lmc', pos: lmcVec, distLy: lmcItem.distLy });
 
     const camOffset = mode === 'true' ? new THREE.Vector3(24, 22, 36) : new THREE.Vector3(34, 34, 50);
-    return { group, pins, camOffset, focus: sgraVec.clone(), twinkleSprites, galaxies, cmbGroup, webPts, webFilaments };
+    return { group, pins, camOffset, focus: sgraVec.clone(), twinkleSprites, galaxies, cmbGroup, webPts, webFilaments, tidalArcPts, tidalArcLines };
   }
 
   if (layer === 'local-group') {
@@ -834,8 +836,98 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
       pins.push({ id: item.id, pos: v, distLy: item.distLy });
     }
     const m31Pin = pins.find((p) => p.id === 'm31');
+    if (m31Pin) {
+      // Mutual gravitational-approach tidal arcs (~110 km/s Milky Way ↔ M31 toward ~4.5 Gyr merger)
+      const end = m31Pin.pos;
+      const mid = end.clone().multiplyScalar(0.5);
+      const up = new THREE.Vector3(0, 1, 0);
+      const sideDir = new THREE.Vector3().crossVectors(end, up).normalize();
+      if (sideDir.lengthSq() < 0.01) sideDir.set(1, 0, 0);
+      const arcSpan = Math.max(4.5, end.length() * 0.14);
+      const arcCurveA = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(0, 0, 0),
+        mid.clone().addScaledVector(sideDir, arcSpan).addScaledVector(up, arcSpan * 0.35),
+        end.clone(),
+      );
+      const arcCurveB = new THREE.QuadraticBezierCurve3(
+        end.clone(),
+        mid.clone().addScaledVector(sideDir, -arcSpan).addScaledVector(up, -arcSpan * 0.28),
+        new THREE.Vector3(0, 0, 0),
+      );
+      const cMW = new THREE.Color('#86c8ff');
+      const cM31 = new THREE.Color('#f9d494');
+      const segs = 40;
+      const linePos = new Float32Array(segs * 2 * 2 * 3);
+      const lineCol = new Float32Array(segs * 2 * 2 * 3);
+      const lineProg = new Float32Array(segs * 2 * 2);
+      const linePhase = new Float32Array(segs * 2 * 2);
+      let li = 0;
+      const pushCurve = (curve: THREE.QuadraticBezierCurve3, colA: THREE.Color, colB: THREE.Color, phase: number) => {
+        const pts = curve.getPoints(segs);
+        for (let i = 0; i < segs; i++) {
+          const t0 = i / segs;
+          const t1 = (i + 1) / segs;
+          const p0 = pts[i];
+          const p1 = pts[i + 1];
+          const c0 = colA.clone().lerp(colB, t0);
+          const c1 = colA.clone().lerp(colB, t1);
+          linePos[li * 3] = p0.x; linePos[li * 3 + 1] = p0.y; linePos[li * 3 + 2] = p0.z;
+          lineCol[li * 3] = c0.r; lineCol[li * 3 + 1] = c0.g; lineCol[li * 3 + 2] = c0.b;
+          lineProg[li] = t0; linePhase[li] = phase; li += 1;
+          linePos[li * 3] = p1.x; linePos[li * 3 + 1] = p1.y; linePos[li * 3 + 2] = p1.z;
+          lineCol[li * 3] = c1.r; lineCol[li * 3 + 1] = c1.g; lineCol[li * 3 + 2] = c1.b;
+          lineProg[li] = t1; linePhase[li] = phase; li += 1;
+        }
+      };
+      pushCurve(arcCurveA, cMW, cM31, 0.0);
+      pushCurve(arcCurveB, cM31, cMW, 2.4);
+      const lGeom = new THREE.BufferGeometry();
+      lGeom.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
+      lGeom.setAttribute('color', new THREE.BufferAttribute(lineCol, 3));
+      lGeom.setAttribute('aProg', new THREE.BufferAttribute(lineProg, 1));
+      lGeom.setAttribute('aPhase', new THREE.BufferAttribute(linePhase, 1));
+      tidalArcLines = new THREE.LineSegments(lGeom, makeCosmicFilamentMaterial());
+      group.add(tidalArcLines);
+
+      // Luminous drifting tidal particles flowing along both approach arcs toward the shared barycenter
+      const rngTide = mulberry32(31045);
+      const pCount = 160;
+      const tPos = new Float32Array(pCount * 3);
+      const tCol = new Float32Array(pCount * 3);
+      const tSize = new Float32Array(pCount);
+      const tAlpha = new Float32Array(pCount);
+      const tPhase = new Float32Array(pCount);
+      const baseMeta: Array<{ u: number; speed: number; curveIdx: number; off: THREE.Vector3 }> = [];
+      for (let i = 0; i < pCount; i++) {
+        const curveIdx = i % 2;
+        const curve = curveIdx === 0 ? arcCurveA : arcCurveB;
+        const u = rngTide();
+        const speed = 0.045 + rngTide() * 0.04;
+        const spread = 0.8 + rngTide() * 2.1;
+        const ang = rngTide() * Math.PI * 2;
+        const off = new THREE.Vector3(Math.cos(ang) * spread, (rngTide() - 0.5) * spread * 0.7, Math.sin(ang) * spread);
+        const pt = curve.getPoint(u).add(off);
+        tPos[i * 3] = pt.x; tPos[i * 3 + 1] = pt.y; tPos[i * 3 + 2] = pt.z;
+        const col = (curveIdx === 0 ? cMW : cM31).clone().lerp(curveIdx === 0 ? cM31 : cMW, u);
+        tCol[i * 3] = col.r; tCol[i * 3 + 1] = col.g; tCol[i * 3 + 2] = col.b;
+        tSize[i] = 1.0 + rngTide() * 1.45;
+        tAlpha[i] = 0.34 + rngTide() * 0.42;
+        tPhase[i] = rngTide() * Math.PI * 2;
+        baseMeta.push({ u, speed, curveIdx, off });
+      }
+      const pGeom = new THREE.BufferGeometry();
+      pGeom.setAttribute('position', new THREE.BufferAttribute(tPos, 3));
+      pGeom.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
+      pGeom.setAttribute('aSize', new THREE.BufferAttribute(tSize, 1));
+      pGeom.setAttribute('aAlpha', new THREE.BufferAttribute(tAlpha, 1));
+      pGeom.setAttribute('aPhase', new THREE.BufferAttribute(tPhase, 1));
+      tidalArcPts = new THREE.Points(pGeom, makeCosmicWebPointMaterial());
+      tidalArcPts.userData.tidalCurves = [arcCurveA, arcCurveB];
+      tidalArcPts.userData.tidalMeta = baseMeta;
+      group.add(tidalArcPts);
+    }
     const lgFocus = m31Pin ? m31Pin.pos.clone().multiplyScalar(0.46) : new THREE.Vector3(0, 6, 0);
-    return { group, pins, camOffset: new THREE.Vector3(70, 34, 74), focus: lgFocus, twinkleSprites, galaxies, cmbGroup, webPts, webFilaments };
+    return { group, pins, camOffset: new THREE.Vector3(70, 34, 74), focus: lgFocus, twinkleSprites, galaxies, cmbGroup, webPts, webFilaments, tidalArcPts, tidalArcLines };
   }
 
   // Observable Universe CMB horizon (46.5 Gly / 465 亿光年): Planck-style fluctuation sphere + Fresnel rim (zero wireframe!)
@@ -1006,7 +1098,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     ));
     pins.push({ id: item.id, pos: v, distLy: item.distLy });
   }
-  return { group, pins, camOffset: new THREE.Vector3(62, 42, 128), focus: new THREE.Vector3(0, 0, 0), twinkleSprites, galaxies, cmbGroup, webPts, webFilaments };
+  return { group, pins, camOffset: new THREE.Vector3(62, 42, 128), focus: new THREE.Vector3(0, 0, 0), twinkleSprites, galaxies, cmbGroup, webPts, webFilaments, tidalArcPts, tidalArcLines };
 }
 
 export function mountCosmic3D(
@@ -1426,6 +1518,7 @@ export function mountCosmic3D(
   }
 
   const tmpWorld = new THREE.Vector3();
+  const tmpArcPt = new THREE.Vector3();
   function advanceDeep(dt: number) {
     simTime += dt;
     backdrop.rotation.y = simTime * 0.008;
@@ -1465,6 +1558,30 @@ export function mountCosmic3D(
       current.webFilaments.rotation.x = Math.sin(simTime * 0.11) * 0.03;
       const fMat = current.webFilaments.material as THREE.ShaderMaterial;
       if ('uTime' in fMat.uniforms) fMat.uniforms.uTime.value = simTime;
+    }
+    if (current.tidalArcLines) {
+      const tfMat = current.tidalArcLines.material as THREE.ShaderMaterial;
+      if ('uTime' in tfMat.uniforms) tfMat.uniforms.uTime.value = simTime;
+    }
+    if (current.tidalArcPts) {
+      const tpMat = current.tidalArcPts.material as THREE.ShaderMaterial;
+      if ('uTime' in tpMat.uniforms) tpMat.uniforms.uTime.value = simTime;
+      const curves = current.tidalArcPts.userData.tidalCurves as THREE.QuadraticBezierCurve3[] | undefined;
+      const meta = current.tidalArcPts.userData.tidalMeta as Array<{ u: number; speed: number; curveIdx: number; off: THREE.Vector3 }> | undefined;
+      if (curves && meta) {
+        const posAttr = current.tidalArcPts.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const arr = posAttr.array as Float32Array;
+        for (let i = 0; i < meta.length; i++) {
+          const m = meta[i];
+          const u = (m.u + simTime * m.speed) % 1.0;
+          curves[m.curveIdx].getPoint(u, tmpArcPt);
+          const env = Math.sin(u * Math.PI);
+          arr[i * 3] = tmpArcPt.x + m.off.x * env;
+          arr[i * 3 + 1] = tmpArcPt.y + m.off.y * env;
+          arr[i * 3 + 2] = tmpArcPt.z + m.off.z * env;
+        }
+        posAttr.needsUpdate = true;
+      }
     }
   }
 
