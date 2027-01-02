@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   createTogglePrefs,
   formatClockLine,
@@ -303,5 +305,15 @@ describe('setPressed and runKeyAction', () => {
     expect(resolveFocusTarget(inside, container, fallback)).toBe(fallback);
     expect(resolveFocusTarget(detached, container, fallback)).toBe(fallback);
     expect(resolveFocusTarget(null, container, fallback)).toBe(fallback);
+  });
+
+  it('uses scroll-allowing focus() on app.ts Escape/close focus-return paths', () => {
+    const src = readFileSync(resolve('src/ui/app.ts'), 'utf8');
+    expect(src).not.toContain('focusQuiet(helpBtn)');
+    expect(src).not.toContain('focusQuiet(elConsoleBtn)');
+    expect(src).not.toContain('focusQuiet(target)');
+    expect(src).not.toContain('focusQuiet(lunar.open)');
+    expect(src).not.toContain('focusQuiet(siteToggle)');
+    expect(src).not.toContain("focusQuiet(more.querySelector('summary'))");
   });
 });

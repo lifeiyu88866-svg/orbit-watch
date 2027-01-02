@@ -1886,7 +1886,7 @@ export async function startApp(): Promise<void> {
     if (event.key === 'Escape' && more.open) {
       event.preventDefault();
       more.open = false;
-      focusQuiet(more.querySelector('summary'));
+      more.querySelector('summary')?.focus();
     }
   });
 
@@ -2204,7 +2204,7 @@ export async function startApp(): Promise<void> {
   const exitLunar = () => {
     if (lunarMode() === 'globe') return;
     showLunar('globe');
-    focusQuiet(lunar.open);
+    lunar.open.focus();
   };
   onClick(lunar.exit, exitLunar);
   for (const mode of ['pair', 'orbit', 'moon'] as const) onClick(lunar[mode], () => showLunar(mode));
@@ -2247,7 +2247,7 @@ export async function startApp(): Promise<void> {
     if (elConsolePanel.hidden) return;
     elConsolePanel.hidden = true;
     setExpanded(elConsoleBtn, false);
-    focusQuiet(elConsoleBtn);
+    elConsoleBtn.focus();
   };
   let stationOpener: HTMLElement | null = null;
   let activeStationId: number | null = null;
@@ -2259,7 +2259,7 @@ export async function startApp(): Promise<void> {
     stationOpener = null;
     if (!restoreFocus) return;
     const target = resolveFocusTarget(opener, elStationCard, elStationsBtn);
-    focusQuiet(target);
+    target?.focus();
   };
   onClick(helpBtn, () => toggleHelp());
   onClick(helpClose, () => toggleHelp(false));
@@ -2340,7 +2340,7 @@ export async function startApp(): Promise<void> {
       if (escapeTarget === 'more') {
         event.preventDefault();
         more.open = false;
-        focusQuiet(more.querySelector('summary'));
+        more.querySelector('summary')?.focus();
         return;
       }
       if (escapeTarget === 'station') {
@@ -2354,7 +2354,8 @@ export async function startApp(): Promise<void> {
           guide.hidden = true;
           earth?.clearMoonSite();
           paintLunar();
-          focusQuiet(siteToggle);
+          siteToggle.focus();
+          siteToggle.scrollIntoView({ block: 'nearest' });
         } else {
           exitLunar();
         }
