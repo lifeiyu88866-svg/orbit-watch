@@ -43,7 +43,7 @@ describe('permanent security regression guards', () => {
     const windowOpenHits: string[] = [];
     for (const file of walkSourceFiles(path.join(ROOT, 'src'))) {
       const content = stripComments(fs.readFileSync(file, 'utf8'));
-      const relPath = path.relative(ROOT, file);
+      const relPath = path.relative(ROOT, file).replace(/\\/g, '/');
       if (/\bwindow\.open\s*\(/.test(content)) windowOpenHits.push(relPath);
       if (/\.target\s*=\s*['"]_blank['"]|setAttribute\(\s*['"]target['"]\s*,\s*['"]_blank['"]\s*\)/.test(content)) {
         blankFiles.push(relPath);
@@ -74,7 +74,7 @@ describe('permanent security regression guards', () => {
     const hits: string[] = [];
     for (const file of walkSourceFiles(path.join(ROOT, 'src'))) {
       const content = stripComments(fs.readFileSync(file, 'utf8'));
-      if (SRC_DANGEROUS_SINK_RE.test(content)) hits.push(path.relative(ROOT, file));
+      if (SRC_DANGEROUS_SINK_RE.test(content)) hits.push(path.relative(ROOT, file).replace(/\\/g, '/'));
     }
     expect(hits).toEqual([]);
   });
@@ -88,7 +88,7 @@ describe('permanent security regression guards', () => {
     const hits: string[] = [];
     for (const file of files) {
       const content = stripComments(fs.readFileSync(file, 'utf8'));
-      if (RUNTIME_DANGEROUS_SINK_RE.test(content)) hits.push(path.relative(ROOT, file));
+      if (RUNTIME_DANGEROUS_SINK_RE.test(content)) hits.push(path.relative(ROOT, file).replace(/\\/g, '/'));
     }
     expect(hits).toEqual([]);
   });
