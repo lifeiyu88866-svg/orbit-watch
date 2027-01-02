@@ -16,10 +16,47 @@ function walkSourceFiles(dir: string): string[] {
 }
 
 function stripComments(source: string): string {
-  return source.replace(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/.*$/gm, (_m, str) => str ?? '');
+  return source.replace(
+    /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|(?:[=(:,[!&|?;{}]|\breturn|\btypeof|\bcase)\s*\/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n])+\/[dgimsuvy]*)|\/\*[\s\S]*?\*\/|\/\/.*$/gm,
+    (_m, keep) => keep ?? '',
+  );
 }
 
+const SRC_DANGEROUS_SINK_RE = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new\s+Function\b/;
+const RUNTIME_DANGEROUS_SINK_RE = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new\s+Function\b|child_process|\bexecSync\s*\(|\bspawn(?:Sync)?\s*\(|\bexecFile(?:Sync)?\s*\(|(?<![.\w])exec\s*\(|\bvm\.runIn|\bimportScripts\s*\(|\bexecuteJavaScript\s*\(/;
+
 describe('permanent security regression guards', () => {
+  it('detects dangerous sinks after URL literals and ignores comments and RegExp.exec()', () => {
+    expect(SRC_DANGEROUS_SINK_RE.test(stripComments('const u = "https://example.com"; eval("1");'))).toBe(true);
+    expect(SRC_DANGEROUS_SINK_RE.test(stripComments('const u = `https://example.com`; document.write("x");'))).toBe(true);
+    expect(SRC_DANGEROUS_SINK_RE.test(stripComments('// eval("commented")\n/* new Function("return 1") */\nconst ok = 1;'))).toBe(false);
+    expect(SRC_DANGEROUS_SINK_RE.test(stripComments('const r = /https:\\/\\//; eval("1");'))).toBe(true);
+    expect(SRC_DANGEROUS_SINK_RE.test(stripComments('const x = a / b / c; // eval("1")'))).toBe(false);
+    expect(RUNTIME_DANGEROUS_SINK_RE.test(stripComments('const m = /^abc/.exec("abc");'))).toBe(false);
+    expect(RUNTIME_DANGEROUS_SINK_RE.test(stripComments('const u = "https://example.com"; exec("ls");'))).toBe(true);
+    expect(RUNTIME_DANGEROUS_SINK_RE.test(stripComments('const u = "https://example.com"; // exec("ls")'))).toBe(false);
+  });
+
+  it('ensures dynamic target="_blank" assignments in src/ set noopener noreferrer and no window.open() is used', () => {
+    const blankFiles: string[] = [];
+    const missingRel: string[] = [];
+    const windowOpenHits: string[] = [];
+    for (const file of walkSourceFiles(path.join(ROOT, 'src'))) {
+      const content = stripComments(fs.readFileSync(file, 'utf8'));
+      const relPath = path.relative(ROOT, file);
+      if (/\bwindow\.open\s*\(/.test(content)) windowOpenHits.push(relPath);
+      if (/\.target\s*=\s*['"]_blank['"]|setAttribute\(\s*['"]target['"]\s*,\s*['"]_blank['"]\s*\)/.test(content)) {
+        blankFiles.push(relPath);
+        const hasRel = /\.rel\s*=\s*['"]([^'"]*)['"]|setAttribute\(\s*['"]rel['"]\s*,\s*['"]([^'"]*)['"]\s*\)/.exec(content);
+        const tokens = new Set((hasRel?.[1] ?? hasRel?.[2] ?? '').toLowerCase().split(/\s+/).filter(Boolean));
+        if (!tokens.has('noopener') || !tokens.has('noreferrer')) missingRel.push(relPath);
+      }
+    }
+    expect(windowOpenHits).toEqual([]);
+    expect(blankFiles).toContain('src/ui/surface-imagery.ts');
+    expect(missingRel).toEqual([]);
+  });
+
   it('ensures every target="_blank" anchor in index.html includes rel tokens noopener and noreferrer', () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     const anchors = [...html.matchAll(/<a\b[^>]*>/gi)].map((m) => m[0]);
@@ -34,17 +71,15 @@ describe('permanent security regression guards', () => {
   });
 
   it('keeps src/ free of raw HTML injection and dynamic code execution sinks', () => {
-    const pattern = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new\s+Function\b/;
     const hits: string[] = [];
     for (const file of walkSourceFiles(path.join(ROOT, 'src'))) {
       const content = stripComments(fs.readFileSync(file, 'utf8'));
-      if (pattern.test(content)) hits.push(path.relative(ROOT, file));
+      if (SRC_DANGEROUS_SINK_RE.test(content)) hits.push(path.relative(ROOT, file));
     }
     expect(hits).toEqual([]);
   });
 
   it('keeps server/, electron/, and src/sw.js free of dynamic exec, shell, and injection sinks', () => {
-    const pattern = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new\s+Function\b|child_process|\bexecSync\s*\(|\bspawn(?:Sync)?\s*\(|\bexecFile(?:Sync)?\s*\(|(?<![.\w])exec\s*\(|\bvm\.runIn|\bimportScripts\s*\(|\bexecuteJavaScript\s*\(/;
     const files = [
       ...walkSourceFiles(path.join(ROOT, 'server')),
       ...walkSourceFiles(path.join(ROOT, 'electron')),
@@ -53,7 +88,7 @@ describe('permanent security regression guards', () => {
     const hits: string[] = [];
     for (const file of files) {
       const content = stripComments(fs.readFileSync(file, 'utf8'));
-      if (pattern.test(content)) hits.push(path.relative(ROOT, file));
+      if (RUNTIME_DANGEROUS_SINK_RE.test(content)) hits.push(path.relative(ROOT, file));
     }
     expect(hits).toEqual([]);
   });

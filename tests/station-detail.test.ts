@@ -78,10 +78,17 @@ describe('ground station details', () => {
       [2, 'BadLat', 91, 0, 0, 'Online'],
       [3, 'BadLon', 0, 181, 0, 'Online'],
       [4, 'NaNCoord', Number.NaN, 0, 0, 'Online'],
+      [null, 'NullId', 0, 0, 0, 'Online'],
+      ['', 'EmptyId', 0, 0, 0, 'Online'],
+      [false, 'BoolId', 0, 0, 0, 'Online'],
+      [6, 'InfAlt', 10, 20, Number.POSITIVE_INFINITY, 'Online'],
       { id: 5, name: 'Obj', lat: -90, lng: 180, altitude: 'n/a', status: 'Offline' },
+      { id: 7, name: 'NaNAlt', lat: 10, lng: 20, altitude: Number.NaN, status: 'Online' },
       null,
     ]);
-    expect(parsed.map((s) => s.id)).toEqual([1, 5]);
+    expect(parsed.map((s) => s.id)).toEqual([1, 6, 5, 7]);
     expect(parsed[1].altM).toBeNull();
+    expect(parsed[2].altM).toBeNull();
+    expect(parsed[3].altM).toBeNull();
   });
 });

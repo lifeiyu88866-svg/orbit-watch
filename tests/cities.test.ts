@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createCityLoader, loadCityIndexInWorker, resolveLocal, suggestCities } from '../src/data/cities';
+import { citiesFromDocument, createCityLoader, loadCityIndexInWorker, resolveLocal, suggestCities } from '../src/data/cities';
+import { searchNominatim } from '../src/data/celestrak';
 import { shouldLoadSpacecraftModel } from '../src/scene/earth';
 import { formatInstant } from '../src/ui/format';
 import { loadCityIndex } from './helpers';
@@ -184,5 +185,33 @@ describe('GeoNames city resolution', () => {
     expect(shouldLoadSpacecraftModel(true, false)).toBe(true);
     expect(shouldLoadSpacecraftModel(false, true)).toBe(true);
     expect(shouldLoadSpacecraftModel(true, true)).toBe(true);
+  });
+
+  it('rejects null/empty/boolean IDs and out-of-range coordinates in city and Nominatim parsing', async () => {
+    const parsed = citiesFromDocument({
+      cities: [
+        [1, 'Valid', 'Valid', 'US', 90, -180, 1000, 'UTC', 0, []],
+        [null, 'NullId', 'NullId', 'US', 0, 0, 0, 'UTC', 0, []],
+        ['', 'EmptyId', 'EmptyId', 'US', 0, 0, 0, 'UTC', 0, []],
+        [2, 'BadLat', 'BadLat', 'US', 91, 0, 0, 'UTC', 0, []],
+        [3, 'NullLon', 'NullLon', 'US', 10, null, 0, 'UTC', 0, []],
+      ],
+    });
+    expect(parsed.cities.map((c) => c.id)).toEqual([1]);
+    expect(citiesFromDocument({ cities: null as unknown as unknown[] }).cities).toEqual([]);
+
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => [
+        { display_name: 'OK', lat: '1.29', lon: '103.85', osm_id: 10 },
+        { display_name: 'NullLat', lat: null, lon: '10', osm_id: 11 },
+        { display_name: 'EmptyLon', lat: '10', lon: '', osm_id: 12 },
+        { display_name: 'OutLat', lat: '95', lon: '10', osm_id: 13 },
+        { display_name: 'OutLon', lat: '10', lon: '185', osm_id: 14 },
+      ],
+    })));
+    const places = await searchNominatim('singapore');
+    expect(places.map((p) => p.label)).toEqual(['OK']);
   });
 });

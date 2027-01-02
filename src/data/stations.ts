@@ -81,37 +81,45 @@ export function formatStationRowLabel(station: Pick<GroundStation, 'name' | 'id'
   return `${station.name || 'Unknown'} · ${station.id} · ${station.status || 'Unknown'}`;
 }
 
+function finiteNum(raw: unknown): number | null {
+  if (raw === null || raw === '' || typeof raw === 'boolean') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
 export function stationsFromRows(rows: unknown[]): GroundStation[] {
   const stations: GroundStation[] = [];
   for (const row of rows) {
     if (Array.isArray(row)) {
       const [id, name, lat, lon, alt, status] = row;
-      const latN = Number(lat);
-      const lonN = Number(lon);
-      if (!Number.isFinite(Number(id)) || !Number.isFinite(latN) || !Number.isFinite(lonN)) continue;
+      const idN = finiteNum(id);
+      const latN = finiteNum(lat);
+      const lonN = finiteNum(lon);
+      if (idN === null || latN === null || lonN === null) continue;
       if (latN < -90 || latN > 90 || lonN < -180 || lonN > 180) continue;
       stations.push({
-        id: Number(id),
+        id: idN,
         name: typeof name === 'string' ? name : '',
         lat: latN,
         lon: lonN,
-        altM: typeof alt === 'number' ? alt : null,
+        altM: typeof alt === 'number' && Number.isFinite(alt) ? alt : null,
         status: typeof status === 'string' ? status : '',
       });
       continue;
     }
     if (!row || typeof row !== 'object') continue;
     const record = row as { id?: unknown; name?: unknown; lat?: unknown; lng?: unknown; altitude?: unknown; status?: unknown };
-    const latN = Number(record.lat);
-    const lonN = Number(record.lng);
-    if (!Number.isFinite(Number(record.id)) || !Number.isFinite(latN) || !Number.isFinite(lonN)) continue;
+    const idN = finiteNum(record.id);
+    const latN = finiteNum(record.lat);
+    const lonN = finiteNum(record.lng);
+    if (idN === null || latN === null || lonN === null) continue;
     if (latN < -90 || latN > 90 || lonN < -180 || lonN > 180) continue;
     stations.push({
-      id: Number(record.id),
+      id: idN,
       name: typeof record.name === 'string' ? record.name : '',
       lat: latN,
       lon: lonN,
-      altM: typeof record.altitude === 'number' ? record.altitude : null,
+      altM: typeof record.altitude === 'number' && Number.isFinite(record.altitude) ? record.altitude : null,
       status: typeof record.status === 'string' ? record.status : '',
     });
   }
@@ -125,7 +133,7 @@ async function readBundled(): Promise<StationLoad> {
   }
   const doc = (await response.json()) as StationFile;
   return {
-    stations: stationsFromRows(doc.stations ?? []),
+    stations: stationsFromRows(Array.isArray(doc.stations) ? doc.stations : []),
     origin: 'bundled',
     retrieved: doc.retrieved ?? null,
     source: doc.source ?? SOURCE,

@@ -7,13 +7,19 @@ export interface IpLocation {
   lon: number;
 }
 
+function finiteCoord(raw: unknown, maxAbs: number): number | null {
+  if (raw === null || raw === '' || typeof raw === 'boolean') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && Math.abs(n) <= maxAbs ? n : null;
+}
+
 /** Parse an ipwho.is response; null when unusable. */
 export function parseIpWho(doc: unknown): IpLocation | null {
   const d = doc as Record<string, unknown> | null;
   if (!d || d.success !== true || typeof d.ip !== 'string') return null;
-  const lat = Number(d.latitude);
-  const lon = Number(d.longitude);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const lat = finiteCoord(d.latitude, 90);
+  const lon = finiteCoord(d.longitude, 180);
+  if (lat === null || lon === null) return null;
   return {
     ip: d.ip,
     city: String(d.city ?? ''),
@@ -28,9 +34,9 @@ export function parseIpWho(doc: unknown): IpLocation | null {
 export function parseIpApi(doc: unknown): IpLocation | null {
   const d = doc as Record<string, unknown> | null;
   if (!d || d.error || typeof d.ip !== 'string') return null;
-  const lat = Number(d.latitude);
-  const lon = Number(d.longitude);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const lat = finiteCoord(d.latitude, 90);
+  const lon = finiteCoord(d.longitude, 180);
+  if (lat === null || lon === null) return null;
   return {
     ip: d.ip,
     city: String(d.city ?? ''),

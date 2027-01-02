@@ -41,9 +41,18 @@ function cityFromRow(row: unknown): City | null {
   if (!Array.isArray(row) || row.length < 10) return null;
   const [id, name, ascii, country, lat, lon, pop, tz, elev, aliases] = row;
   if (typeof name !== 'string' || typeof country !== 'string' || typeof tz !== 'string') return null;
+  if (
+    id === null || id === '' || typeof id === 'boolean' ||
+    lat === null || lat === '' || typeof lat === 'boolean' ||
+    lon === null || lon === '' || typeof lon === 'boolean'
+  ) return null;
   const latN = Number(lat);
   const lonN = Number(lon);
-  if (!Number.isFinite(Number(id)) || !Number.isFinite(latN) || !Number.isFinite(lonN)) return null;
+  if (
+    !Number.isFinite(Number(id)) ||
+    !Number.isFinite(latN) || Math.abs(latN) > 90 ||
+    !Number.isFinite(lonN) || Math.abs(lonN) > 180
+  ) return null;
   return {
     id: Number(id),
     name,
@@ -60,7 +69,7 @@ function cityFromRow(row: unknown): City | null {
 
 export function citiesFromDocument(doc: CityFile): { cities: City[]; retrieved: string; url: string } {
   const cities: City[] = [];
-  for (const row of doc.cities) {
+  for (const row of Array.isArray(doc.cities) ? doc.cities : []) {
     const city = cityFromRow(row);
     if (city) cities.push(city);
   }
