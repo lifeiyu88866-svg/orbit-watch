@@ -62,6 +62,8 @@ export const MODELS = [
   { id: 'tess', en: 'TESS (Exoplanet Hunter)', zh: '凌日系外行星巡天卫星（TESS）', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'aqua', en: 'Aqua (EOS PM-1)', zh: '阿卡号（Aqua 水循环卫星）', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'aura', en: 'Aura (EOS CH-1)', zh: '奥拉号（Aura 大气化学卫星）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'tdrs', en: 'TDRS (Data Relay Satellite)', zh: '跟踪与数据中继卫星（TDRS）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'landsat45', en: 'Landsat 4/5 (Earth Observation)', zh: '陆地卫星 4/5 号（Landsat）', kind: 'deep-space', metresPerUnit: 1 },
 ] as const satisfies readonly ModelInfo[];
 
 export type ModelId = typeof MODELS[number]['id'];
