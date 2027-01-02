@@ -91,4 +91,16 @@ it('exports a name only for catalog cities, without changing site identity or th
       expect(ics).toContain('UID:' + ids({})[0] + '\r\n');
     }
   }
+  const custom = Object.freeze({ ...site, kind: 'coords' as const });
+  const enLabel = 'Custom observing site';
+  for (const lang of ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const) {
+    const ics = passesToIcs({ ...args, site: custom, lang }).replaceAll('\r\n ', '');
+    const summary = ics.match(/^SUMMARY:ISS pass over (.+)$/m)?.[1] ?? '';
+    expect(summary.length).toBeGreaterThan(0);
+    expect(summary).not.toContain('Singapore');
+    expect(summary).not.toMatch(/  /);
+    if (lang === 'en') expect(summary).toBe(enLabel);
+    else expect(summary).not.toBe(enLabel);
+    if (lang !== 'zh' && lang !== 'ja') expect(summary).not.toMatch(/\p{Script=Han}/u);
+  }
 });

@@ -37,5 +37,17 @@ describe('prefs export/import', () => {
     expect(formatPrefsError('version', 'zh')).toContain('版本无效');
     expect(formatPrefsError('file', 'en')).toContain('not an ORBIT WATCH');
     expect(formatPrefsError('read', 'zh')).toContain('无法读取');
+    const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const;
+    for (const reason of ['file', 'version', 'read'] as const) {
+      const en = formatPrefsError(reason, 'en');
+      expect(formatPrefsError(reason, 'xx')).toBe(en);
+      for (const lang of langs) {
+        const msg = formatPrefsError(reason, lang);
+        expect(msg.trim().length).toBeGreaterThan(0);
+        expect(msg).not.toMatch(/  /);
+        if (lang !== 'en') expect(msg).not.toBe(en);
+        if (lang !== 'zh' && lang !== 'ja') expect(msg).not.toMatch(/\p{Script=Han}/u);
+      }
+    }
   });
 });

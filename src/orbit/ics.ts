@@ -1,6 +1,17 @@
 import type { Lang } from '../i18n';
 import type { Pass } from '../types';
 
+const CUSTOM_SITE_LABELS: Record<Lang, string> = {
+  en: 'Custom observing site',
+  zh: '自定义观测地点',
+  ja: 'カスタム観測地点',
+  ko: '사용자 지정 관측 위치',
+  ru: 'Пользовательская точка наблюдения',
+  es: 'Lugar de observación personalizado',
+  pt: 'Local de observação personalizado',
+  fr: 'Site d’observation personnalisé',
+};
+
 function stamp(ms: number): string {
   return new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 }
@@ -62,7 +73,7 @@ export function passesToIcs(args: {
   ];
   // Only a catalog city has a public label. Unknown sources stay private too.
   const label = args.site.kind === 'city' ? args.site.label
-    : args.lang === 'zh' ? '自定义观测地点' : 'Custom observing site';
+    : (CUSTOM_SITE_LABELS[args.lang ?? 'en'] ?? CUSTOM_SITE_LABELS.en);
   const seen = new Set<string>();
   for (const pass of args.passes) {
     if (pass.riseMs == null || pass.setMs == null || !Number.isFinite(pass.riseMs) || !Number.isFinite(pass.setMs)) continue;

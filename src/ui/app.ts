@@ -68,7 +68,6 @@ import {
   RADAR_STALE_MS,
   createIdleScheduler,
   createLatestSlot,
-  createLazyLoader,
   createRetryGate,
   loadChartsModule,
   loadCompareModule,
@@ -2959,7 +2958,7 @@ export async function startApp(): Promise<void> {
     covered = false;
     paintList();
     paintBanner();
-    ensureSatcat();
+    ensureSatcat(true);
     schedulePasses();
     tonight.catalogReady();
   });
@@ -3107,7 +3106,9 @@ export async function startApp(): Promise<void> {
     if (!satcatFailed && (satcatFor !== entry.noradId || satcatState === 'idle')) {
       els.libraryStatus.textContent = 'SATCAT…';
     } else if (satcatState === 'unavailable') {
-      els.libraryStatus.textContent = `CelesTrak SATCAT unavailable. ${satcatFailed ? moduleFail('libraryTitle') : (satcatError ?? '')} OMM fields above are from the element set.`;
+      els.libraryStatus.textContent = satcatFailed
+        ? moduleFail('libraryTitle')
+        : `CelesTrak SATCAT unavailable. ${satcatError ?? ''} OMM fields above are from the element set.`;
     } else {
       els.libraryStatus.textContent = 'CelesTrak SATCAT · live';
     }
@@ -3117,24 +3118,12 @@ export async function startApp(): Promise<void> {
     }
   };
 
-  let launchSitesLoaded = false;
-  const loadLaunchSitesCached = createLazyLoader(() => loadLibraryModule().then(({ loadLaunchSites }) => loadLaunchSites()));
-  const ensureLaunchSites = () => {
-    if (launchSitesLoaded) return;
-    void loadLaunchSitesCached()
-      .then((sites) => {
-        launchSitesLoaded = true;
-        if (disposed) return;
-        launchSites = sites;
-        paintLibrary();
-      })
-      .catch(() => {});
-  };
+  let launchSitesStarted = false;
 
-  const ensureSatcat = () => {
+  const ensureSatcat = (auto = false) => {
     const id = selectedId;
     if (!id) return;
-    ensureLaunchSites();
+    if (auto && satcatFailed) return;
     if (satcatFor === id) {
       paintLibrary();
       return;
@@ -3144,9 +3133,19 @@ export async function startApp(): Promise<void> {
     satcatState = 'idle';
     satcatFailed = false;
     paintLibrary();
-    void loadLibraryModule().then(({ fetchSatcat, formatOmmFields, formatSatcatFields }) => {
+    void loadLibraryModule().then(({ fetchSatcat, formatOmmFields, formatSatcatFields, loadLaunchSites }) => {
       formatOmmFieldsFn = formatOmmFields;
       formatSatcatFieldsFn = formatSatcatFields;
+      if (!launchSitesStarted) {
+        launchSitesStarted = true;
+        void loadLaunchSites()
+          .then((sites) => {
+            if (disposed) return;
+            launchSites = sites;
+            paintLibrary();
+          })
+          .catch(() => { launchSitesStarted = false; });
+      }
       if (satcatFor === id) paintLibrary();
       return fetchSatcat(id);
     }).then((result) => {
@@ -3636,5 +3635,5 @@ export async function startApp(): Promise<void> {
   scheduleIdle(() => ensureLunarSystem(), 1500);
   scheduleIdle(() => void ensureCities(), 2500);
   scheduleIdle(() => void paintIp(), 2500);
-  scheduleIdle(() => ensureSatcat(), 2500);
+  scheduleIdle(() => ensureSatcat(true), 2500);
 }
