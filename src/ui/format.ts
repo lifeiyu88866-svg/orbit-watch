@@ -5,19 +5,27 @@ export function formatNumber(value: number, digits: number): string {
   return value.toFixed(digits);
 }
 
+const LATIN_DURATION: readonly [string, string, string, string] = [' h', ' min', ' s', ' '];
+const DURATION_UNITS: Record<Lang, readonly [string, string, string, string]> = {
+  en: ['h', 'm', 's', ' '],
+  zh: ['小时', '分', '秒', ''],
+  ja: ['時間', '分', '秒', ''],
+  ko: ['시간', '분', '초', ' '],
+  ru: [' ч', ' мин', ' с', ' '],
+  es: LATIN_DURATION,
+  pt: LATIN_DURATION,
+  fr: LATIN_DURATION,
+};
+
 export function formatDuration(seconds: number, lang: Lang): string {
   const total = Math.max(0, Math.round(seconds));
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const secs = total % 60;
-  if (lang === 'zh') {
-    if (hours > 0) return `${hours}小时${minutes}分${secs}秒`;
-    if (minutes > 0) return `${minutes}分${secs}秒`;
-    return `${secs}秒`;
-  }
-  if (hours > 0) return `${hours}h ${minutes}m ${secs}s`;
-  if (minutes > 0) return `${minutes}m ${secs}s`;
-  return `${secs}s`;
+  const [hu, mu, su, sep] = DURATION_UNITS[lang] ?? DURATION_UNITS.en;
+  if (hours > 0) return `${hours}${hu}${sep}${minutes}${mu}${sep}${secs}${su}`;
+  if (minutes > 0) return `${minutes}${mu}${sep}${secs}${su}`;
+  return `${secs}${su}`;
 }
 
 export function formatInstant(ms: number, timeZone: string | null): { utc: string; local: string | null } {

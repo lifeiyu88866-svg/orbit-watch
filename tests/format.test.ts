@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createTogglePrefs,
   formatClockLine,
+  formatDuration,
   nextPassInMs,
   readJsonStorage,
   readStorage,
@@ -51,6 +52,38 @@ describe('formatClockLine', () => {
     const sample = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
     const line = formatClockLine(sample, 'Jan 2');
     expect(line).toMatch(/^Jan 2 \d{2}:\d{2}:\d{2} · UTC 03:04:05$/);
+  });
+});
+
+describe('formatDuration', () => {
+  it('formats hours, minutes, and seconds across all 8 locales without altering en or zh', () => {
+    expect(formatDuration(3723, 'en')).toBe('1h 2m 3s');
+    expect(formatDuration(125, 'en')).toBe('2m 5s');
+    expect(formatDuration(9, 'en')).toBe('9s');
+    expect(formatDuration(-4, 'en')).toBe('0s');
+
+    expect(formatDuration(3723, 'zh')).toBe('1小时2分3秒');
+    expect(formatDuration(125, 'zh')).toBe('2分5秒');
+    expect(formatDuration(9, 'zh')).toBe('9秒');
+
+    expect(formatDuration(3723, 'ja')).toBe('1時間2分3秒');
+    expect(formatDuration(125, 'ja')).toBe('2分5秒');
+    expect(formatDuration(9, 'ja')).toBe('9秒');
+
+    expect(formatDuration(3723, 'ko')).toBe('1시간 2분 3초');
+    expect(formatDuration(125, 'ko')).toBe('2분 5초');
+    expect(formatDuration(9, 'ko')).toBe('9초');
+
+    expect(formatDuration(3723, 'ru')).toBe('1 ч 2 мин 3 с');
+    expect(formatDuration(125, 'ru')).toBe('2 мин 5 с');
+    expect(formatDuration(9, 'ru')).toBe('9 с');
+
+    for (const lang of ['es', 'pt', 'fr'] as const) {
+      expect(formatDuration(3723, lang)).toBe('1 h 2 min 3 s');
+      expect(formatDuration(125, lang)).toBe('2 min 5 s');
+      expect(formatDuration(9, lang)).toBe('9 s');
+      expect(formatDuration(0, lang)).toBe('0 s');
+    }
   });
 });
 

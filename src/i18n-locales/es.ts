@@ -110,6 +110,8 @@ export default {
   continuousRegion: 'Dentro de la región durante toda la ventana. La entrada y la salida no se inventan.',
   noRise: 'Ya sobre la máscara al inicio de la ventana. No se encontró la hora de salida.',
   noSet: 'Sigue sobre la máscara al final de la ventana. La puesta está fuera de esta ventana.',
+  noEnter: 'Ya dentro de la región al inicio de la ventana. No se encontró la hora de entrada.',
+  noLeave: 'Sigue dentro de la región al final de la ventana. La salida está fuera de esta ventana.',
   passAfter: 'Inicio del paso',
   local: 'Local',
   utc: 'UTC',

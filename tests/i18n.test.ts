@@ -72,9 +72,15 @@ describe('i18n tables', () => {
     }
     for (const lang of LANGS) {
       expect(translate(lang, 'continuousRegion'), `${lang}.continuousRegion distinct`).not.toBe(translate(lang, 'continuous'));
+      expect(translate(lang, 'noEnter'), `${lang}.noEnter distinct`).not.toBe(translate(lang, 'noRise'));
+      expect(translate(lang, 'noLeave'), `${lang}.noLeave distinct`).not.toBe(translate(lang, 'noSet'));
     }
     expect(translate('en', 'continuousRegion')).toMatch(/region/i);
     expect(translate('zh', 'continuousRegion')).toContain('区域');
+    expect(translate('en', 'noEnter')).toMatch(/region.*entry/i);
+    expect(translate('en', 'noLeave')).toMatch(/region.*exit/i);
+    expect(translate('zh', 'noEnter')).toContain('区域');
+    expect(translate('zh', 'noLeave')).toContain('区域');
   });
 
   it('synchronizes aria-label for previously unlabeled form controls across en, zh, and ja', () => {

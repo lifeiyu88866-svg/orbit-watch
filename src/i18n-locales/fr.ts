@@ -110,6 +110,8 @@ export default {
   continuousRegion: 'Dans la région pendant toute la fenêtre. Entrée et sortie ne sont pas inventées.',
   noRise: 'Déjà au-dessus du masque au début de la fenêtre. Heure de lever introuvable.',
   noSet: 'Toujours au-dessus du masque à la fin de la fenêtre. Le coucher est hors fenêtre.',
+  noEnter: 'Déjà dans la région au début de la fenêtre. Heure d\'entrée introuvable.',
+  noLeave: 'Toujours dans la région à la fin de la fenêtre. La sortie est hors fenêtre.',
   passAfter: 'Début du passage',
   local: 'Locale',
   utc: 'UTC',

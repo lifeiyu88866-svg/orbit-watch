@@ -110,6 +110,8 @@ export default {
   continuousRegion: 'Dentro da região durante toda a janela. Entrada e saída não são inventadas.',
   noRise: 'Já acima da máscara no início da janela. Horário de nascer não encontrado.',
   noSet: 'Ainda acima da máscara no fim da janela. O pôr está fora desta janela.',
+  noEnter: 'Já dentro da região no início da janela. Horário de entrada não encontrado.',
+  noLeave: 'Ainda dentro da região no fim da janela. A saída está fora desta janela.',
   passAfter: 'Início da passagem',
   local: 'Local',
   utc: 'UTC',

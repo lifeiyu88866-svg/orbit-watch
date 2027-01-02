@@ -614,8 +614,8 @@ export async function startApp(): Promise<void> {
       const flags = [
         pass.inProgress ? translate(lang, 'inProgress') : '',
         pass.kind === 'continuous' ? translate(lang, sky ? 'continuous' : 'continuousRegion') : '',
-        pass.kind === 'clipped' && !pass.riseExact ? translate(lang, 'noRise') : '',
-        pass.kind === 'clipped' && !pass.setExact ? translate(lang, 'noSet') : '',
+        pass.kind === 'clipped' && !pass.riseExact ? translate(lang, sky ? 'noRise' : 'noEnter') : '',
+        pass.kind === 'clipped' && !pass.setExact ? translate(lang, sky ? 'noSet' : 'noLeave') : '',
       ].filter(Boolean);
       title.textContent = `${translate(lang, 'next')} ${index + 1}${flags.length ? ` · ${flags.join(' · ')}` : ''}`;
       card.append(title);
