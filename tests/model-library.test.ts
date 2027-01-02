@@ -9,9 +9,9 @@ import { modelViewerLabels } from '../src/ui/model-viewer';
 
 describe('the model library', () => {
   it('lists every asset once and labels named models separately from representative types', () => {
-    expect(new Set(MODELS.map((model) => model.id)).size).toBe(19);
+    expect(new Set(MODELS.map((model) => model.id)).size).toBe(21);
     expect(MODELS.filter((model) => model.kind === 'reference').map((model) => model.id)).toEqual(['iss', 'tiangong', 'hubble']);
-    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1', 'cassini', 'parker', 'juno', 'osirisrex']);
+    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1', 'cassini', 'parker', 'juno', 'osirisrex', 'perseverance', 'ingenuity']);
     expect(spacecraftModelFor(25544, 'ISS')).toBe('iss');
     expect(spacecraftModelFor(20580, 'HST')).toBe('hubble');
     expect(spacecraftModelFor(48274, 'CSS (TIANHE)')).toBe('tiangong');
@@ -77,6 +77,8 @@ describe('the model library', () => {
       ['parker', 5, 8, 30_000, 800_000, 3],
       ['juno', 18, 22, 15_000, 2_500_000, 7],
       ['osirisrex', 5.5, 7, 120_000, 3_000_000, 5],
+      ['perseverance', 2.8, 3.3, 180_000, 2_600_000, 15],
+      ['ingenuity', 0.9, 1.3, 8_000, 400_000, 6],
     ] as const) {
       const bytes = await readFile(`public/models/${id}.glb`);
       expect(bytes.byteLength, `${id}.glb Meshopt budget`).toBeLessThan(maxBytes);
@@ -115,7 +117,7 @@ describe('the model library', () => {
     }
   });
 
-  it('localizes model viewer controls and all 19 model names across 8 locales with en fallback', () => {
+  it('localizes model viewer controls and all 21 model names across 8 locales with en fallback', () => {
     const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
     const en = modelViewerLabels('en');
     expect(modelViewerLabels('xx')).toEqual(en);
@@ -139,10 +141,13 @@ describe('the model library', () => {
         expect(labels.title, `${lang}.title`).not.toBe(en.title);
         expect(labels.loading, `${lang}.loading`).not.toBe(en.loading);
         expect(labels.help, `${lang}.help`).not.toBe(en.help);
+        expect(labels.closeup, `${lang}.closeup`).not.toBe(en.closeup);
         expect(labels.names.iss, `${lang}.names.iss`).not.toBe(en.names.iss);
         expect(labels.names.earth, `${lang}.names.earth`).not.toBe(en.names.earth);
         expect(labels.names.jwst, `${lang}.names.jwst`).not.toBe(en.names.jwst);
         expect(labels.names.parker, `${lang}.names.parker`).not.toBe(en.names.parker);
+        expect(labels.names.perseverance, `${lang}.names.perseverance`).not.toBe(en.names.perseverance);
+        expect(labels.names.ingenuity, `${lang}.names.ingenuity`).not.toBe(en.names.ingenuity);
         if (!['es', 'pt', 'fr'].includes(lang)) {
           expect(labels.names.cassini, `${lang}.names.cassini`).not.toBe(en.names.cassini);
           expect(labels.names.voyager1, `${lang}.names.voyager1`).not.toBe(en.names.voyager1);

@@ -95,17 +95,44 @@ function makeLine(points: GeoPoint[], color: number, hug: boolean, opacity: numb
 
 function disposeLine(line: THREE.Line | null): void {
   if (!line) return;
-  line.geometry.dispose();
-  const material = line.material;
-  if (Array.isArray(material)) material.forEach((item) => item.dispose());
-  else material.dispose();
+  disposeMesh(line);
+}
+
+function disposeMesh(obj: { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }): void {
+  obj.geometry.dispose();
+  if (Array.isArray(obj.material)) obj.material.forEach((item) => item.dispose());
+  else obj.material.dispose();
+}
+
+function makeCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D | null } {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  return { canvas, ctx: canvas.getContext('2d') };
+}
+
+function srgbCanvasTex(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function setPtsAttrs(
+  geom: THREE.BufferGeometry,
+  pos: Float32Array,
+  col?: Float32Array | null,
+  size?: Float32Array,
+  colName = 'color',
+): THREE.BufferGeometry {
+  geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  if (col) geom.setAttribute(colName, new THREE.BufferAttribute(col, 3));
+  if (size) geom.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+  return geom;
 }
 
 function panelTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
+  const { canvas, ctx: c } = makeCanvas(256, 128);
+  const ctx = c!;
   ctx.fillStyle = '#16386e';
   ctx.fillRect(0, 0, 256, 128);
   for (let x = 0; x < 256; x += 16) {
@@ -121,16 +148,12 @@ function panelTexture(): THREE.CanvasTexture {
   ctx.strokeStyle = 'rgba(190,220,255,0.55)';
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, 254, 126);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return srgbCanvasTex(canvas);
 }
 
 function foilTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
+  const { canvas, ctx: c } = makeCanvas(128, 128);
+  const ctx = c!;
   ctx.fillStyle = '#c9932f';
   ctx.fillRect(0, 0, 128, 128);
   const rand = mulberry32(42);
@@ -146,8 +169,7 @@ function foilTexture(): THREE.CanvasTexture {
     ctx.closePath();
     ctx.fill();
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = srgbCanvasTex(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   return tex;
@@ -403,30 +425,31 @@ function buildSatelliteModel(): THREE.Group {
     map: panelTexture(), metalness: 0.55, roughness: 0.32,
     emissive: 0x14407e, emissiveIntensity: 0.95, side: THREE.DoubleSide,
   });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.95), gold);
-  group.add(body);
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.1, 0.6), darkMetal);
-  deck.position.y = 0.3;
-  group.add(deck);
-  const bus = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.75, 24), silver);
-  bus.rotation.x = Math.PI / 2;
-  bus.position.z = 0.8;
-  group.add(bus);
-  const nozzle = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.34, 24, 1, true), darkMetal);
-  nozzle.rotation.x = Math.PI / 2;
-  nozzle.position.z = -0.68;
-  group.add(nozzle);
-  const dish = new THREE.Mesh(new THREE.SphereGeometry(0.46, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.6), white);
-  dish.rotation.x = Math.PI / 2 + Math.PI;
-  dish.position.z = 1.32;
-  group.add(dish);
-  const feedArm = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 6), darkMetal);
-  feedArm.rotation.x = Math.PI / 2;
-  feedArm.position.z = 1.45;
-  group.add(feedArm);
-  const feed = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), gold);
-  feed.position.z = 1.66;
-  group.add(feed);
+  const H = Math.PI / 2;
+  const add = (
+    geom: THREE.BufferGeometry,
+    mat: THREE.Material,
+    x = 0,
+    y = 0,
+    z = 0,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+    name = '',
+  ) => {
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.position.set(x, y, z);
+    if (rx || ry || rz) mesh.rotation.set(rx, ry, rz);
+    if (name) mesh.name = name;
+    group.add(mesh);
+  };
+  add(new THREE.BoxGeometry(0.5, 0.5, 0.95), gold);
+  add(new THREE.BoxGeometry(0.56, 0.1, 0.6), darkMetal, 0, 0.3);
+  add(new THREE.CylinderGeometry(0.21, 0.24, 0.75, 24), silver, 0, 0, 0.8, H);
+  add(new THREE.ConeGeometry(0.17, 0.34, 24, 1, true), darkMetal, 0, 0, -0.68, H);
+  add(new THREE.SphereGeometry(0.46, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.6), white, 0, 0, 1.32, H + Math.PI);
+  add(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 6), darkMetal, 0, 0, 1.45, H);
+  add(new THREE.SphereGeometry(0.06, 12, 8), gold, 0, 0, 1.66);
   const trussGeom = new THREE.CylinderGeometry(0.05, 0.05, 1.15, 8);
   const braceGeom = new THREE.CylinderGeometry(0.018, 0.018, 0.34, 6);
   const panelGeom = new THREE.BoxGeometry(1.55, 0.035, 0.66);
@@ -434,130 +457,63 @@ function buildSatelliteModel(): THREE.Group {
   const radiatorGeom = new THREE.BoxGeometry(0.04, 0.72, 0.5);
   const whipGeom = new THREE.CylinderGeometry(0.008, 0.008, 0.85, 5);
   for (const side of [-1, 1]) {
-    const truss = new THREE.Mesh(trussGeom, silver);
-    truss.rotation.z = Math.PI / 2;
-    truss.position.x = side * 0.82;
-    group.add(truss);
+    add(trussGeom, silver, side * 0.82, 0, 0, 0, 0, H);
     for (let i = 0; i < 3; i += 1) {
-      const brace = new THREE.Mesh(braceGeom, darkMetal);
-      brace.rotation.z = Math.PI / 2;
-      brace.rotation.y = (i / 3) * Math.PI;
-      brace.position.x = side * (0.45 + i * 0.36);
-      group.add(brace);
+      add(braceGeom, darkMetal, side * (0.45 + i * 0.36), 0, 0, 0, (i / 3) * Math.PI, H);
     }
     for (const zOff of [-0.36, 0.36]) {
-      const panel = new THREE.Mesh(panelGeom, panelMat);
-      panel.name = 'panel';
-      panel.position.set(side * 2.15, 0, zOff);
-      group.add(panel);
-      const frame = new THREE.Mesh(frameGeom, silver);
-      frame.position.set(side * 2.15, 0, zOff + (zOff > 0 ? 0.35 : -0.35));
-      group.add(frame);
+      add(panelGeom, panelMat, side * 2.15, 0, zOff, 0, 0, 0, 'panel');
+      add(frameGeom, silver, side * 2.15, 0, zOff + (zOff > 0 ? 0.35 : -0.35));
     }
-    const radiator = new THREE.Mesh(radiatorGeom, white);
-    radiator.position.set(side * 0.34, -0.42, -0.1);
-    group.add(radiator);
-    const whip = new THREE.Mesh(whipGeom, silver);
-    whip.position.set(side * 0.22, 0.68, -0.3);
-    whip.rotation.z = side * -0.28;
-    group.add(whip);
+    add(radiatorGeom, white, side * 0.34, -0.42, -0.1);
+    add(whipGeom, silver, side * 0.22, 0.68, -0.3, 0, 0, side * -0.28);
   }
   const rcsGeom = new THREE.ConeGeometry(0.07, 0.16, 10, 1, true);
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
-      const rcs = new THREE.Mesh(rcsGeom, darkMetal);
-      rcs.position.set(sx * 0.3, sy * 0.3, -0.42);
-      rcs.rotation.x = Math.PI / 2;
-      group.add(rcs);
+      add(rcsGeom, darkMetal, sx * 0.3, sy * 0.3, -0.42, H);
     }
   }
   const ringGeom = new THREE.TorusGeometry(0.23, 0.025, 10, 28);
-  for (let i = 0; i < 3; i += 1) {
-    const ring = new THREE.Mesh(ringGeom, silver);
-    ring.position.z = 0.55 + i * 0.28;
-    group.add(ring);
-  }
+  for (let i = 0; i < 3; i += 1) add(ringGeom, silver, 0, 0, 0.55 + i * 0.28);
   // Fine detail: seams, hinges, dish rim, star tracker, nav light.
   const seamGeom = new THREE.BoxGeometry(0.515, 0.515, 0.025);
-  for (let i = 0; i < 4; i += 1) {
-    const seam = new THREE.Mesh(seamGeom, darkMetal);
-    seam.position.z = -0.36 + i * 0.24;
-    group.add(seam);
-  }
-  const dishRim = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.018, 8, 36), silver);
-  dishRim.position.z = 1.32;
-  group.add(dishRim);
-  const tracker = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.22, 12), darkMetal);
-  tracker.position.set(0.18, 0.42, 0.25);
-  tracker.rotation.z = -0.5;
-  group.add(tracker);
-  const trackerLens = new THREE.Mesh(
-    new THREE.CircleGeometry(0.055, 16),
-    new THREE.MeshBasicMaterial({ color: 0x66ccff }),
-  );
-  trackerLens.position.set(0.235, 0.515, 0.25);
-  trackerLens.rotation.x = -Math.PI / 2;
-  trackerLens.rotation.z = -0.5;
-  group.add(trackerLens);
+  for (let i = 0; i < 4; i += 1) add(seamGeom, darkMetal, 0, 0, -0.36 + i * 0.24);
+  add(new THREE.TorusGeometry(0.43, 0.018, 8, 36), silver, 0, 0, 1.32);
+  add(new THREE.CylinderGeometry(0.07, 0.09, 0.22, 12), darkMetal, 0.18, 0.42, 0.25, 0, 0, -0.5);
+  add(new THREE.CircleGeometry(0.055, 16), new THREE.MeshBasicMaterial({ color: 0x66ccff }), 0.235, 0.515, 0.25, -H, 0, -0.5);
   const hingeGeom = new THREE.CylinderGeometry(0.09, 0.09, 0.8, 14);
   const cableGeom = new THREE.CylinderGeometry(0.016, 0.016, 1.5, 6);
   const tipLightGeom = new THREE.SphereGeometry(0.045, 10, 8);
   for (const side of [-1, 1]) {
-    const hinge = new THREE.Mesh(hingeGeom, gold);
-    hinge.rotation.x = Math.PI / 2;
-    hinge.position.x = side * 1.38;
-    group.add(hinge);
-    const cable = new THREE.Mesh(cableGeom, darkMetal);
-    cable.rotation.z = Math.PI / 2;
-    cable.position.set(side * 1.15, 0.09, 0);
-    group.add(cable);
-    const tipLight = new THREE.Mesh(
-      tipLightGeom,
-      new THREE.MeshBasicMaterial({ color: side > 0 ? 0x33ff88 : 0xff4455 }),
-    );
-    tipLight.position.set(side * 2.95, 0, 0.36);
-    group.add(tipLight);
+    add(hingeGeom, gold, side * 1.38, 0, 0, H);
+    add(cableGeom, darkMetal, side * 1.15, 0.09, 0, 0, 0, H);
+    add(tipLightGeom, new THREE.MeshBasicMaterial({ color: side > 0 ? 0x33ff88 : 0xff4455 }), side * 2.95, 0, 0.36);
   }
   // More detail: panel ribs, blanket patches, phased-array tiles.
   const ribGeom = new THREE.BoxGeometry(0.03, 0.045, 0.66);
   const patchGeom = new THREE.BoxGeometry(0.02, 0.3, 0.24);
   for (const side of [-1, 1]) {
     for (const zOff of [-0.36, 0.36]) {
-      for (let i = 0; i < 5; i += 1) {
-        const rib = new THREE.Mesh(ribGeom, silver);
-        rib.position.set(side * (1.5 + i * 0.32), 0, zOff);
-        group.add(rib);
-      }
+      for (let i = 0; i < 5; i += 1) add(ribGeom, silver, side * (1.5 + i * 0.32), 0, zOff);
     }
     for (let i = 0; i < 3; i += 1) {
-      const patch = new THREE.Mesh(patchGeom, i % 2 ? white : darkMetal);
-      patch.position.set(side * 0.26, -0.05 + (i % 2) * 0.12, -0.28 + i * 0.28);
-      group.add(patch);
+      add(patchGeom, i % 2 ? white : darkMetal, side * 0.26, -0.05 + (i % 2) * 0.12, -0.28 + i * 0.28);
     }
   }
   const tileGeom = new THREE.BoxGeometry(0.13, 0.03, 0.13);
   for (let ix = 0; ix < 3; ix += 1) {
     for (let iz = 0; iz < 3; iz += 1) {
-      const tile = new THREE.Mesh(tileGeom, darkMetal);
-      tile.position.set(-0.16 + ix * 0.16, 0.37, -0.16 + iz * 0.16);
-      group.add(tile);
+      add(tileGeom, darkMetal, -0.16 + ix * 0.16, 0.37, -0.16 + iz * 0.16);
     }
   }
-  const beacon = new THREE.Mesh(
-    new THREE.SphereGeometry(0.07, 12, 8),
-    new THREE.MeshBasicMaterial({ color: 0xff4455 }),
-  );
-  beacon.name = 'beacon';
-  beacon.position.y = 0.42;
-  group.add(beacon);
+  add(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff4455 }), 0, 0.42, 0, 0, 0, 0, 'beacon');
   return group;
 }
 
 function sunSprite(): THREE.Sprite {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
+  const { canvas, ctx: c } = makeCanvas(512, 512);
+  const ctx = c!;
   const grad = ctx.createRadialGradient(256, 256, 0, 256, 256, 256);
   grad.addColorStop(0, 'rgba(255,252,235,1)');
   grad.addColorStop(0.12, 'rgba(255,236,180,0.95)');
@@ -1111,9 +1067,7 @@ export class EarthView {
       colors[i * 3 + 1] = tint * 0.9;
       colors[i * 3 + 2] = tint * (warm ? 0.82 : 1.0);
     }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const geometry = setPtsAttrs(new THREE.BufferGeometry(), positions, colors);
     return new THREE.Points(
       geometry,
       new THREE.PointsMaterial({ size: 0.11, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false }),
@@ -1236,9 +1190,7 @@ export class EarthView {
       colors[index * 3 + 1] = color.g;
       colors[index * 3 + 2] = color.b;
     }
-    this.satGeom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    this.satGeom.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
-    this.satGeom.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    setPtsAttrs(this.satGeom, positions, colors, sizes, 'aColor');
   }
 
   setLabel(which: 'iss' | 'selected', text: string | null, lat?: number, lon?: number, altKm?: number): void {
@@ -1369,9 +1321,7 @@ export class EarthView {
         colors[i * 3 + 2] = tint[2];
         sizes[i] = 0.08;
       }
-      geometry.setAttribute('position', new THREE.BufferAttribute(xyz.slice(0, count * 3), 3));
-      geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
-      geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+      setPtsAttrs(geometry, xyz.slice(0, count * 3), colors, sizes, 'aColor');
       geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
     } else if (count > 0) {
       const positions = geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -1385,10 +1335,7 @@ export class EarthView {
   setStations(stations: { id: number; lat: number; lon: number; online: boolean }[] | null): void {
     if (this.stationPoints) {
       this.scene.remove(this.stationPoints);
-      this.stationPoints.geometry.dispose();
-      const material = this.stationPoints.material;
-      if (Array.isArray(material)) material.forEach((item) => item.dispose());
-      else material.dispose();
+      disposeMesh(this.stationPoints);
       this.stationPoints = null;
     }
     this.stationIds = [];
@@ -1406,9 +1353,7 @@ export class EarthView {
       colors[index * 3 + 1] = color[1];
       colors[index * 3 + 2] = color[2];
     });
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const geometry = setPtsAttrs(new THREE.BufferGeometry(), positions, colors);
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.2);
     this.stationPoints = new THREE.Points(
       geometry,
@@ -1469,10 +1414,7 @@ export class EarthView {
     this.projectionLines = [];
     if (this.nadirPoint) {
       this.scene.remove(this.nadirPoint);
-      this.nadirPoint.geometry.dispose();
-      const material = this.nadirPoint.material;
-      if (Array.isArray(material)) material.forEach((item) => item.dispose());
-      else material.dispose();
+      disposeMesh(this.nadirPoint);
       this.nadirPoint = null;
     }
     for (const segment of segments) {
@@ -1560,9 +1502,7 @@ export class EarthView {
         colors.set([0.2 + 0.5 * p, 1, 0.45 + 0.4 * p], i * 3);
       }
     });
-    const geom = new THREE.BufferGeometry();
-    geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    if (colors) geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const geom = setPtsAttrs(new THREE.BufferGeometry(), positions, colors);
     const layer = new THREE.Points(geom, new THREE.PointsMaterial({
       size: flight ? 0.008 : quake ? 0.018 : 0.02, opacity: flight ? 0.9 : quake ? 0.95 : 0.55,
       color: flight ? 0x7fd4ff : 0xffffff, vertexColors: !!colors, transparent: true,
@@ -1792,11 +1732,8 @@ export class EarthView {
       return;
     }
     if (!this.tileCanvas) {
-      this.tileCanvas = document.createElement('canvas');
-      this.tileCanvas.width = 4096;
-      this.tileCanvas.height = 2048;
-      this.tileTex = new THREE.CanvasTexture(this.tileCanvas);
-      this.tileTex.colorSpace = THREE.SRGBColorSpace;
+      this.tileCanvas = makeCanvas(4096, 2048).canvas;
+      this.tileTex = srgbCanvasTex(this.tileCanvas);
       this.tileTex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     }
     const ctx = this.tileCanvas.getContext('2d');
@@ -1873,15 +1810,11 @@ export class EarthView {
     this.patchRetryAt = 0;
     const epoch = ++this.patchEpoch;
     const current = () => this.patchEpoch === epoch && this.patchKey === key && this.lunarView === 'globe';
-    const canvas = document.createElement('canvas');
-    canvas.width = grid * TILE_SIZE;
-    canvas.height = grid * TILE_SIZE;
-    const ctx = canvas.getContext('2d');
+    const { canvas, ctx } = makeCanvas(grid * TILE_SIZE, grid * TILE_SIZE);
     if (!ctx) return;
     // Unavailable cells remain transparent. The imagery already on Earth
     // shows through while a new close-up patch loads.
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
+    const tex = srgbCanvasTex(canvas);
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     const centre = pixelLatLon(cx * TILE_SIZE, cy * TILE_SIZE, zoom);

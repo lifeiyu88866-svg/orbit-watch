@@ -61,6 +61,51 @@ function makeGlowSprite(hex: string, size: number, opacity = 0.92): THREE.Sprite
   return sprite;
 }
 
+function makeDiffractionSpikeSprite(hex: string, size: number, opacity = 0.85): THREE.Sprite {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const cx = 64;
+    const cy = 64;
+    const core = ctx.createRadialGradient(cx, cy, 1, cx, cy, 34);
+    core.addColorStop(0, '#ffffff');
+    core.addColorStop(0.25, hex);
+    core.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = core;
+    ctx.fillRect(0, 0, 128, 128);
+    // Crisp subtle 4-point diffraction spikes (horizontal & vertical)
+    for (const [rx, ry] of [[60, 2.2], [2.2, 60]] as const) {
+      const grad = rx > ry
+        ? ctx.createLinearGradient(cx - rx, cy, cx + rx, cy)
+        : ctx.createLinearGradient(cx, cy - ry, cx, cy + ry);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.35, hex);
+      grad.addColorStop(0.5, '#ffffff');
+      grad.addColorStop(0.65, hex);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    sizeAttenuation: true,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(size, size, 1);
+  return sprite;
+}
+
 function makeRing(radius: number, color: string, opacity: number, segments = 96, dashed = false): THREE.Line {
   const pts: THREE.Vector3[] = [];
   for (let i = 0; i <= segments; i++) {
@@ -464,15 +509,30 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     for (const item of items) {
       const p = cosmicLayerPosition(item, layer, mode, SPAN);
       const v = new THREE.Vector3(p.x, p.y, p.z);
+      const isRedDwarf = item.tempK !== undefined && item.tempK < 3400;
+      const isGiant = item.id === 'betelgeuse' || item.id === 'arcturus';
+      const isSirius = item.id === 'sirius';
+      const dotR = item.id === 'sun' ? 0.85 : isGiant ? 0.68 : isSirius ? 0.62 : isRedDwarf ? 0.34 : 0.48;
       const dot = new THREE.Mesh(
-        new THREE.SphereGeometry(item.id === 'sun' ? 0.8 : 0.48, 12, 10),
+        new THREE.SphereGeometry(dotR, 14, 12),
         new THREE.MeshBasicMaterial({ color: item.color }),
       );
       dot.position.copy(v);
       group.add(dot);
-      const glow = makeGlowSprite(item.color, item.size * 3.8, 0.92);
+      // Outer wide magnitude halo for luminous stars; tight subtle glow for faint M-dwarfs
+      if (isGiant || isSirius || item.id === 'vega' || item.id === 'alphacen' || item.id === 'sun') {
+        const outerHalo = makeGlowSprite(item.color, item.size * (isGiant ? 7.6 : 6.4), isRedDwarf ? 0.2 : 0.36);
+        outerHalo.position.copy(v);
+        group.add(outerHalo);
+      }
+      const glow = makeGlowSprite(item.color, item.size * (isRedDwarf ? 2.6 : 4.2), isRedDwarf ? 0.72 : 0.95);
       glow.position.copy(v);
       group.add(glow);
+      if (isSirius) {
+        const spikes = makeDiffractionSpikeSprite(item.color, 11.5, 0.9);
+        spikes.position.copy(v);
+        group.add(spikes);
+      }
       if (item.id !== 'sun') {
         group.add(new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), v]),
@@ -481,7 +541,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
       }
       pins.push({ id: item.id, pos: v, distLy: item.distLy });
     }
-    return { group, pins, camOffset: new THREE.Vector3(38, 30, 56), focus: new THREE.Vector3(0, 0, 0) };
+    return { group, pins, camOffset: new THREE.Vector3(64, 28, 102), focus: new THREE.Vector3(0, 9, 0) };
   }
 
   if (layer === 'milky-way') {
@@ -587,7 +647,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     }
     const m31Pin = pins.find((p) => p.id === 'm31');
     const lgFocus = m31Pin ? m31Pin.pos.clone().multiplyScalar(0.46) : new THREE.Vector3(0, 6, 0);
-    return { group, pins, camOffset: new THREE.Vector3(74, 30, 68), focus: lgFocus };
+    return { group, pins, camOffset: new THREE.Vector3(70, 34, 74), focus: lgFocus };
   }
 
   // Observable Universe CMB horizon (46.5 Gly / 465 亿光年): Planck-style fluctuation sphere + Fresnel rim (zero wireframe!)
@@ -729,6 +789,10 @@ export function mountCosmic3D(
 
   const pinLayer = document.createElement('div');
   pinLayer.className = 'cosmic-3d-pins';
+  const leaderSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  leaderSvg.setAttribute('class', 'cosmic-3d-leaders');
+  leaderSvg.setAttribute('aria-hidden', 'true');
+  pinLayer.append(leaderSvg);
   host.replaceChildren(renderer.domElement, pinLayer);
 
   const scene = new THREE.Scene();
@@ -820,12 +884,23 @@ export function mountCosmic3D(
       });
       return { entry, el };
     });
-    pinLayer.replaceChildren(...pinNodes.map((n) => n.el));
+    pinLayer.replaceChildren(leaderSvg, ...pinNodes.map((n) => n.el));
   }
 
   function projectPins() {
     const w = host.clientWidth || 300;
     const h = host.clientHeight || 240;
+    const placed: Array<{
+      entry: PinEntry;
+      el: HTMLButtonElement;
+      ax: number;
+      ay: number;
+      x: number;
+      y: number;
+      bw: number;
+      bh: number;
+    }> = [];
+
     for (const { entry, el } of pinNodes) {
       projVec.copy(entry.pos).project(camera);
       const visible = projVec.z >= -1 && projVec.z <= 1
@@ -835,12 +910,122 @@ export function mountCosmic3D(
         el.hidden = true;
         continue;
       }
-      const x = Math.max(46, Math.min(w - 46, (projVec.x * 0.5 + 0.5) * w));
-      const y = Math.max(16, Math.min(h - 16, (-projVec.y * 0.5 + 0.5) * h));
       el.hidden = false;
-      el.style.left = `${x.toFixed(1)}px`;
-      el.style.top = `${y.toFixed(1)}px`;
+      const ax = (projVec.x * 0.5 + 0.5) * w;
+      const ay = (-projVec.y * 0.5 + 0.5) * h;
+      const bw = el.offsetWidth || 104;
+      const bh = el.offsetHeight || 20;
+      let x = ax;
+      let y = ay;
+      // Clear major galaxy spiral disks in Local Group with deliberate radial offsets
+      if (layer === 'local-group') {
+        if (entry.id === 'm31') { x += ax > w * 0.52 ? -36 : 36; y -= 56; }
+        else if (entry.id === 'm33') { x += 52; y += 34; }
+        else if (entry.id === 'sgra') { x -= 42; y -= 34; }
+        else if (entry.id === 'lmc') { x -= 32; y += 28; }
+        else if (entry.id === 'smc') { x += 38; y += 22; }
+      } else if (layer === 'stars') {
+        if (entry.id === 'sirius') { x += 64; y += 16; }
+        else if (entry.id === 'betelgeuse') { x += 58; y -= 22; }
+        else if (entry.id === 'arcturus') { x -= 66; y -= 14; }
+        else if (entry.id === 'vega') { x -= 58; y -= 28; }
+        else if (entry.id === 'polaris') { x += 54; y += 18; }
+        else if (entry.id === 'sun') { x -= 40; y += 22; }
+        else if (entry.id === 'proxima') { x -= 58; y += 28; }
+        else if (entry.id === 'alphacen') { x += 60; y += 32; }
+        else if (entry.id === 'barnard') { x -= 62; y += 4; }
+        else if (entry.id === 'epseri') { x += 68; y -= 2; }
+      }
+      placed.push({ entry, el, ax, ay, x, y, bw, bh });
     }
+
+    // Galaxy disk exclusion zones (in px) so pills never cover M31 (77° tilt) or M33 (54° tilt) cores
+    const disks = layer === 'local-group'
+      ? placed
+        .filter((p) => p.entry.id === 'm31' || p.entry.id === 'm33' || p.entry.id === 'sgra')
+        .map((p) => ({
+          cx: p.ax,
+          cy: p.ay,
+          rx: p.entry.id === 'm31' ? 58 : p.entry.id === 'm33' ? 36 : 32,
+          ry: p.entry.id === 'm31' ? 46 : p.entry.id === 'm33' ? 28 : 26,
+        }))
+      : layer === 'stars'
+        ? placed.map((p) => {
+          const big = p.entry.id === 'sirius' || p.entry.id === 'betelgeuse' || p.entry.id === 'arcturus' || p.entry.id === 'vega' || p.entry.id === 'sun';
+          return { cx: p.ax, cy: p.ay, rx: big ? 24 : 15, ry: big ? 22 : 14 };
+        })
+      : [];
+
+    const clamp = (p: (typeof placed)[number]) => {
+      const mx = Math.min(w * 0.45, p.bw * 0.5 + 4);
+      const my = p.bh * 0.5 + 4;
+      p.x = Math.max(mx, Math.min(w - mx, p.x));
+      p.y = Math.max(my, Math.min(h - my, p.y));
+    };
+
+    for (let iter = 0; iter < 18; iter++) {
+      // Repel overlapping pill bounding boxes
+      for (let i = 0; i < placed.length; i++) {
+        const a = placed[i];
+        for (let j = i + 1; j < placed.length; j++) {
+          const b = placed[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const ox = (a.bw + b.bw) * 0.5 + 6 - Math.abs(dx);
+          const oy = (a.bh + b.bh) * 0.5 + 4 - Math.abs(dy);
+          if (ox > 0 && oy > 0) {
+            if (oy <= ox) {
+              const s = dy >= 0 ? 1 : -1;
+              a.y -= s * oy * 0.52;
+              b.y += s * oy * 0.52;
+            } else {
+              const s = dx >= 0 ? 1 : -1;
+              a.x -= s * ox * 0.52;
+              b.x += s * ox * 0.52;
+            }
+          }
+        }
+      }
+      // Keep pills outside M31 / M33 / MW disk ellipses
+      for (const p of placed) {
+        for (const d of disks) {
+          const ex = d.rx + p.bw * 0.34;
+          const ey = d.ry + p.bh * 0.5;
+          const nx = (p.x - d.cx) / ex;
+          const ny = (p.y - d.cy) / ey;
+          const dist = Math.hypot(nx, ny);
+          if (dist < 1) {
+            const angle = dist > 0.001 ? Math.atan2(ny, nx) : -Math.PI * 0.5;
+            p.x = d.cx + Math.cos(angle) * ex;
+            p.y = d.cy + Math.sin(angle) * ey;
+          }
+        }
+        clamp(p);
+      }
+    }
+
+    leaderSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    const lines: SVGElement[] = [];
+    for (const p of placed) {
+      p.el.style.left = `${p.x.toFixed(1)}px`;
+      p.el.style.top = `${p.y.toFixed(1)}px`;
+      const offset = Math.hypot(p.x - p.ax, p.y - p.ay);
+      if (offset > 9) {
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('class', 'cosmic-3d-leader-line');
+        line.setAttribute('x1', p.ax.toFixed(1));
+        line.setAttribute('y1', p.ay.toFixed(1));
+        line.setAttribute('x2', p.x.toFixed(1));
+        line.setAttribute('y2', p.y.toFixed(1));
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('class', 'cosmic-3d-leader-dot');
+        dot.setAttribute('cx', p.ax.toFixed(1));
+        dot.setAttribute('cy', p.ay.toFixed(1));
+        dot.setAttribute('r', '2.2');
+        lines.push(line, dot);
+      }
+    }
+    leaderSvg.replaceChildren(...lines);
   }
 
   function renderOnce() {

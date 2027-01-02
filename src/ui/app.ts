@@ -20,9 +20,9 @@ import type { ShellClient } from '../orbit/shell-client';
 import { propagateState, sampleOrbit, satrecFromOmm, type StateVector } from '../orbit/propagate';
 import type { LunarSystem } from '../orbit/lunar-system';
 import { createCityLoader, loadCityIndexInWorker, nearestCity, resolveLocal, suggestCities, type CityIndex } from '../data/cities';
-import { EXTRA_GROUPS, searchNominatim, type OsmPlace } from '../data/celestrak';
+import { EXTRA_GROUPS } from '../data/celestrak';
 import { Catalog, filterSatellites, type CatalogSort, type OrbitRegime } from '../data/catalog';
-import type { LibraryStatus, formatOmmFields as FormatOmmFieldsFn, formatSatcatFields as FormatSatcatFieldsFn, formatSatcatStatus as FormatSatcatStatusFn } from '../data/library';
+import type { LibraryStatus, OsmPlace, formatOmmFields as FormatOmmFieldsFn, formatSatcatFields as FormatSatcatFieldsFn, formatSatcatStatus as FormatSatcatStatusFn } from '../data/library';
 import type { GroundStation, StationLoad } from '../data/stations';
 import { errorText as errMsg, formatGroupLoadStatus } from '../data/retry';
 import { CONSOLE_KEY, CONSOLE_MODULES, loadConsole, saveConsole, type ConsoleModule, type ConsoleState } from './console';
@@ -373,6 +373,11 @@ export async function startApp(): Promise<void> {
   let followNow = true;
   let speed = 60;
   let simMs = Date.now();
+  const pauseHere = (ms?: number) => {
+    playing = false;
+    followNow = false;
+    if (ms != null) simMs = ms;
+  };
   const urlState = parseUrlState(window.location.hash);
   if (urlState.satId) selectedId = urlState.satId;
   if (urlState.timeMs != null) {
@@ -730,6 +735,10 @@ export async function startApp(): Promise<void> {
         });
     }, 60);
   };
+  const refreshSite = () => {
+    paintResolved();
+    schedulePasses();
+  };
 
   let visibleKey = '';
   let visibleCache: number[] = [];
@@ -1036,8 +1045,7 @@ export async function startApp(): Promise<void> {
       };
       elCity.value = item.place.label;
     }
-    paintResolved();
-    schedulePasses();
+    refreshSite();
   };
 
   const tonight = createLazyTonight({
@@ -1081,9 +1089,7 @@ export async function startApp(): Promise<void> {
     },
     preview: (id, peak, place) => {
       selectedId = id;
-      playing = false;
-      followNow = false;
-      simMs = peak;
+      pauseHere(peak);
       clearTrack();
       covered = false;
       ensureSpan();
@@ -1115,8 +1121,7 @@ export async function startApp(): Promise<void> {
       observer = { kind: 'city', city: local.chosen };
       elSuggest.hidden = true;
       startSiteChoice();
-      paintResolved();
-      schedulePasses();
+      refreshSite();
       return;
     }
     if (local.status === 'ambiguous') {
@@ -1129,8 +1134,7 @@ export async function startApp(): Promise<void> {
       observer = { kind: 'city', city: localSuggestions[0] };
       elSuggest.hidden = true;
       startSiteChoice();
-      paintResolved();
-      schedulePasses();
+      refreshSite();
       return;
     }
     if (localSuggestions.length > 1) {
@@ -1139,6 +1143,7 @@ export async function startApp(): Promise<void> {
       return;
     }
     try {
+      const { searchNominatim } = await loadLibraryModule();
       const places = await searchNominatim(trimmed);
       if (request !== cityRequest) return;
       if (!places.length) {
@@ -1581,8 +1586,7 @@ export async function startApp(): Promise<void> {
       }
       savePrefs();
       paintList();
-      paintResolved();
-      schedulePasses();
+      refreshSite();
     }, () => {
       if (token !== prefsImportToken) return;
       void loadPrefsIoModule().then(({ formatPrefsError }) => {
@@ -1737,8 +1741,7 @@ export async function startApp(): Promise<void> {
   for (const input of passInputs) {
     on(input, 'input', () => {
       paintChrome();
-      paintResolved();
-      schedulePasses();
+      refreshSite();
     });
   }
   onClick(must<HTMLButtonElement>('geo-go'), () => {
@@ -1809,8 +1812,7 @@ export async function startApp(): Promise<void> {
     observer = { kind: 'coords', lat, lon, heightM: Number.isFinite(heightM) ? heightM : 0, ...zone };
     savePrefs();
     setText(elCityNote, '');
-    paintResolved();
-    schedulePasses();
+    refreshSite();
   };
   onClick(elCoordGo, () => applyCoordinates('manual'));
   onClick(elPlay, () => {
@@ -1835,8 +1837,7 @@ export async function startApp(): Promise<void> {
   });
   document.querySelectorAll<HTMLButtonElement>('.step').forEach((button) => {
     onClick(button, () => {
-      playing = false;
-      followNow = false;
+      pauseHere();
       simMs += Number(button.dataset.ms) || 0;
       ensureSpan();
       paintChrome();
@@ -1845,8 +1846,7 @@ export async function startApp(): Promise<void> {
   });
   on(elScrub, 'pointerdown', () => {
     scrubbing = true;
-    playing = false;
-    followNow = false;
+    pauseHere();
     paintChrome();
   });
   const finishScrub = () => {
@@ -1857,8 +1857,7 @@ export async function startApp(): Promise<void> {
   on(window, 'pointerup', finishScrub, { signal: lifeSignal });
   on(window, 'pointercancel', finishScrub, { signal: lifeSignal });
   on(elScrub, 'input', () => {
-    playing = false;
-    followNow = false;
+    pauseHere();
     simMs = centerMs - spanMs + (Number(elScrub.value) / 10000) * 2 * spanMs;
     paintChrome();
     schedulePasses();
@@ -2034,9 +2033,7 @@ export async function startApp(): Promise<void> {
       ensureSatcat();
     }
     if (state.timeMs != null) {
-      simMs = state.timeMs;
-      followNow = false;
-      playing = false;
+      pauseHere(state.timeMs);
       ensureSpan();
       paintChrome();
     }
@@ -2209,8 +2206,7 @@ export async function startApp(): Promise<void> {
   onClick(lunar.exit, exitLunar);
   for (const mode of ['pair', 'orbit', 'moon'] as const) onClick(lunar[mode], () => showLunar(mode));
   const setAtlasTime = (timeMs: number) => {
-    playing = false;
-    followNow = false;
+    pauseHere();
     historyEnd = historyAnchor = null;
     simMs = timeMs;
     ensureSpan();
@@ -2404,8 +2400,7 @@ export async function startApp(): Promise<void> {
     }
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
-      playing = false;
-      followNow = false;
+      pauseHere();
       const stepMs = (event.shiftKey ? 600 : 60) * 1000;
       simMs += event.key === 'ArrowRight' ? stepMs : -stepMs;
       ensureSpan();
@@ -2705,9 +2700,7 @@ export async function startApp(): Promise<void> {
     const row = (event.target as HTMLElement).closest<HTMLButtonElement>('.screen-event');
     if (!row?.dataset.norad) return;
     selectedId = Number(row.dataset.norad);
-    simMs = Number(row.dataset.t) || simMs;
-    followNow = false;
-    playing = false;
+    pauseHere(Number(row.dataset.t) || simMs);
     clearTrack();
     paintList();
     ensureSatcat();
@@ -2825,9 +2818,7 @@ export async function startApp(): Promise<void> {
   onClick(elHistoryChart, (event) => {
     const set = historyPointAt(event.clientX);
     if (!set) return;
-    simMs = set.epochMs;
-    followNow = false;
-    playing = false;
+    pauseHere(set.epochMs);
     ensureSpan();
     paintChrome();
     schedulePasses();
@@ -3672,9 +3663,7 @@ export async function startApp(): Promise<void> {
         paintList();
         ensureSatcat();
         if (external.timeMs) {
-          simMs = external.timeMs;
-          followNow = false;
-          playing = false;
+          pauseHere(external.timeMs);
           ensureSpan();
         }
         lastHash = window.location.hash;

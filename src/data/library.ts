@@ -1,3 +1,5 @@
+import { finiteLatLon } from '../orbit/geo';
+
 export interface SatcatRecord {
   objectName: string | null;
   objectId: string | null;
@@ -286,4 +288,49 @@ export function formatOmmFields(
     ['REV_AT_EPOCH', show(entry.omm.REV_AT_EPOCH)],
     ['ELEMENT_SET_NO', show(entry.omm.ELEMENT_SET_NO)],
   ];
+}
+
+export interface OsmPlace {
+  label: string;
+  lat: number;
+  lon: number;
+  osmId: number;
+}
+
+export async function searchNominatim(query: string): Promise<OsmPlace[]> {
+  const path = `/search?format=jsonv2&limit=5&addressdetails=1&q=${encodeURIComponent(query)}`;
+  const urls = [`/api/nominatim${path}`, `https://nominatim.openstreetmap.org${path}`];
+  let lastError = 'Nominatim request failed';
+  for (const url of urls) {
+    try {
+      const response = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(12000),
+      });
+      const contentType = response.headers.get('content-type') ?? '';
+      if (!response.ok || !contentType.includes('json')) {
+        lastError = `Nominatim HTTP ${response.status}`;
+        continue;
+      }
+      const data: unknown = await response.json();
+      if (!Array.isArray(data)) continue;
+      const places: OsmPlace[] = [];
+      for (const row of data) {
+        if (!row || typeof row !== 'object') continue;
+        const record = row as { display_name?: unknown; lat?: unknown; lon?: unknown; osm_id?: unknown };
+        const coords = finiteLatLon(record.lat, record.lon);
+        if (typeof record.display_name !== 'string' || !coords) continue;
+        places.push({
+          label: record.display_name,
+          lat: coords[0],
+          lon: coords[1],
+          osmId: Number(record.osm_id) || 0,
+        });
+      }
+      return places;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : lastError;
+    }
+  }
+  throw new Error(lastError);
 }

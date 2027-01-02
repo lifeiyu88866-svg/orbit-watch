@@ -1,5 +1,4 @@
 import type { Omm } from '../types';
-import { finiteLatLon } from '../orbit/geo';
 import { classifyError, errorText, retryAsync, type GroupLoadStatus } from './retry';
 
 export const CELESTRAK_GP = 'https://celestrak.org/NORAD/elements/gp.php';
@@ -32,39 +31,35 @@ export const EXTRA_GROUPS = [
 
 const GROUP_CACHE = 'orbit-watch-groups';
 
+function openGroupDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(GROUP_CACHE, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('groups');
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => resolve(req.result);
+  });
+}
+
 export async function rememberGroup(group: string, list: Omm[], retrieved: string): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
-  await new Promise<void>((resolve, reject) => {
-    const request = indexedDB.open(GROUP_CACHE, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('groups');
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      const db = request.result;
-      const tx = db.transaction('groups', 'readwrite');
-      tx.objectStore('groups').put({ retrieved, list }, group);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    };
-  }).catch(() => undefined);
+  await openGroupDb().then((db) => new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('groups', 'readwrite');
+    tx.objectStore('groups').put({ retrieved, list }, group);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  })).catch(() => undefined);
 }
 
 export async function recallGroup(group: string): Promise<{ retrieved: string; list: Omm[] } | null> {
   if (typeof indexedDB === 'undefined') return null;
-  return new Promise((resolve) => {
-    const request = indexedDB.open(GROUP_CACHE, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('groups');
-    request.onerror = () => resolve(null);
-    request.onsuccess = () => {
-      const db = request.result;
-      const tx = db.transaction('groups', 'readonly');
-      const get = tx.objectStore('groups').get(group);
-      get.onsuccess = () => {
-        const value = get.result as { retrieved?: string; list?: Omm[] } | undefined;
-        resolve(value?.list?.length ? { retrieved: value.retrieved ?? '', list: value.list } : null);
-      };
-      get.onerror = () => resolve(null);
+  return openGroupDb().then((db) => new Promise<{ retrieved: string; list: Omm[] } | null>((resolve) => {
+    const get = db.transaction('groups', 'readonly').objectStore('groups').get(group);
+    get.onsuccess = () => {
+      const value = get.result as { retrieved?: string; list?: Omm[] } | undefined;
+      resolve(value?.list?.length ? { retrieved: value.retrieved ?? '', list: value.list } : null);
     };
-  });
+    get.onerror = () => resolve(null);
+  })).catch(() => null);
 }
 
 async function getJson(url: string, timeoutMs = 60000): Promise<Omm[]> {
@@ -173,49 +168,4 @@ export async function fetchCatnr(noradId: number): Promise<Omm | null> {
 
 export function fetchByName(name: string): Promise<Omm[]> {
   return getJson(nameUrl(name));
-}
-
-export interface OsmPlace {
-  label: string;
-  lat: number;
-  lon: number;
-  osmId: number;
-}
-
-export async function searchNominatim(query: string): Promise<OsmPlace[]> {
-  const path = `/search?format=jsonv2&limit=5&addressdetails=1&q=${encodeURIComponent(query)}`;
-  const urls = [`/api/nominatim${path}`, `https://nominatim.openstreetmap.org${path}`];
-  let lastError = 'Nominatim request failed';
-  for (const url of urls) {
-    try {
-      const response = await fetch(url, {
-        headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(12000),
-      });
-      const contentType = response.headers.get('content-type') ?? '';
-      if (!response.ok || !contentType.includes('json')) {
-        lastError = `Nominatim HTTP ${response.status}`;
-        continue;
-      }
-      const data: unknown = await response.json();
-      if (!Array.isArray(data)) continue;
-      const places: OsmPlace[] = [];
-      for (const row of data) {
-        if (!row || typeof row !== 'object') continue;
-        const record = row as { display_name?: unknown; lat?: unknown; lon?: unknown; osm_id?: unknown };
-        const coords = finiteLatLon(record.lat, record.lon);
-        if (typeof record.display_name !== 'string' || !coords) continue;
-        places.push({
-          label: record.display_name,
-          lat: coords[0],
-          lon: coords[1],
-          osmId: Number(record.osm_id) || 0,
-        });
-      }
-      return places;
-    } catch (error) {
-      lastError = error instanceof Error ? error.message : lastError;
-    }
-  }
-  throw new Error(lastError);
 }

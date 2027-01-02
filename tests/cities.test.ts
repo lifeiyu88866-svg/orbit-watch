@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { citiesFromDocument, createCityLoader, loadCityIndexInWorker, resolveLocal, suggestCities } from '../src/data/cities';
-import { searchNominatim } from '../src/data/celestrak';
+import { searchNominatim } from '../src/data/library';
 import { shouldLoadSpacecraftModel } from '../src/scene/earth';
 import { formatInstant } from '../src/ui/format';
 import { loadCityIndex } from './helpers';

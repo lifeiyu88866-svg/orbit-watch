@@ -26,7 +26,7 @@ import { createLazyLoader, createLocaleNotice, createRetryGate, resolveModuleExp
 import type { Lang } from '../i18n';
 
 export interface CosmicViewOptions {
-  onInspectModel?: (id: 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex') => void;
+  onInspectModel?: (id: 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex' | 'perseverance' | 'ingenuity') => void;
   retryLabel?: () => string;
 }
 

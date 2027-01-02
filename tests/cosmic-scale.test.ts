@@ -3,6 +3,7 @@ import {
   COSMIC_MAX_AU,
   COSMIC_MIN_AU,
   COSMIC_DEEP_OBJECTS,
+  COSMIC_LAYER_MAX_LY,
   COSMIC_LAYERS,
   COSMIC_STOPS,
   DEEP_SPACE_PROBES,
@@ -188,13 +189,33 @@ describe('cosmic-scale', () => {
 
   it('maps real ICRS deep cosmic objects in both log and proportional modes across 8 locales', () => {
     expect(COSMIC_LAYERS).toEqual(['stars', 'milky-way', 'local-group', 'observable']);
+    expect(COSMIC_DEEP_OBJECTS).toHaveLength(18);
+    expect(COSMIC_LAYER_MAX_LY.stars).toBe(600);
     const v = icrsToSceneVec(90, 0, 10);
     expect(v.x).toBeCloseTo(0, 6);
     expect(v.y).toBeCloseTo(0, 6);
     expect(v.z).toBeCloseTo(-10, 6);
 
     const proxima = COSMIC_DEEP_OBJECTS.find((o) => o.id === 'proxima')!;
+    const betelgeuse = COSMIC_DEEP_OBJECTS.find((o) => o.id === 'betelgeuse')!;
+    const arcturus = COSMIC_DEEP_OBJECTS.find((o) => o.id === 'arcturus')!;
+    const sun = COSMIC_DEEP_OBJECTS.find((o) => o.id === 'sun')!;
+    const vega = COSMIC_DEEP_OBJECTS.find((o) => o.id === 'vega')!;
+    const sirius = COSMIC_DEEP_OBJECTS.find((o) => o.id === 'sirius')!;
     const polaris = COSMIC_DEEP_OBJECTS.find((o) => o.id === 'polaris')!;
+    expect(betelgeuse.distLy).toBeCloseTo(548, 0);
+    expect(betelgeuse.distLy).toBeLessThan(COSMIC_LAYER_MAX_LY.stars);
+    expect(proxima.tempK!).toBeLessThan(betelgeuse.tempK!);
+    expect(betelgeuse.tempK!).toBeLessThan(arcturus.tempK!);
+    expect(arcturus.tempK!).toBeLessThan(sun.tempK!);
+    expect(sun.tempK!).toBeLessThan(vega.tempK!);
+    expect(vega.tempK!).toBeLessThan(sirius.tempK!);
+    expect(sirius.magV!).toBeLessThan(vega.magV!);
+    expect(vega.magV!).toBeLessThan(polaris.magV!);
+    for (const s of COSMIC_DEEP_OBJECTS.filter((o) => o.layer === 'stars')) {
+      expect(s.tempK, `${s.id} tempK`).toBeGreaterThan(2500);
+      expect(typeof s.magV, `${s.id} magV`).toBe('number');
+    }
     const pProxTrue = cosmicLayerPosition(proxima, 'stars', 'true', 48);
     const pPolTrue = cosmicLayerPosition(polaris, 'stars', 'true', 48);
     expect(Math.hypot(pPolTrue.x, pPolTrue.y, pPolTrue.z)).toBeGreaterThan(Math.hypot(pProxTrue.x, pProxTrue.y, pProxTrue.z) * 50);
@@ -233,8 +254,11 @@ describe('cosmic-scale', () => {
       }
     }
     expect(cosmicDeepLabels('zh').objects.cmb).toBe('CMB 视界');
+    expect(cosmicDeepLabels('zh').objects.betelgeuse).toBe('参宿四');
     expect(cosmicDeepLabels('zh').layerDescs.observable).toContain('465 亿光年');
     expect(cosmicDeepLabels('zh').telemetry.microScaleNote).toContain('室女座');
+    expect(cosmicDeepLabels('en').facts.sirius).toContain('9,940 K');
+    expect(cosmicDeepLabels('zh').facts.betelgeuse).toContain('3,600 K');
   });
 
   it('converts ICRS coordinates to accurate IAU Galactic (l, b) directions', () => {
