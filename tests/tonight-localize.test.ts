@@ -45,7 +45,17 @@ class FakeEl {
   dispatch(name: string) {
     for (const fn of [...(this.listeners.get(name) ?? [])]) fn({ preventDefault() {} });
   }
-  append(...nodes: FakeEl[]) { this.children.push(...nodes); }
+  append(...nodes: Array<FakeEl | string>) {
+    for (const node of nodes) {
+      if (typeof node === 'string') {
+        const t = new FakeEl('#text');
+        t.textContent = node;
+        this.children.push(t);
+      } else {
+        this.children.push(node);
+      }
+    }
+  }
   after(..._nodes: FakeEl[]) {}
   replaceChildren(...nodes: FakeEl[]) { this.children = [...nodes]; }
   showModal() { this.open = true; }
@@ -373,8 +383,9 @@ describe('mountTonight lazy field-guide loading', () => {
       setExact: true,
       continuous: false,
     };
+    let currentLang: Lang = 'en';
     const tonight = mountTonight({
-      language: () => 'en' as Lang,
+      language: () => currentLang,
       place: () => ({ label: 'Beijing · CN', lat: 39.9, lon: 116.4, heightKm: 0.05, tz: 'Asia/Shanghai' }),
       weatherCity: () => null,
       search: () => [],
@@ -399,6 +410,20 @@ describe('mountTonight lazy field-guide loading', () => {
     const notice = created.find((el) => el.id === 'tonight-guide-notice')!;
     expect(notice.hidden).toBe(false);
     expect(mountFieldGuide).not.toHaveBeenCalled();
+    expect(notice.children.map((c) => c.textContent).join('')).toBe('Field guide unavailable offline. Retry');
+
+    // Live language switch updates visible #tonight-guide-notice text & retry label.
+    currentLang = 'zh';
+    tonight.localize();
+    expect(notice.children.map((c) => c.textContent).join('')).toBe('离线状态下无法加载现场引导。 重试');
+    const { ensureTonightLanguage } = await import('../src/ui/tonight-i18n');
+    await ensureTonightLanguage('ja');
+    currentLang = 'ja';
+    tonight.localize();
+    expect(notice.children.map((c) => c.textContent).join('')).toBe('オフラインのため現場ガイドを読み込めません。 再試行');
+    currentLang = 'en';
+    tonight.localize();
+    expect(notice.children.map((c) => c.textContent).join('')).toBe('Field guide unavailable offline. Retry');
 
     // Retry after unblocking mounts once and hides the notice.
     failGuide = false;

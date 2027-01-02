@@ -28,7 +28,7 @@ describe('solar-view-i18n (8 locales + fallback)', () => {
 
   it('covers all 8 locales with exact slot counts', () => {
     expect(SOLAR_LANGS).toEqual(['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr']);
-    expect(SOLAR_TABLE_SIZES).toEqual({ names: 20, notes: 9, landmarks: 9, ui: 194 });
+    expect(SOLAR_TABLE_SIZES).toEqual({ names: 20, notes: 9, landmarks: 9, ui: 196 });
     for (const lang of SOLAR_LANGS) {
       const loc = solarViewLabels(lang);
       expect(loc.lang).toBe(lang);
@@ -90,6 +90,8 @@ describe('solar-view-i18n (8 locales + fallback)', () => {
         expect(loc.ui.orbitOverview, `${lang}.ui.orbitOverview`).not.toBe(en.ui.orbitOverview);
         expect(loc.ui.savePng, `${lang}.ui.savePng`).not.toBe(en.ui.savePng);
         expect(loc.ui.capDefault, `${lang}.ui.capDefault`).not.toBe(en.ui.capDefault);
+        expect(loc.ui.obsOffline, `${lang}.ui.obsOffline`).not.toBe(en.ui.obsOffline);
+        expect(loc.ui.obsRetry, `${lang}.ui.obsRetry`).not.toBe(en.ui.obsRetry);
       }
     }
   });

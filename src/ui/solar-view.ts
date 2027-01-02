@@ -213,18 +213,22 @@ export function mountSolarView(hooks: Hooks) {
   obsNotice.hidden = true;
   const obsNoticeText = document.createElement('span');
   obsNoticeText.setAttribute('role', 'status');
-  obsNoticeText.textContent = 'Observation panel unavailable offline.';
   const obsRetryBtn = document.createElement('button');
   obsRetryBtn.type = 'button';
   obsRetryBtn.className = 'ghost';
-  obsRetryBtn.textContent = 'Retry';
   obsRetryBtn.setAttribute('aria-disabled', 'false');
   obsRetryBtn.addEventListener('click', () => {
     if (obsRetryBtn.getAttribute('aria-disabled') === 'true' || !obsTarget) return;
     ensureObservation(obsTarget, obsNoModel, true);
   });
-  obsNotice.append(obsNoticeText, obsRetryBtn);
+  obsNotice.append(obsNoticeText, ' ', obsRetryBtn);
   localeNotice.after(obsNotice);
+  function paintObsNotice() {
+    const { ui } = loc();
+    obsNoticeText.textContent = ui.obsOffline;
+    obsRetryBtn.textContent = ui.obsRetry;
+  }
+  paintObsNotice();
 
   function ensureObservation(
     active: 'sun' | 'ceres' | 'vesta' | 'mercury' | 'venus' | 'mars',
@@ -240,6 +244,7 @@ export function mountSolarView(hooks: Hooks) {
     }
     if (obsLoading) return;
     if (obsGate.skip(retry)) {
+      paintObsNotice();
       obsNotice.hidden = false;
       return;
     }
@@ -267,6 +272,7 @@ export function mountSolarView(hooks: Hooks) {
         obsLoading = false;
         obsRetryBtn.setAttribute('aria-disabled', 'false');
         if (!dialog.open || token !== obsToken || !obsTarget) return;
+        paintObsNotice();
         obsNotice.hidden = false;
       });
   }
@@ -1270,6 +1276,7 @@ export function mountSolarView(hooks: Hooks) {
   function paintText() {
     const { lang: resolvedLang, ui, names, notes, landmarks: landmarkLabels } = loc();
     paintLocaleNotice();
+    paintObsNotice();
     const current = minor ?? selected;
     const subject = moon?.body ?? current;
     const mosaic = !!moon || current.id === 'ceres' || current.id === 'vesta' || current.id === 'pluto';

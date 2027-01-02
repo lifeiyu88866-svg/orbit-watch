@@ -65,6 +65,7 @@ export function tonightLabels(lang: string) {
     cityLabel: p[37], cityPh: p[38], targetLabel: p[39], targetPh: p[40], findCity: p[41], findSat: p[42],
     closeAria: p[43], goodLightOnly: p[44], sort: p[45], earliest: p[46], highest: p[47], leastCloud: p[48],
     resultsAria: p[49], note: p[50], cityLoading: p[51], cityNoMatch: p[52], satNoMatch: p[53],
+    guideOffline: p[54], guideRetry: p[55],
   };
 }
 
@@ -155,18 +156,22 @@ export function mountTonight(hooks: Hooks) {
   guideNotice.hidden = true;
   const guideNoticeText = document.createElement('span');
   guideNoticeText.setAttribute('role', 'status');
-  guideNoticeText.textContent = 'Field guide unavailable offline.';
   const guideRetryBtn = document.createElement('button');
   guideRetryBtn.type = 'button';
   guideRetryBtn.className = 'ghost';
-  guideRetryBtn.textContent = 'Retry';
   guideRetryBtn.setAttribute('aria-disabled', 'false');
   guideRetryBtn.addEventListener('click', () => {
     if (guideRetryBtn.getAttribute('aria-disabled') === 'true' || !pendingGuideSession) return;
     openGuide(pendingGuideSession, true);
   });
-  guideNotice.append(guideNoticeText, guideRetryBtn);
+  guideNotice.append(guideNoticeText, ' ', guideRetryBtn);
   localeNotice.after(guideNotice);
+  function paintGuideNotice() {
+    const s = tonightLabels(hooks.language());
+    guideNoticeText.textContent = s.guideOffline;
+    guideRetryBtn.textContent = s.guideRetry;
+  }
+  paintGuideNotice();
 
   function openGuide(session: FieldGuideSession, retry = false) {
     pendingGuideSession = session;
@@ -177,6 +182,7 @@ export function mountTonight(hooks: Hooks) {
     }
     if (guideLoading) return;
     if (guideGate.skip(retry)) {
+      paintGuideNotice();
       guideNotice.hidden = false;
       return;
     }
@@ -199,6 +205,7 @@ export function mountTonight(hooks: Hooks) {
         guideLoading = false;
         guideRetryBtn.setAttribute('aria-disabled', 'false');
         if (token !== guideToken) return;
+        paintGuideNotice();
         guideNotice.hidden = false;
       });
   }
@@ -515,6 +522,7 @@ export function mountTonight(hooks: Hooks) {
     paintTargetButtons();
     guide.localize();
     paintLocaleNotice();
+    paintGuideNotice();
     render();
     if (dialog.open && !isTonightLanguageLoaded(hooks.language()) && !tonightLanguageFailed(hooks.language())) {
       syncTonightLocale();
