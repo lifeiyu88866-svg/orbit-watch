@@ -113,6 +113,53 @@ describe('plan assumptions language', () => {
     expect(plan.assumptions.join(' ')).toMatch(/不保证能看见/);
     expect(plan.assumptions.join(' ')).not.toMatch(/guarantee/);
   });
+
+  it('localizes plan assumptions and report across all 8 locales with en fallback', async () => {
+    const { formatPlanReport } = await import('../src/orbit/plan-run');
+    const make = (lang: string) => {
+      const nullObs = observationPlan({
+        observerLabel: null, nowMs: 0, windowHours: 24, minElevationDeg: 10, mode: 'sky', items: [], lang,
+      });
+      const items = Array.from({ length: 13 }, (_, idx) => ({
+        noradId: 40000 + idx, name: `SAT-${idx}`, origin: 'live', epochMs: 100, ageHours: 1, passes: [pass],
+      }));
+      const plan = observationPlan({
+        observerLabel: 'Tokyo', nowMs: 0, windowHours: 24, minElevationDeg: 10, mode: 'sky', items, lang,
+      });
+      const empty = formatPlanReport({
+        plan: nullObs, visibleOnly: true, requestedCount: 25, computedCount: 20, elapsedMs: 3, viaWorker: false,
+        lang, timeZone: null, labels: { visibleLikely: 'V', eclipsed: 'E', daylight: 'D' },
+        formatUtc: (ms) => `U${ms}`, formatInstant: (ms) => ({ utc: `U${ms}`, local: null }),
+        formatNumber: (v, d) => v.toFixed(d), formatDuration: (s) => `${s}s`,
+      });
+      const full = formatPlanReport({
+        plan, visibleOnly: true, requestedCount: 25, computedCount: 20, elapsedMs: 7, viaWorker: true,
+        lang, timeZone: null, labels: { visibleLikely: 'V', eclipsed: 'E', daylight: 'D' },
+        formatUtc: (ms) => `U${ms}`, formatInstant: (ms) => ({ utc: `U${ms}`, local: null }),
+        formatNumber: (v, d) => v.toFixed(d), formatDuration: (s) => `${s}s`,
+      });
+      return { nullObs, empty, full };
+    };
+    const en = make('en');
+    expect(make('xx').nullObs.assumptions).toEqual(en.nullObs.assumptions);
+    expect(make('xx').empty.text).toBe(en.empty.text);
+    for (const lang of ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const) {
+      const out = make(lang);
+      const headLines = [
+        ...out.nullObs.assumptions,
+        ...out.empty.text.split('\n'),
+        ...out.full.text.split('\n').slice(0, 7),
+      ].join('\n');
+      expect(headLines.trim().length).toBeGreaterThan(0);
+      expect(headLines).not.toMatch(/  /);
+      if (lang !== 'en') {
+        expect(out.nullObs.assumptions[0]).not.toBe(en.nullObs.assumptions[0]);
+        expect(out.nullObs.assumptions[2]).not.toBe(en.nullObs.assumptions[2]);
+        expect(out.empty.text.split('\n').at(-1)).not.toBe(en.empty.text.split('\n').at(-1));
+      }
+      if (lang !== 'zh' && lang !== 'ja') expect(headLines).not.toMatch(/\p{Script=Han}/u);
+    }
+  });
 });
 
 describe('formatPlanReport', () => {

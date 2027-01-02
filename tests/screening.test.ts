@@ -106,6 +106,47 @@ describe('screening notes language', () => {
     expect(report.notes.join(' ')).toMatch(/不是精确碰撞预警/);
     expect(report.notes.join(' ')).not.toMatch(/collision warning/);
   });
+
+  it('localizes screening notes and formatted report across all 8 locales with en fallback', async () => {
+    const { formatScreeningReport } = await import('../src/orbit/screening');
+    const iss = omm(25544);
+    const epoch = Date.parse(`${iss.EPOCH}Z`);
+    const make = (lang: string) => {
+      const { report } = runScreening(
+        { id: 25544, name: 'ISS', omm: iss, epochMs: epoch },
+        [],
+        { startMs: epoch, windowMinutes: 60, coarseStepSec: 600, thresholdKm: 50, lang },
+      );
+      const events = Array.from({ length: 13 }, (_, idx) => ({
+        aId: 25544, bId: 40000 + idx, aName: 'ISS', bName: `OBJ-${idx}`,
+        tMs: epoch + idx * 1000, missKm: idx, stepSec: 15, refined: true,
+        aEpochMs: epoch, bEpochMs: epoch, aAgeHours: 0, bAgeHours: 0,
+      }));
+      return {
+        notes: report.notes,
+        formatted: formatScreeningReport({
+          report: { ...report, compared: 13, events },
+          poolLength: 20, coarseStepSec: 600, elapsedMs: 5, viaWorker: false,
+          lang, formatUtc: (ms) => `T${ms}`, formatNumber: (v, d) => v.toFixed(d),
+        }),
+      };
+    };
+    const en = make('en');
+    expect(make('xx').formatted.emptyText).toBe(en.formatted.emptyText);
+    expect(make('xx').notes).toEqual(en.notes);
+    for (const lang of ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const) {
+      const out = make(lang);
+      const all = [...out.notes, out.formatted.header, out.formatted.emptyText, out.formatted.rows[0].title].join('\n');
+      expect(all.trim().length).toBeGreaterThan(0);
+      expect(all).not.toMatch(/  /);
+      if (lang !== 'en') {
+        expect(out.notes[0]).not.toBe(en.notes[0]);
+        expect(out.formatted.emptyText).not.toBe(en.formatted.emptyText);
+        expect(out.formatted.rows[0].title).not.toBe(en.formatted.rows[0].title);
+      }
+      if (lang !== 'zh' && lang !== 'ja') expect(all).not.toMatch(/\p{Script=Han}/u);
+    }
+  });
 });
 
 describe('separationSeries', () => {
