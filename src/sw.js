@@ -2,6 +2,7 @@
 const CORE = ['/index.html', ...ASSETS, '/data/fallback-omm.json', '/data/cities.json'];
 const immutableInBuild = pathname =>
   ASSETS.includes(pathname) ||
+  /^\/assets\/.*\.(js|css)$/.test(pathname) ||
   pathname.startsWith('/models/') ||
   pathname.startsWith('/textures/') ||
   pathname === '/data/cities.json';

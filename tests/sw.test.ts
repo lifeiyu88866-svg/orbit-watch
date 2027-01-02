@@ -192,6 +192,28 @@ describe('service worker caching policy', () => {
     expect(sw.cacheOps.put).not.toHaveBeenCalled();
   });
 
+  it('runtime-caches non-precached hashed locale chunks and serves repeat hits without refetch', async () => {
+    const localeChunk = createResponse('export default {};', { status: 200 });
+    const sw = loadSw({
+      assets: ['/assets/index-abc.js'],
+      fetchImpl: async () => localeChunk,
+    });
+
+    const first = sw.dispatchFetch('/assets/ja-123abc.js');
+    expect(first.handled).toBe(true);
+    expect(await first.responsePromise).toBe(localeChunk);
+    await Promise.all(first.waits);
+    expect(sw.fetchMock).toHaveBeenCalledTimes(1);
+    expect(sw.store.get(CACHE_NAME)?.has('/assets/ja-123abc.js')).toBe(true);
+
+    // Repeat visit skips background revalidation just like precached assets.
+    const second = sw.dispatchFetch('/assets/ja-123abc.js');
+    expect(second.handled).toBe(true);
+    expect(await second.responsePromise).toMatchObject({ body: 'export default {};', status: 200 });
+    await Promise.all(second.waits);
+    expect(sw.fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('returns cached mutable data immediately and refreshes it in the background', async () => {
     const stale = createResponse('old-omm');
     const fresh = createResponse('new-omm');

@@ -171,6 +171,7 @@ const focusQuiet = (el: HTMLElement | null | undefined) => el?.focus({ preventSc
 const mk = <K extends keyof HTMLElementTagNameMap>(tag: K) => document.createElement(tag);
 const onClick = (el: EventTarget, fn: (event: MouseEvent) => void) => el.addEventListener('click', fn as EventListener);
 const onChange = (el: EventTarget, fn: (event: Event) => void) => el.addEventListener('change', fn);
+const setText = (el: { textContent: string | null }, text: string) => { el.textContent = text; };
 
 export async function startApp(): Promise<void> {
   const els = {
@@ -308,13 +309,14 @@ export async function startApp(): Promise<void> {
   let rafId = 0;
   let passTimer: number | null = null;
   let lang = detectLanguage();
+  const tr = (key: I18nKey) => translate(lang, key);
   applyLanguage(lang);
   let earth: EarthView | null = null;
   try {
     earth = new EarthView(must<HTMLCanvasElement>('globe'), must<HTMLDivElement>('labels'));
   } catch (error) {
     // Keep the required child so the panel and radar fallback can still start.
-    els.hud.replaceChildren(`${translate(lang, 'webgl')} ${error instanceof Error ? error.message : ''}`, must('moon-info'));
+    els.hud.replaceChildren(`${tr('webgl')} ${error instanceof Error ? error.message : ''}`, must('moon-info'));
   }
 
   const catalog = new Catalog();
@@ -330,7 +332,7 @@ export async function startApp(): Promise<void> {
   let theme: 'glass' | 'solid' = 'glass';
   const applyTheme = () => {
     document.body.classList.toggle('solid', theme === 'solid');
-    els.themeToggle.textContent = translate(lang, theme === 'glass' ? 'themeGlass' : 'themeSolid');
+    setText(els.themeToggle, tr(theme === 'glass' ? 'themeGlass' : 'themeSolid'));
   };
   const savePrefs = () => {
     const coords = observer?.kind === 'coords'
@@ -401,10 +403,10 @@ export async function startApp(): Promise<void> {
   const liveMsgs = new Map<HTMLElement, { text: string; render: () => string }>();
   const showMsg = (el: HTMLElement, render: () => string) => {
     const text = render();
-    el.textContent = text;
+    setText(el, text);
     liveMsgs.set(el, { text, render });
   };
-  const moduleFail = (key: I18nKey) => translate(lang, 'moduleLoadFail').replace('{name}', translate(lang, key));
+  const moduleFail = (key: I18nKey) => tr('moduleLoadFail').replace('{name}', tr(key));
   const lazyOnce = <T>(
     gate: ReturnType<typeof createRetryGate>,
     load: () => Promise<T>,
@@ -486,7 +488,7 @@ export async function startApp(): Promise<void> {
   for (const group of EXTRA_GROUPS) {
     const option = mk('option');
     option.value = group;
-    option.textContent = group;
+    setText(option, group);
     els.addGroup.append(option);
   }
 
@@ -501,7 +503,7 @@ export async function startApp(): Promise<void> {
         heightKm: (city.elev || 0) / 1000,
         tz: city.tz,
         label: `${city.name} · ${city.country}`,
-        detail: `${translate(lang, 'geonames')} ${city.id} · ${city.lat.toFixed(5)}, ${city.lon.toFixed(5)} · ${city.tz} · ${translate(lang, 'population')} ${city.pop.toLocaleString()}`,
+        detail: `${tr('geonames')} ${city.id} · ${city.lat.toFixed(5)}, ${city.lon.toFixed(5)} · ${city.tz} · ${tr('population')} ${city.pop.toLocaleString()}`,
       };
     }
     if (observer.kind === 'osm') {
@@ -512,7 +514,7 @@ export async function startApp(): Promise<void> {
         heightKm: 0,
         tz: observer.tz,
         label: observer.label,
-        detail: `${translate(lang, 'osm')} ${observer.osmId} · ${observer.lat.toFixed(5)}, ${observer.lon.toFixed(5)}\n${observer.tzNote}`,
+        detail: `${tr('osm')} ${observer.osmId} · ${observer.lat.toFixed(5)}, ${observer.lon.toFixed(5)}\n${observer.tzNote}`,
       };
     }
     return {
@@ -522,17 +524,17 @@ export async function startApp(): Promise<void> {
       heightKm: observer.heightM / 1000,
       tz: observer.tz,
       label: `${observer.lat.toFixed(4)}, ${observer.lon.toFixed(4)}`,
-      detail: `${translate(lang, 'userCoords')}\n${observer.tzNote}`,
+      detail: `${tr('userCoords')}\n${observer.tzNote}`,
     };
   };
 
   const surfaceImagery = createLazySurfaceImagery({ language: () => lang, start: placeOf });
 
   const paintChrome = () => {
-    els.play.textContent = playing ? translate(lang, 'pause') : translate(lang, 'play');
+    setText(els.play, playing ? tr('pause') : tr('play'));
     els.fullscreen.textContent = document.fullscreenElement
-      ? translate(lang, 'exitFullscreen')
-      : translate(lang, 'fullscreen');
+      ? tr('exitFullscreen')
+      : tr('fullscreen');
     els.lang.value = lang;
     document.body.classList.toggle('region', els.modeRegion.checked);
   };
@@ -544,17 +546,17 @@ export async function startApp(): Promise<void> {
       pendingLive: catalog.pendingLive,
     });
     const banner = formatElementBanner(facts, lang);
-    els.banner.textContent = banner.text;
+    setText(els.banner, banner.text);
     els.banner.className = `banner ${banner.level}`;
     const pill = headerPill(facts, lang, catalog.groupErrors.length > 0);
-    els.pill.textContent = pill.text;
+    setText(els.pill, pill.text);
     els.pill.className = `pill ${pill.level}`;
     els.pill.title = banner.text;
   };
 
   const paintResolved = () => {
     const view = placeOf();
-    els.resolved.textContent = view ? `${translate(lang, 'resolved')}: ${view.label}\n${view.detail}` : '';
+    setText(els.resolved, view ? `${tr('resolved')}: ${view.label}\n${view.detail}` : '');
     const radius = els.modeRegion.checked ? Number(els.radius.value) : null;
     earth?.setObserver(view ? { lat: view.lat, lon: view.lon, label: view.label } : null, radius);
   };
@@ -564,7 +566,7 @@ export async function startApp(): Promise<void> {
     const satrec = catalog.satrecFor(selectedId);
     if (!pass || !skyMode || !satrec || pass.riseMs == null || pass.setMs == null) {
       canvas.hidden = true;
-      els.skyLegend.textContent = '';
+      setText(els.skyLegend, '');
       return;
     }
     void loadChartsModule()
@@ -588,13 +590,13 @@ export async function startApp(): Promise<void> {
   const paintPassCountdown = () => {
     const result = currentPrediction();
     if (!result) {
-      els.passCountdown.textContent = '';
+      setText(els.passCountdown, '');
       return;
     }
     const inMs = nextPassInMs(shown(result.forecast), Date.now());
     els.passCountdown.textContent = inMs == null
       ? ''
-      : translate(lang, 'nextPassIn').replace('{time}', formatDuration(inMs / 1000, lang));
+      : tr('nextPassIn').replace('{time}', formatDuration(inMs / 1000, lang));
   };
   const passCountdownTimer = window.setInterval(paintPassCountdown, 1000);
   const paintPasses = () => {
@@ -603,9 +605,9 @@ export async function startApp(): Promise<void> {
     paintPassCountdown();
     els.passList.replaceChildren();
     els.skyChart.hidden = true;
-    els.skyLegend.textContent = '';
+    setText(els.skyLegend, '');
     if (!result) {
-      els.passMeta.textContent = translate(lang, !observer ? 'noCity' : pendingPasses ? 'calculating' : 'propagationFailed');
+      setText(els.passMeta, tr(!observer ? 'noCity' : pendingPasses ? 'calculating' : 'propagationFailed'));
       return;
     }
     const { entry, view, forecast } = result;
@@ -615,14 +617,14 @@ export async function startApp(): Promise<void> {
     });
     const originWord =
       facts.origin === 'live' ? 'LIVE' : facts.origin === 'cached' ? 'CACHED' : facts.origin === 'bundled' ? 'BUNDLED' : 'NO ELEMENTS';
-    const head = `${entry.name} · ${originWord} · epoch ${facts.epochMs == null ? '—' : formatUtc(facts.epochMs)} · ${translate(lang, 'passAfter')} ${formatUtc(forecast.referenceMs)} · ${forecast.windowHours} h · ${translate(lang, 'geometric')}`;
+    const head = `${entry.name} · ${originWord} · epoch ${facts.epochMs == null ? '—' : formatUtc(facts.epochMs)} · ${tr('passAfter')} ${formatUtc(forecast.referenceMs)} · ${forecast.windowHours} h · ${tr('geometric')}`;
     if (!forecast.passes.length) {
-      els.passMeta.textContent = `${head}\n${translate(lang, 'noPass')}`;
+      setText(els.passMeta, `${head}\n${tr('noPass')}`);
       return;
     }
     const shownPasses = shown(forecast);
     els.passMeta.textContent = els.visibleOnly.checked
-      ? `${head}\n${translate(lang, 'visibleFilter').replace('{shown}', String(shownPasses.length)).replace('{total}', String(forecast.passes.length))}`
+      ? `${head}\n${tr('visibleFilter').replace('{shown}', String(shownPasses.length)).replace('{total}', String(forecast.passes.length))}`
       : head;
     const sky = forecast.mode === 'sky';
     shownPasses.forEach((pass, index) => {
@@ -630,20 +632,20 @@ export async function startApp(): Promise<void> {
       card.className = 'pass';
       const title = mk('h3');
       const flags = [
-        pass.inProgress ? translate(lang, 'inProgress') : '',
-        pass.kind === 'continuous' ? translate(lang, sky ? 'continuous' : 'continuousRegion') : '',
-        pass.kind === 'clipped' && !pass.riseExact ? translate(lang, sky ? 'noRise' : 'noEnter') : '',
-        pass.kind === 'clipped' && !pass.setExact ? translate(lang, sky ? 'noSet' : 'noLeave') : '',
+        pass.inProgress ? tr('inProgress') : '',
+        pass.kind === 'continuous' ? tr(sky ? 'continuous' : 'continuousRegion') : '',
+        pass.kind === 'clipped' && !pass.riseExact ? tr(sky ? 'noRise' : 'noEnter') : '',
+        pass.kind === 'clipped' && !pass.setExact ? tr(sky ? 'noSet' : 'noLeave') : '',
       ].filter(Boolean);
-      title.textContent = `${translate(lang, 'next')} ${index + 1}${flags.length ? ` · ${flags.join(' · ')}` : ''}`;
+      setText(title, `${tr('next')} ${index + 1}${flags.length ? ` · ${flags.join(' · ')}` : ''}`);
       card.append(title);
       const addRow = (name: string, text: string) => {
         const row = mk('div');
         row.className = 'pass-row';
         const label = mk('span');
-        label.textContent = name;
+        setText(label, name);
         const value = mk('span');
-        value.textContent = text;
+        setText(value, text);
         row.append(label, value);
         card.append(row);
       };
@@ -654,18 +656,18 @@ export async function startApp(): Promise<void> {
           addRow(name, view.tz && formatted.local ? `${formatted.local} · ${formatted.utc}` : formatted.utc);
         }
       };
-      add(sky ? translate(lang, 'rise') : translate(lang, 'enters'), pass.riseMs);
-      add(sky ? translate(lang, 'culmination') : translate(lang, 'closest'), pass.culminationMs);
-      add(sky ? translate(lang, 'set') : translate(lang, 'leaves'), pass.setMs);
-      addRow(translate(lang, 'duration'), pass.durationSec == null ? '—' : formatDuration(pass.durationSec, lang));
-      addRow(translate(lang, 'maxEl'), `${formatNumber(pass.maxElevationDeg, 1)}° · ${translate(lang, 'azimuth')} ${formatNumber(pass.azimuthDeg, 0)}°`);
+      add(sky ? tr('rise') : tr('enters'), pass.riseMs);
+      add(sky ? tr('culmination') : tr('closest'), pass.culminationMs);
+      add(sky ? tr('set') : tr('leaves'), pass.setMs);
+      addRow(tr('duration'), pass.durationSec == null ? '—' : formatDuration(pass.durationSec, lang));
+      addRow(tr('maxEl'), `${formatNumber(pass.maxElevationDeg, 1)}° · ${tr('azimuth')} ${formatNumber(pass.azimuthDeg, 0)}°`);
       const visText = pass.visibleLikely
-        ? translate(lang, 'visibleLikely')
+        ? tr('visibleLikely')
         : !pass.sunlit
-          ? translate(lang, 'eclipsed')
-          : translate(lang, 'daylight');
-      addRow(translate(lang, 'visibility'), `${visText} · ${translate(lang, 'sunEl')} ${formatNumber(pass.observerSunElDeg, 1)}°`);
-      if (!sky) addRow(translate(lang, 'minRange'), `${formatNumber(pass.minGroundKm, 0)} km`);
+          ? tr('eclipsed')
+          : tr('daylight');
+      addRow(tr('visibility'), `${visText} · ${tr('sunEl')} ${formatNumber(pass.observerSunElDeg, 1)}°`);
+      if (!sky) addRow(tr('minRange'), `${formatNumber(pass.minGroundKm, 0)} km`);
       els.passList.append(card);
     });
     drawSkyChart(shownPasses[0] ?? null, view, sky);
@@ -675,7 +677,7 @@ export async function startApp(): Promise<void> {
     const token = ++passToken;
     prediction = null;
     cancelReminder();
-    els.countdown.textContent = '';
+    setText(els.countdown, '');
     const site = observer;
     const view = placeOf();
     const entry = catalog.byId.get(selectedId);
@@ -778,9 +780,9 @@ export async function startApp(): Promise<void> {
 
   const paintList = () => {
     const filtered = currentFiltered();
-    const batch = catalog.entries.length > 2500 ? ` · ${translate(lang, 'batching')}` : '';
+    const batch = catalog.entries.length > 2500 ? ` · ${tr('batching')}` : '';
     const pending = catalog.pendingLive ? ' · CelesTrak…' : '';
-    els.listMeta.textContent = `${filtered.length} ${translate(lang, 'shown')} / ${catalog.entries.length} ${translate(lang, 'satellites')}${pending}${batch}`;
+    setText(els.listMeta, `${filtered.length} ${tr('shown')} / ${catalog.entries.length} ${tr('satellites')}${pending}${batch}`);
     const rowH = 34;
     const scroll = els.listScroll.scrollTop;
     const viewH = els.listScroll.clientHeight || 400;
@@ -797,15 +799,15 @@ export async function startApp(): Promise<void> {
       button.dataset.norad = String(entry.noradId);
       const name = mk('span');
       name.className = 'name';
-      name.textContent = entry.name;
+      setText(name, entry.name);
       const id = mk('span');
       id.className = 'id num';
-      id.textContent = String(entry.noradId);
+      setText(id, String(entry.noradId));
       const star = mk('span');
       star.className = 'star';
       star.dataset.star = String(entry.noradId);
-      star.title = translate(lang, 'watchToggle');
-      star.textContent = watchlist.includes(entry.noradId) ? '★' : '☆';
+      star.title = tr('watchToggle');
+      setText(star, watchlist.includes(entry.noradId) ? '★' : '☆');
       button.append(name, id, star);
       els.listRows.append(button);
     }
@@ -852,36 +854,36 @@ export async function startApp(): Promise<void> {
     const entry = catalog.byId.get(selectedId);
     const state = states.get(selectedId);
     if (!entry) {
-      els.satName.textContent = translate(lang, 'selectPrompt');
-      els.satId.textContent = '';
+      setText(els.satName, tr('selectPrompt'));
+      setText(els.satId, '');
       return;
     }
-    els.satName.textContent = entry.name;
-    els.satId.textContent = `${entry.objectId} · NORAD ${entry.noradId} · ${entry.group} · ${entry.origin}`;
+    setText(els.satName, entry.name);
+    setText(els.satId, `${entry.objectId} · NORAD ${entry.noradId} · ${entry.group} · ${entry.origin}`);
     const meanMotion = asNumber(entry.omm.MEAN_MOTION);
     const ecc = asNumber(entry.omm.ECCENTRICITY);
     const incl = asNumber(entry.omm.INCLINATION);
     const mean = meanElements(meanMotion, ecc);
-    els.alt.textContent = state ? `${formatNumber(state.altKm, 1)} km` : translate(lang, 'decayed');
-    els.spd.textContent = state ? `${formatNumber(state.speedKms, 3)} km/s` : '—';
-    els.inc.textContent = `${formatNumber(incl, 3)}°`;
-    els.per.textContent = `${formatNumber(periodMinutes(meanMotion), 2)} min`;
-    els.lat.textContent = state ? `${formatNumber(state.latDeg, 3)}°` : '—';
-    els.lon.textContent = state ? `${formatNumber(state.lonDeg, 3)}°` : '—';
-    els.apo.textContent = `${formatNumber(mean.apoKm, 1)} km`;
+    setText(els.alt, state ? `${formatNumber(state.altKm, 1)} km` : tr('decayed'));
+    setText(els.spd, state ? `${formatNumber(state.speedKms, 3)} km/s` : '—');
+    setText(els.inc, `${formatNumber(incl, 3)}°`);
+    setText(els.per, `${formatNumber(periodMinutes(meanMotion), 2)} min`);
+    setText(els.lat, state ? `${formatNumber(state.latDeg, 3)}°` : '—');
+    setText(els.lon, state ? `${formatNumber(state.lonDeg, 3)}°` : '—');
+    setText(els.apo, `${formatNumber(mean.apoKm, 1)} km`);
     const risk = decayRisk(mean.periKm);
-    els.peri.textContent = `${formatNumber(mean.periKm, 1)} km${risk === 'low' ? '' : ` · ${translate(lang, risk === 'high' ? 'decayHigh' : 'decayElevated')}`}`;
-    els.ecc.textContent = formatNumber(ecc, 7);
+    setText(els.peri, `${formatNumber(mean.periKm, 1)} km${risk === 'low' ? '' : ` · ${tr(risk === 'high' ? 'decayHigh' : 'decayElevated')}`}`);
+    setText(els.ecc, formatNumber(ecc, 7));
     const sunSatrec = catalog.satrecFor(selectedId);
     const sunPv = sunSatrec ? propagate(sunSatrec, date) : null;
     els.sun.textContent = sunPv && typeof sunPv.position === 'object'
       ? isSunlit(sunPv.position, sunDirectionEci(date))
-        ? translate(lang, 'sunlitNow')
-        : translate(lang, 'eclipsed')
+        ? tr('sunlitNow')
+        : tr('eclipsed')
       : '—';
-    els.epoch.textContent = formatUtc(entry.epochMs);
+    setText(els.epoch, formatUtc(entry.epochMs));
     const ageH = (Date.now() - entry.epochMs) / 3_600_000;
-    els.age.textContent = formatAge(ageH, lang);
+    setText(els.age, formatAge(ageH, lang));
     const view = placeOf();
     const satrec = catalog.satrecFor(selectedId);
     if (view && satrec) {
@@ -889,8 +891,8 @@ export async function startApp(): Promise<void> {
       if (look) {
         const mask = Number(els.minEl.value);
         const above = look.elDeg >= mask;
-        els.look.textContent = `${above ? translate(lang, 'inView') : translate(lang, 'below')} · ${translate(lang, 'elevation')} ${formatNumber(look.elDeg, 1)}° · ${translate(lang, 'azimuth')} ${formatNumber(look.azDeg, 0)}° · ${translate(lang, 'range')} ${formatNumber(look.rangeKm, 0)} km · ${translate(lang, 'ground')} ${formatNumber(look.groundKm, 0)} km`;
-      } else els.look.textContent = translate(lang, 'decayed');
+        setText(els.look, `${above ? tr('inView') : tr('below')} · ${tr('elevation')} ${formatNumber(look.elDeg, 1)}° · ${tr('azimuth')} ${formatNumber(look.azDeg, 0)}° · ${tr('range')} ${formatNumber(look.rangeKm, 0)} km · ${tr('ground')} ${formatNumber(look.groundKm, 0)} km`);
+      } else els.look.textContent = tr('decayed');
     } else els.look.textContent = '';
   };
 
@@ -975,9 +977,9 @@ export async function startApp(): Promise<void> {
       button.type = 'button';
       button.className = index === 0 ? 'active' : '';
       if (item.kind === 'city') {
-        button.textContent = `${item.city.name} · ${item.city.country} · ${item.city.lat.toFixed(2)}, ${item.city.lon.toFixed(2)}`;
+        setText(button, `${item.city.name} · ${item.city.country} · ${item.city.lat.toFixed(2)}, ${item.city.lon.toFixed(2)}`);
       } else {
-        button.textContent = `${item.place.label} · OSM`;
+        setText(button, `${item.place.label} · OSM`);
       }
       onClick(button, () => chooseSuggestion(item));
       li.append(button);
@@ -992,7 +994,7 @@ export async function startApp(): Promise<void> {
   let cityRequest = 0;
   const startSiteChoice = () => {
     ++cityRequest;
-    els.cityNote.textContent = '';
+    setText(els.cityNote, '');
     return ++gpsRequest;
   };
 
@@ -1004,12 +1006,12 @@ export async function startApp(): Promise<void> {
       els.city.value = item.city.name;
     } else {
       let tz: string | null = null;
-      let tzNote = translate(lang, 'noTz');
+      let tzNote = tr('noTz');
       if (cityIndex) {
         const near = nearestCity(cityIndex, item.place.lat, item.place.lon, 400);
         if (near) {
           tz = near.city.tz;
-          tzNote = `${translate(lang, 'tzFrom')} ${near.city.name} (${near.km.toFixed(0)} ${translate(lang, 'kmAway')})`;
+          tzNote = `${tr('tzFrom')} ${near.city.name} (${near.km.toFixed(0)} ${tr('kmAway')})`;
         }
       }
       observer = {
@@ -1109,7 +1111,7 @@ export async function startApp(): Promise<void> {
     }
     if (local.status === 'ambiguous') {
       showSuggestions(local.options.map((city) => ({ kind: 'city', city })));
-      els.cityNote.textContent = translate(lang, 'ambiguous');
+      setText(els.cityNote, tr('ambiguous'));
       return;
     }
     const localSuggestions = suggestCities(readyIndex, trimmed, 6);
@@ -1123,7 +1125,7 @@ export async function startApp(): Promise<void> {
     }
     if (localSuggestions.length > 1) {
       showSuggestions(localSuggestions.map((city) => ({ kind: 'city', city })));
-      els.cityNote.textContent = translate(lang, 'chooseList');
+      setText(els.cityNote, tr('chooseList'));
       return;
     }
     try {
@@ -1131,8 +1133,8 @@ export async function startApp(): Promise<void> {
       if (request !== cityRequest) return;
       if (!places.length) {
         els.cityNote.textContent = observer
-          ? `${translate(lang, 'unresolved')} ${translate(lang, 'keptPrevious')}`
-          : `${translate(lang, 'unresolved')} ${translate(lang, 'onlineEmpty')}`;
+          ? `${tr('unresolved')} ${tr('keptPrevious')}`
+          : `${tr('unresolved')} ${tr('onlineEmpty')}`;
         els.suggest.hidden = true;
         return;
       }
@@ -1141,20 +1143,20 @@ export async function startApp(): Promise<void> {
         return;
       }
       showSuggestions(places.map((place) => ({ kind: 'osm', place })));
-      els.cityNote.textContent = translate(lang, 'ambiguous');
+      setText(els.cityNote, tr('ambiguous'));
     } catch (error) {
       if (request !== cityRequest) return;
-      els.cityNote.textContent = `${translate(lang, 'onlineFail')}: ${error instanceof Error ? error.message : 'error'}. ${translate(lang, 'unresolved')}`;
+      setText(els.cityNote, `${tr('onlineFail')}: ${error instanceof Error ? error.message : 'error'}. ${tr('unresolved')}`);
     }
   };
 
   const timezoneFor = (lat: number, lon: number): { tz: string | null; tzNote: string } => {
-    if (!cityIndex) return { tz: null, tzNote: translate(lang, 'noTz') };
+    if (!cityIndex) return { tz: null, tzNote: tr('noTz') };
     const near = nearestCity(cityIndex, lat, lon, 400);
-    if (!near) return { tz: null, tzNote: translate(lang, 'noTz') };
+    if (!near) return { tz: null, tzNote: tr('noTz') };
     return {
       tz: near.city.tz,
-      tzNote: `${translate(lang, 'tzFrom')} ${near.city.name} (${near.km.toFixed(0)} ${translate(lang, 'kmAway')})`,
+      tzNote: `${tr('tzFrom')} ${near.city.name} (${near.km.toFixed(0)} ${tr('kmAway')})`,
     };
   };
 
@@ -1204,12 +1206,12 @@ export async function startApp(): Promise<void> {
         if (disposed) return;
         lastIp = loc;
         if (!loc) {
-          els.ipInfo.textContent = translate(lang, 'ipFailed');
+          setText(els.ipInfo, tr('ipFailed'));
           return;
         }
         const place = [loc.city, loc.region, loc.country].filter(Boolean).join(', ');
-        els.ipInfo.textContent = `${loc.ip} · ${place} · ${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}`;
-        els.ipInfo.title = translate(lang, 'ipInfoTip');
+        setText(els.ipInfo, `${loc.ip} · ${place} · ${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}`);
+        els.ipInfo.title = tr('ipInfoTip');
       })
       .finally(() => {
         ipPending = null;
@@ -1240,7 +1242,7 @@ export async function startApp(): Promise<void> {
       clockDateKey = dateKey;
       clockDateText = clockDateFmt.format(now);
     }
-    els.wallClock.textContent = formatClockLine(now, clockDateText);
+    setText(els.wallClock, formatClockLine(now, clockDateText));
   };
   paintClock();
   const clockTimer = window.setInterval(paintClock, 1000);
@@ -1261,7 +1263,7 @@ export async function startApp(): Promise<void> {
       if (last?.Kp == null || !Number.isFinite(kp) || kp < 0 || kp > 9) throw Error('Invalid Kp');
       // NOAA geomagnetic storm levels. Keep the combined G3+ display.
       const level = kp >= 7 ? 'G3+ storm' : kp >= 6 ? 'G2 storm' : kp >= 5 ? 'G1 storm' : kp >= 4 ? 'active' : 'quiet';
-      els.kpInfo.textContent = `Kp ${kp.toFixed(1)} · ${level}`;
+      setText(els.kpInfo, `Kp ${kp.toFixed(1)} · ${level}`);
     } catch { els.kpInfo.textContent = 'Kp —'; }
   };
   void loadKp();
@@ -1296,21 +1298,21 @@ export async function startApp(): Promise<void> {
     if (!radarCopy) {
       if (radarCopyGate.failed) {
         const label = (radarBtn?.textContent?.trim() || 'Radar').replace(/\s+[A-Z]$/, '');
-        radarStatus.textContent = translate(lang, 'moduleLoadFail').replace('{name}', label);
-        radarRetry.textContent = `${label} ↻`;
+        setText(radarStatus, tr('moduleLoadFail').replace('{name}', label));
+        setText(radarRetry, `${label} ↻`);
       } else {
-        radarStatus.textContent = '';
+        setText(radarStatus, '');
       }
-      radarKey.textContent = '';
-      radarCredit.textContent = '';
+      setText(radarKey, '');
+      setText(radarCredit, '');
       ensureRadarCopy();
       return;
     }
     const copy = radarCopy({ mode: radarState, time: radarTime, stale, utc: radarTime ? formatUtc(radarTime) : '' }, lang);
-    radarStatus.textContent = copy.status;
-    radarKey.textContent = copy.key;
-    radarCredit.textContent = copy.credit;
-    radarRetry.textContent = copy.retry;
+    setText(radarStatus, copy.status);
+    setText(radarKey, copy.key);
+    setText(radarCredit, copy.credit);
+    setText(radarRetry, copy.retry);
   };
   const syncRadar = (retry = false) => {
     const mode = !radarOn ? '' : !earth ? 'unsupported' : mapOn || lunarMode() !== 'globe' ? 'globe' : 'load';
@@ -1369,11 +1371,11 @@ export async function startApp(): Promise<void> {
       if (feedCopyFn) {
         const { text, warn } = feedCopyFn({ key, mode, failure, snapshot, now: Date.now(), formatUtc }, lang);
         note.classList.toggle('warn', warn);
-        note.textContent = text;
+        setText(note, text);
         return;
       }
       note.classList.toggle('warn', !!failure);
-      note.textContent = failure ? `${key} · ${failure === 'unknown' ? '' : `${failure} · `}Unavailable` : `${key} · …`;
+      setText(note, failure ? `${key} · ${failure === 'unknown' ? '' : `${failure} · `}Unavailable` : `${key} · …`);
     };
     const sync = (refresh = false) => {
       const next = !feed.on ? '' : !earth || contextLost ? 'unsupported'
@@ -1510,7 +1512,7 @@ export async function startApp(): Promise<void> {
   syncLayers();
   const applyQuality = () => {
     earth?.setQuality(highQuality);
-    els.qualityToggle.textContent = highQuality ? '4K ✓' : '4K';
+    setText(els.qualityToggle, highQuality ? '4K ✓' : '4K');
     syncToggleState(els.qualityToggle, highQuality, 'ok');
     writeStorage('orbit-watch-quality', highQuality ? '4k' : 'auto');
   };
@@ -1556,7 +1558,7 @@ export async function startApp(): Promise<void> {
     void Promise.all([file.text(), loadPrefsIoModule()]).then(([text, { parsePrefs, formatPrefsError }]) => {
       if (token !== prefsImportToken) return;
       const prefs = parsePrefs(text, reason => {
-        els.listMeta.textContent = formatPrefsError(reason, lang);
+        setText(els.listMeta, formatPrefsError(reason, lang));
       });
       if (!prefs) return;
       watchlist = prefs.watchlist;
@@ -1578,7 +1580,7 @@ export async function startApp(): Promise<void> {
     }, () => {
       if (token !== prefsImportToken) return;
       void loadPrefsIoModule().then(({ formatPrefsError }) => {
-        if (token === prefsImportToken) els.listMeta.textContent = formatPrefsError('read', lang);
+        if (token === prefsImportToken) setText(els.listMeta, formatPrefsError('read', lang));
       }, () => {});
     });
   });
@@ -1588,17 +1590,17 @@ export async function startApp(): Promise<void> {
   onClick(els.searchRemote, async () => {
     const query = els.search.value.trim();
     if (!query) return;
-    els.loadNote.textContent = translate(lang, 'loadingGroup');
+    setText(els.loadNote, tr('loadingGroup'));
     try {
       const count = await catalog.searchRemote(query);
-      els.loadNote.textContent = count ? '' : translate(lang, 'remoteEmpty');
+      setText(els.loadNote, count ? '' : tr('remoteEmpty'));
       if (/^\d+$/.test(query) && catalog.byId.has(Number(query)) && selectedId !== Number(query)) {
         selectedId = Number(query);
         paintList();
         schedulePasses();
       }
     } catch (error) {
-      els.loadNote.textContent = `${translate(lang, 'remoteFail')}: ${error instanceof Error ? error.message : 'error'}`;
+      setText(els.loadNote, `${tr('remoteFail')}: ${error instanceof Error ? error.message : 'error'}`);
     }
   });
   onClick(els.refresh, () => {
@@ -1608,13 +1610,13 @@ export async function startApp(): Promise<void> {
     const group = els.addGroup.value;
     els.addGroup.value = '';
     if (!group) return;
-    if (group === 'starlink' || group === 'active') els.loadNote.textContent = translate(lang, 'batching');
-    else els.loadNote.textContent = translate(lang, 'loadingGroup');
+    if (group === 'starlink' || group === 'active') setText(els.loadNote, tr('batching'));
+    else els.loadNote.textContent = tr('loadingGroup');
     try {
       await catalog.addGroup(group);
-      els.loadNote.textContent = group === 'starlink' || group === 'active' ? translate(lang, 'batching') : '';
+      setText(els.loadNote, group === 'starlink' || group === 'active' ? tr('batching') : '');
     } catch (error) {
-      els.loadNote.textContent = `${translate(lang, 'groupFail')}: ${error instanceof Error ? error.message : 'error'}`;
+      setText(els.loadNote, `${tr('groupFail')}: ${error instanceof Error ? error.message : 'error'}`);
     }
   });
   onClick(els.focusSat, () => {
@@ -1693,25 +1695,25 @@ export async function startApp(): Promise<void> {
     if (!result) return;
     const now = Date.now();
     const rise = shown(result.forecast).find(pass => pass.riseMs != null && pass.riseMs > now);
-    const noRise = translate(lang, 'remindNoPass');
+    const noRise = tr('remindNoPass');
     if (!rise || rise.riseMs == null) {
-      els.passMeta.textContent = noRise;
+      setText(els.passMeta, noRise);
       return;
     }
     if (!('Notification' in window)) {
-      els.passMeta.textContent = translate(lang, 'remindUnsupported');
+      setText(els.passMeta, tr('remindUnsupported'));
       return;
     }
     const request = ++reminderRequest;
     const permission = await Notification.requestPermission().catch(() => 'denied');
     if (request !== reminderRequest || result !== currentPrediction()) return;
     if (permission !== 'granted') {
-      els.passMeta.textContent = translate(lang, 'remindDenied');
+      setText(els.passMeta, tr('remindDenied'));
       return;
     }
     const delay = reminderDelayMs([rise], Date.now());
     if (delay == null) {
-      els.passMeta.textContent = noRise;
+      setText(els.passMeta, noRise);
       return;
     }
     if (remindTimer != null) window.clearTimeout(remindTimer);
@@ -1719,10 +1721,10 @@ export async function startApp(): Promise<void> {
     remindTimer = window.setTimeout(() => {
       if (result !== currentPrediction() || Date.now() >= riseMs) return;
       new Notification(`ORBIT WATCH · ${result.entry.name}`, {
-        body: translate(lang, 'remindBody'),
+        body: tr('remindBody'),
       });
     }, Math.min(delay, 2_147_000_000));
-    els.passMeta.textContent = translate(lang, 'remindSet').replace('{time}', formatUtc(riseMs));
+    setText(els.passMeta, tr('remindSet').replace('{time}', formatUtc(riseMs)));
   });
   onChange(els.visibleOnly, () => { cancelReminder(); savePrefs(); paintPasses(); });
   const passInputs = [els.modeSky, els.modeRegion, els.minEl, els.radius, els.window];
@@ -1736,10 +1738,10 @@ export async function startApp(): Promise<void> {
   onClick(must<HTMLButtonElement>('geo-go'), () => {
     const request = startSiteChoice();
     const failed = () => {
-      if (request === gpsRequest) els.cityNote.textContent = translate(lang, 'locationFailed');
+      if (request === gpsRequest) setText(els.cityNote, tr('locationFailed'));
     };
     if (!navigator.geolocation) return failed();
-    els.cityNote.textContent = translate(lang, 'locating');
+    setText(els.cityNote, tr('locating'));
     const located = ({ coords }: GeolocationPosition) => {
       if (request !== gpsRequest) return;
       const { latitude, longitude, altitude } = coords;
@@ -1778,8 +1780,8 @@ export async function startApp(): Promise<void> {
         field.removeAttribute('aria-describedby');
       }
     }
-    const message = badKeys.map((key) => translate(lang, key)).join(' ');
-    if (els.coordError.textContent !== message) els.coordError.textContent = message;
+    const message = badKeys.map((key) => tr(key)).join(' ');
+    if (els.coordError.textContent !== message) setText(els.coordError, message);
     return invalid[0];
   };
   for (const field of coordFields) {
@@ -1800,7 +1802,7 @@ export async function startApp(): Promise<void> {
     const zone = timezoneFor(lat, lon);
     observer = { kind: 'coords', lat, lon, heightM: Number.isFinite(heightM) ? heightM : 0, ...zone };
     savePrefs();
-    els.cityNote.textContent = '';
+    setText(els.cityNote, '');
     paintResolved();
     schedulePasses();
   };
@@ -1900,8 +1902,8 @@ export async function startApp(): Promise<void> {
     if (els.coordError.textContent) validateCoordinates();
     applyTheme();
     paintClock();
-    if (lastIp === null) els.ipInfo.textContent = translate(lang, 'ipFailed');
-    else if (lastIp) els.ipInfo.title = translate(lang, 'ipInfoTip');
+    if (lastIp === null) setText(els.ipInfo, tr('ipFailed'));
+    else if (lastIp) els.ipInfo.title = tr('ipInfoTip');
     paintRadar();
     feedList.forEach(feed => feed.paint());
     modelViewer.translate();
@@ -1910,7 +1912,7 @@ export async function startApp(): Promise<void> {
     tonight.localize();
     paintLunar();
     if (activeStationId !== null) paintStationDetail(activeStationId);
-    else els.stationTitle.textContent = translate(lang, 'stations');
+    else els.stationTitle.textContent = tr('stations');
     renderConsole();
     if (!pinned.length) paintCompare();
     if (satcatFailed || formatSatcatStatusFn) paintLibrary();
@@ -1993,7 +1995,7 @@ export async function startApp(): Promise<void> {
     const button = mk('button');
     button.type = 'button';
     button.className = 'ghost';
-    button.textContent = String(site[0]);
+    setText(button, String(site[0]));
     onClick(button, () => {
       if (!earth || guide.hidden) return;
       landing = site;
@@ -2038,21 +2040,21 @@ export async function startApp(): Promise<void> {
     lunar.panel.hidden = mode === 'globe' || mapOn;
     dockLunarPanel(!lunar.panel.hidden);
     setPressed(lunar.open, !lunar.panel.hidden);
-    lunar.open.textContent = translate(lang, 'lunarOpen');
+    setText(lunar.open, tr('lunarOpen'));
     siteToggle.hidden = mode !== 'moon' || !earth?.moonReady || mapOn;
     if (siteToggle.hidden) guide.hidden = true;
     if (guide.hidden) landing = undefined;
     siteToggle.setAttribute('aria-expanded', String(!guide.hidden));
     if (copy) {
-      siteToggle.textContent = guide.hidden ? copy.sites : copy.back;
-      lunar.title.textContent = guide.hidden ? copy.systemTitle : copy.sites;
-      lunar.exit.textContent = copy.exit;
-      lunar.pair.textContent = copy.pair;
-      lunar.orbit.textContent = copy.orbit;
-      lunar.moon.textContent = copy.moon;
+      setText(siteToggle, guide.hidden ? copy.sites : copy.back);
+      setText(lunar.title, guide.hidden ? copy.systemTitle : copy.sites);
+      setText(lunar.exit, copy.exit);
+      setText(lunar.pair, copy.pair);
+      setText(lunar.orbit, copy.orbit);
+      setText(lunar.moon, copy.moon);
       lunar.earlier.setAttribute('aria-label', copy.earlier);
       lunar.later.setAttribute('aria-label', copy.later);
-      lunar.note.textContent = lunarMod!.formatLunarNoteCopy(mode, mapOn, lang);
+      setText(lunar.note, lunarMod!.formatLunarNoteCopy(mode, mapOn, lang));
     }
     if (!guide.hidden && lunarMod) {
       sites.forEach((site, i) => {
@@ -2062,16 +2064,16 @@ export async function startApp(): Promise<void> {
       });
       const location = must<HTMLElement>('lunar-location');
       const text = lunarMod.formatApolloLocationCopy(landing, lang);
-      if (location.textContent !== text) location.textContent = text;
+      if (location.textContent !== text) setText(location, text);
       must('lunar-source').textContent = copy!.source;
     }
     for (const key of ['pair', 'orbit', 'moon'] as const) setPressed(lunar[key], mode === key);
     if (currentLunar && lunarMod) {
       const formatted = lunarMod.formatLunarReadoutCopy(currentLunar, lang);
-      lunar.readout.textContent = formatted.readout;
-      lunar.compact.textContent = formatted.compact;
+      setText(lunar.readout, formatted.readout);
+      setText(lunar.compact, formatted.compact);
     } else if (lunarLoadError) {
-      lunar.readout.textContent = translate(lang, 'lunarLoadError');
+      setText(lunar.readout, tr('lunarLoadError'));
     }
   };
   if (earth) earth.onMoonReady = paintLunar;
@@ -2201,13 +2203,13 @@ export async function startApp(): Promise<void> {
     const url = `${window.location.origin}${window.location.pathname}${formatUrlState(selectedId, simMs)}`;
     try {
       await navigator.clipboard.writeText(url);
-      shareBtn.textContent = translate(lang, 'copied');
+      setText(shareBtn, tr('copied'));
     } catch {
       window.history.replaceState(null, '', formatUrlState(selectedId, simMs));
-      shareBtn.textContent = url;
+      setText(shareBtn, url);
     }
     window.setTimeout(() => {
-      shareBtn.textContent = translate(lang, 'share');
+      setText(shareBtn, tr('share'));
     }, 2000);
   });
 
@@ -2394,15 +2396,15 @@ export async function startApp(): Promise<void> {
   };
   const renderConsole = () => {
     const names: Record<ConsoleModule, string> = {
-      metrics: translate(lang, 'altitude'),
-      passes: translate(lang, 'passTitle'),
-      library: translate(lang, 'libraryTitle'),
-      screening: translate(lang, 'screenTitle'),
-      compare: translate(lang, 'compareTitle'),
-      plan: translate(lang, 'planTitle'),
-      history: translate(lang, 'historyTitle'),
-      left: translate(lang, 'consoleLeft'),
-      timebar: translate(lang, 'consoleTimebar'),
+      metrics: tr('altitude'),
+      passes: tr('passTitle'),
+      library: tr('libraryTitle'),
+      screening: tr('screenTitle'),
+      compare: tr('compareTitle'),
+      plan: tr('planTitle'),
+      history: tr('historyTitle'),
+      left: tr('consoleLeft'),
+      timebar: tr('consoleTimebar'),
     };
     els.consoleOptions.replaceChildren();
     for (const key of CONSOLE_MODULES) {
@@ -2438,7 +2440,7 @@ export async function startApp(): Promise<void> {
     if (!rows.length) {
       compareToken += 1;
       compareFailed = false;
-      els.compareBody.textContent = translate(lang, 'compareEmpty');
+      setText(els.compareBody, tr('compareEmpty'));
       drawCompareChart([]);
       return;
     }
@@ -2450,7 +2452,7 @@ export async function startApp(): Promise<void> {
         if (disposed || token !== compareToken) return;
         compareFailed = false;
         const compared = compareOrbits(rows);
-        els.compareBody.textContent = formatCompareReport(compared.rows, compared.pairs);
+        setText(els.compareBody, formatCompareReport(compared.rows, compared.pairs));
         drawCompareChart(compared.rows);
       })
       .catch(() => {
@@ -2462,7 +2464,7 @@ export async function startApp(): Promise<void> {
   const drawCompareChart = (rows: OrbitSnapshot[]) => {
     if (!hasCompareChartData(rows)) {
       els.compareChart.hidden = true;
-      els.compareLegend.textContent = '';
+      setText(els.compareLegend, '');
       return;
     }
     void loadChartsModule()
@@ -2542,7 +2544,7 @@ export async function startApp(): Promise<void> {
     if (!ctx || !event || !a || !b) {
       repaintScreenChart = null;
       canvas.hidden = true;
-      els.screenLegend.textContent = '';
+      setText(els.screenLegend, '');
       return;
     }
     let series: { tMs: number; km: number }[];
@@ -2566,14 +2568,14 @@ export async function startApp(): Promise<void> {
     const entry = catalog.byId.get(selectedId);
     if (!entry) {
       repaintScreen = repaintScreenChart = null;
-      showMsg(els.screenList, () => translate(lang, 'noSelectedSat'));
+      showMsg(els.screenList, () => tr('noSelectedSat'));
       return;
     }
     const thresholdKm = Number(els.screenKm.value) || 50;
     const hours = Number(els.screenHours.value) || 3;
     const pool = catalog.entries.filter((item) => item.group !== 'starlink' && item.noradId !== entry.noradId);
     repaintScreen = repaintScreenChart = null;
-    showMsg(els.screenList, () => translate(lang, 'screeningBusy'));
+    showMsg(els.screenList, () => tr('screeningBusy'));
     void (async () => {
       const primary = { id: entry.noradId, name: entry.name, omm: entry.omm, epochMs: entry.epochMs };
       const poolObjects = pool.map((item) => ({ id: item.noradId, name: item.name, omm: item.omm, epochMs: item.epochMs }));
@@ -2594,11 +2596,11 @@ export async function startApp(): Promise<void> {
         lastScreenEvents = result.report.events;
         els.screenList.replaceChildren();
         const headDiv = mk('div');
-        headDiv.textContent = formatted.header;
+        setText(headDiv, formatted.header);
         els.screenList.append(headDiv);
         if (!formatted.rows.length) {
           const empty = mk('div');
-          empty.textContent = formatted.emptyText;
+          setText(empty, formatted.emptyText);
           els.screenList.append(empty);
         }
         for (const rowData of formatted.rows) {
@@ -2608,7 +2610,7 @@ export async function startApp(): Promise<void> {
           row.dataset.norad = String(rowData.bId);
           row.dataset.t = String(rowData.tMs);
           row.title = rowData.title;
-          row.textContent = rowData.text;
+          setText(row, rowData.text);
           els.screenList.append(row, document.createTextNode('\n'));
         }
       };
@@ -2635,7 +2637,7 @@ export async function startApp(): Promise<void> {
     const view = placeOf();
     const ids = requestedIds.slice(0, 20);
     repaintPlan = null;
-    showMsg(els.planBody, () => translate(lang, 'planBusy'));
+    showMsg(els.planBody, () => tr('planBusy'));
     void (async () => {
       const items = ids.flatMap((id) => {
         const entry = catalog.byId.get(id);
@@ -2679,14 +2681,14 @@ export async function startApp(): Promise<void> {
           viaWorker: result.viaWorker,
           lang,
           timeZone,
-          labels: { visibleLikely: translate(lang, 'visibleLikely'), eclipsed: translate(lang, 'eclipsed'), daylight: translate(lang, 'daylight') },
+          labels: { visibleLikely: tr('visibleLikely'), eclipsed: tr('eclipsed'), daylight: tr('daylight') },
           formatUtc,
           formatInstant,
           formatNumber,
           formatDuration: (sec) => formatDuration(sec, lang),
         });
         lastPlanRows = formatted.visibleRows;
-        els.planBody.textContent = formatted.text;
+        setText(els.planBody, formatted.text);
       };
       repaintPlan();
     })();
@@ -2697,7 +2699,7 @@ export async function startApp(): Promise<void> {
   onClick(els.planWatch, () => {
     if (!watchlist.length) {
       repaintPlan = null;
-      showMsg(els.planBody, () => translate(lang, 'watchlistEmpty'));
+      showMsg(els.planBody, () => tr('watchlistEmpty'));
       return;
     }
     buildPlanFor(watchlist);
@@ -2712,7 +2714,7 @@ export async function startApp(): Promise<void> {
     const canvas = els.historyChart;
     if (ordered.length < 2) {
       canvas.hidden = true;
-      els.historyLegend.textContent = '';
+      setText(els.historyLegend, '');
       return;
     }
     const points = legacy.downsampleSets(ordered, 400);
@@ -2736,10 +2738,10 @@ export async function startApp(): Promise<void> {
   els.historyChart.addEventListener('mousemove', (event) => {
     const set = historyPointAt(event.clientX);
     if (!set || !historyChartMod) return;
-    els.historyLegend.textContent = historyChartMod.formatHistoryHover(historyLegendBase, set, lang);
+    setText(els.historyLegend, historyChartMod.formatHistoryHover(historyLegendBase, set, lang));
   });
   els.historyChart.addEventListener('mouseleave', () => {
-    els.historyLegend.textContent = historyLegendBase;
+    setText(els.historyLegend, historyLegendBase);
   });
   onClick(els.historyChart, (event) => {
     const set = historyPointAt(event.clientX);
@@ -2754,16 +2756,16 @@ export async function startApp(): Promise<void> {
   onClick(els.historyCompare, async () => {
     const entry = catalog.byId.get(selectedId);
     if (!entry) {
-      showMsg(els.historyBody, () => translate(lang, 'noSelectedSat'));
+      showMsg(els.historyBody, () => tr('noSelectedSat'));
       return;
     }
-    showMsg(els.historyBody, () => translate(lang, 'historyBusy'));
+    showMsg(els.historyBody, () => tr('historyBusy'));
     let legacy: typeof import('../orbit/legacy');
     try {
       legacy = await loadLegacyModule();
     } catch (error) {
       els.historyChart.hidden = true;
-      els.historyLegend.textContent = '';
+      setText(els.historyLegend, '');
       const detail = error instanceof Error ? error.message : String(error);
       showMsg(els.historyBody, () => `${moduleFail('historyTitle')}\nError: ${detail}`);
       return;
@@ -2771,8 +2773,8 @@ export async function startApp(): Promise<void> {
     const load = await legacy.loadLegacyArchive(entry.noradId);
     if (!load.available || load.sets.length < 2) {
       els.historyChart.hidden = true;
-      els.historyLegend.textContent = '';
-      els.historyBody.textContent = [load.note, load.url ?? '', load.error ? `Error: ${load.error}` : ''].filter(Boolean).join('\n');
+      setText(els.historyLegend, '');
+      setText(els.historyBody, [load.note, load.url ?? '', load.error ? `Error: ${load.error}` : ''].filter(Boolean).join('\n'));
       return;
     }
     const ordered = [...load.sets].sort((a, b) => a.epochMs - b.epochMs);
@@ -2801,16 +2803,16 @@ export async function startApp(): Promise<void> {
     });
     const formatted = formatStationDetailFieldsFn(detail, formatUtc, lang);
     els.stationCard.hidden = false;
-    els.stationTitle.textContent = formatted.title;
+    setText(els.stationTitle, formatted.title);
     els.stationBody.replaceChildren();
     for (const [label, value] of formatted.fields) {
       const dt = mk('dt');
-      dt.textContent = label;
+      setText(dt, label);
       const dd = mk('dd');
-      dd.textContent = value;
+      setText(dd, value);
       els.stationBody.append(dt, dd);
     }
-    els.stationSource.textContent = formatted.sourceLine;
+    setText(els.stationSource, formatted.sourceLine);
   };
   const showStation = (id: number, opener?: HTMLElement | null) => {
     const station = stationLoad?.stations.find((item) => item.id === id);
@@ -2829,7 +2831,7 @@ export async function startApp(): Promise<void> {
     for (const station of rows) {
       const button = mk('button');
       button.type = 'button';
-      button.textContent = formatStationRowLabelFn(station);
+      setText(button, formatStationRowLabelFn(station));
       onClick(button, () => {
         showStation(station.id, button);
         earth?.focus(station.lat, station.lon);
@@ -2862,7 +2864,7 @@ export async function startApp(): Promise<void> {
         await catalog.addGroup('starlink', {
           onStatus: (status) => {
             starlinkStatusText = formatGroupLoadStatus(status, 'Starlink');
-            els.layerNote.textContent = starlinkStatusText;
+            setText(els.layerNote, starlinkStatusText);
           },
         });
         enabled.add('starlink');
@@ -2896,7 +2898,7 @@ export async function startApp(): Promise<void> {
   onClick(els.stationsBtn, async () => {
     if (!stationLoad) {
       stationsFailed = false;
-      els.layerNote.textContent = 'SatNOGS…';
+      setText(els.layerNote, 'SatNOGS…');
       try {
         const stationsMod = await loadStationsModule();
         describeStationFn = stationsMod.describeStation;
@@ -3061,30 +3063,30 @@ export async function startApp(): Promise<void> {
 
   const paintCountdown = () => {
     if (!observer) {
-      els.countdown.textContent = translate(lang, 'countdownNeedCity');
+      setText(els.countdown, tr('countdownNeedCity'));
       return;
     }
     const result = currentPrediction();
     if (!result) {
-      els.countdown.textContent = translate(lang, pendingPasses ? 'calculating' : 'propagationFailed');
+      setText(els.countdown, tr(pendingPasses ? 'calculating' : 'propagationFailed'));
       return;
     }
     const facts = elementFacts(result.entry, Date.now(), { pendingLive: catalog.pendingLive });
     const origin = facts.origin === 'live' ? 'LIVE' : facts.origin === 'cached' ? 'CACHED' : facts.origin === 'bundled' ? 'BUNDLED' : 'NO ELEMENTS';
     const countdown = nextPassCountdown(result.forecast.passes, simMs);
     const status = mk('small');
-    status.textContent = `${origin} · epoch ${facts.epochMs == null ? '—' : formatUtc(facts.epochMs)}`;
+    setText(status, `${origin} · epoch ${facts.epochMs == null ? '—' : formatUtc(facts.epochMs)}`);
     els.countdown.replaceChildren();
     if (countdown.phase === 'none') {
-      els.countdown.append(document.createTextNode(translate(lang, 'countdownNone')), status);
+      els.countdown.append(document.createTextNode(tr('countdownNone')), status);
       return;
     }
     if (countdown.targetMs == null) {
-      els.countdown.append(document.createTextNode(translate(lang, 'countdownOpen')), status);
+      els.countdown.append(document.createTextNode(tr('countdownOpen')), status);
       return;
     }
     const remain = Math.max(0, Math.round((countdown.targetMs - simMs) / 1000));
-    const label = countdown.phase === 'upcoming' ? translate(lang, 'countdownRise') : translate(lang, 'countdownSet');
+    const label = countdown.phase === 'upcoming' ? tr('countdownRise') : tr('countdownSet');
     const when = formatInstant(countdown.targetMs, result.view.tz);
     const line = `${label} ${formatDuration(remain, lang)} · ${when.local ?? when.utc}`;
     els.countdown.append(document.createTextNode(line), status);
@@ -3092,9 +3094,9 @@ export async function startApp(): Promise<void> {
 
   const field = (name: string, value: string) => {
     const dt = mk('dt');
-    dt.textContent = name;
+    setText(dt, name);
     const dd = mk('dd');
-    dd.textContent = value;
+    setText(dd, value);
     els.libraryBody.append(dt, dd);
   };
 
@@ -3102,17 +3104,17 @@ export async function startApp(): Promise<void> {
     const entry = catalog.byId.get(selectedId);
     els.libraryBody.replaceChildren();
     if (!entry) {
-      els.libraryStatus.textContent = translate(lang, 'selectPrompt');
+      setText(els.libraryStatus, tr('selectPrompt'));
       return;
     }
-    const unknown = translate(lang, 'unknown');
+    const unknown = tr('unknown');
     if (formatOmmFieldsFn) {
       for (const [name, value] of formatOmmFieldsFn(entry, unknown, formatUtc, formatNumber, asNumber)) field(name, value);
     }
     if (!satcatFailed && (satcatFor !== entry.noradId || !satcatRes)) {
-      els.libraryStatus.textContent = 'SATCAT…';
+      setText(els.libraryStatus, 'SATCAT…');
     } else if (satcatFailed || !formatSatcatStatusFn || !satcatRes) {
-      els.libraryStatus.textContent = moduleFail('libraryTitle');
+      setText(els.libraryStatus, moduleFail('libraryTitle'));
     } else {
       els.libraryStatus.textContent = formatSatcatStatusFn(
         lang,
@@ -3190,13 +3192,13 @@ export async function startApp(): Promise<void> {
       const when = stationLoad.retrieved ? formatUtc(Date.parse(stationLoad.retrieved)) : '—';
       parts.push(
         stationLoad.origin === 'unavailable'
-          ? `${translate(lang, 'stationsFail')} ${stationLoad.error ?? ''}`
+          ? `${tr('stationsFail')} ${stationLoad.error ?? ''}`
           : `${stationLoad.source} · ${stationLoad.origin} · ${stationLoad.stations.length} · ${when}${stationLoad.error ? ` · ${stationLoad.error}` : ''}`,
       );
     }
     if (stationsFailed) parts.push(moduleFail('stations'));
     const nextNote = parts.join('  ·  ');
-    if (els.layerNote.textContent !== nextNote) els.layerNote.textContent = nextNote;
+    if (els.layerNote.textContent !== nextNote) setText(els.layerNote, nextNote);
     syncToggleState(els.starlinkBtn, enabled.has('starlink') && starlinkIds.length > 0);
     syncToggleState(els.stationsBtn, stationsOn);
     syncToggleState(els.viewDistro, mapOn && !densityOn && !trackOn);
@@ -3277,11 +3279,11 @@ export async function startApp(): Promise<void> {
       const finishDensity = (cells: DensityCell[], catalogCount: number, starlinkReadyCount: number) => {
         if (obsolete()) return;
         const starlink = starlinkIds.length
-          ? translate(lang, 'densityStarlinkReady')
+          ? tr('densityStarlinkReady')
             .replace('{ready}', String(starlinkReadyCount))
             .replace('{total}', String(starlinkIds.length))
-          : translate(lang, 'densityStarlinkOff');
-        const title = translate(lang, 'densitySummary')
+          : tr('densityStarlinkOff');
+        const title = tr('densitySummary')
           .replace('{loaded}', String(catalogCount))
           .replace('{total}', String(loaded.length))
           .replace('{time}', formatUtc(requestMs))
@@ -3371,15 +3373,15 @@ export async function startApp(): Promise<void> {
 
   paintChrome();
   exportPasses.disabled = remindPass.disabled = true;
-  els.passMeta.textContent = translate(lang, 'noCity');
-  els.countdown.textContent = translate(lang, 'countdownNeedCity');
+  setText(els.passMeta, tr('noCity'));
+  setText(els.countdown, tr('countdownNeedCity'));
   const cityLoader = createCityLoader(() => loadCityIndexInWorker(), {
     onReady: (index) => {
       cityIndex = index;
       tonight.citiesReady();
     },
     onError: () => {
-      els.cityNote.textContent = translate(lang, 'citiesFail');
+      setText(els.cityNote, tr('citiesFail'));
     },
   });
   const ensureCities = cityLoader.ensure;
@@ -3438,7 +3440,7 @@ export async function startApp(): Promise<void> {
     fpsFrames += 1;
     if (now - fpsSince >= 500) {
       const fps = Math.round((fpsFrames * 1000) / (now - fpsSince));
-      els.fps.textContent = `${fps} FPS`;
+      setText(els.fps, `${fps} FPS`);
       els.fps.className = `pill num ${fps >= 50 ? 'ok' : fps >= 25 ? 'warn' : 'bad'}`;
       fpsFrames = 0;
       fpsSince = now;
@@ -3573,9 +3575,9 @@ export async function startApp(): Promise<void> {
     const offset = simMs - Date.now();
     const realtime = followNow && (!playing || speed === 1);
     const clockText = formatUtc(simMs);
-    if (els.clock.textContent !== clockText) els.clock.textContent = clockText;
-    const modeText = realtime ? translate(lang, 'realtime') : `${translate(lang, 'simulated')} ${formatOffset(offset, lang)}`;
-    if (els.clockMode.textContent !== modeText) els.clockMode.textContent = modeText;
+    if (els.clock.textContent !== clockText) setText(els.clock, clockText);
+    const modeText = realtime ? tr('realtime') : `${tr('simulated')} ${formatOffset(offset, lang)}`;
+    if (els.clockMode.textContent !== modeText) setText(els.clockMode, modeText);
     const modeClass = realtime ? 'live' : '';
     if (els.clockMode.className !== modeClass) els.clockMode.className = modeClass;
     if (now - lastPanel > 150) {

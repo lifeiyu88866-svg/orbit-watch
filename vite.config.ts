@@ -50,7 +50,11 @@ function offlineShell(): Plugin {
     name: 'orbit-watch-offline',
     enforce: 'post',
     generateBundle(_, bundle) {
-      const assets = Object.keys(bundle).filter(p => /^assets\/.*\.(js|css)$/.test(p)).sort().map(p => '/' + p);
+      const nonCoreLocale = /[/\\](?:i18n-locales|solar-view-locales)[/\\](?:ja|ko|ru|es|pt|fr)\.ts$/;
+      const assets = Object.entries(bundle)
+        .filter(([p, item]) => /^assets\/.*\.(js|css)$/.test(p) && !(item.type === 'chunk' && nonCoreLocale.test(item.facadeModuleId ?? '')))
+        .map(([p]) => '/' + p)
+        .sort();
       const html = bundle['index.html'];
       if (html?.type !== 'asset' || !assets.length) this.error('Missing offline entry');
       const worker = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8');
