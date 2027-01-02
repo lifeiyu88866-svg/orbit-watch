@@ -18,6 +18,7 @@ import {
   cosmicLogRadius,
   cosmicSliderForAU,
   formatCosmicDistance,
+  icrsToGalacticDeg,
   icrsToSceneVec,
   j2000EclipticToSceneVec,
   outerSolarLabels,
@@ -214,6 +215,8 @@ describe('cosmic-scale', () => {
         ...Object.values(l.layers),
         ...Object.values(l.layerDescs),
         ...Object.values(l.objects),
+        ...Object.values(l.telemetry),
+        ...Object.values(l.facts),
       ];
       for (const s of strings) {
         expect(s.trim().length).toBeGreaterThan(0);
@@ -231,5 +234,20 @@ describe('cosmic-scale', () => {
     }
     expect(cosmicDeepLabels('zh').objects.cmb).toBe('CMB 视界');
     expect(cosmicDeepLabels('zh').layerDescs.observable).toContain('465 亿光年');
+    expect(cosmicDeepLabels('zh').telemetry.microScaleNote).toContain('室女座');
+  });
+
+  it('converts ICRS coordinates to accurate IAU Galactic (l, b) directions', () => {
+    // North Galactic Pole -> b = +90 deg
+    const ngp = icrsToGalacticDeg(192.85948, 27.12825);
+    expect(ngp.bDeg).toBeCloseTo(90, 4);
+    // Sgr A* (Galactic Center) -> l ~ 359.95 deg, b ~ -0.05 deg
+    const sgra = icrsToGalacticDeg(266.417, -29.008);
+    expect(sgra.lDeg).toBeGreaterThan(359.8);
+    expect(sgra.bDeg).toBeCloseTo(-0.05, 1);
+    // Andromeda M31 -> l ~ 121.2 deg, b ~ -21.6 deg
+    const m31 = icrsToGalacticDeg(10.685, 41.269);
+    expect(m31.lDeg).toBeCloseTo(121.2, 0);
+    expect(m31.bDeg).toBeCloseTo(-21.6, 0);
   });
 });

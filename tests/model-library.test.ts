@@ -9,9 +9,9 @@ import { modelViewerLabels } from '../src/ui/model-viewer';
 
 describe('the model library', () => {
   it('lists every asset once and labels named models separately from representative types', () => {
-    expect(new Set(MODELS.map((model) => model.id)).size).toBe(17);
+    expect(new Set(MODELS.map((model) => model.id)).size).toBe(19);
     expect(MODELS.filter((model) => model.kind === 'reference').map((model) => model.id)).toEqual(['iss', 'tiangong', 'hubble']);
-    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1', 'cassini', 'parker']);
+    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1', 'cassini', 'parker', 'juno', 'osirisrex']);
     expect(spacecraftModelFor(25544, 'ISS')).toBe('iss');
     expect(spacecraftModelFor(20580, 'HST')).toBe('hubble');
     expect(spacecraftModelFor(48274, 'CSS (TIANHE)')).toBe('tiangong');
@@ -71,10 +71,12 @@ describe('the model library', () => {
         loadTexture: () => Promise.resolve(new THREE.Texture()),
       }));
     for (const [id, minSpan, maxSpan, minTris, maxBytes, minImages] of [
-      ['jwst', 18, 23, 80_000, 1_200_000, 0],
-      ['voyager1', 12, 17.5, 15_000, 600_000, 2],
-      ['cassini', 11, 15, 20_000, 500_000, 2],
-      ['parker', 5, 8, 30_000, 500_000, 2],
+      ['jwst', 18, 23, 80_000, 1_800_000, 4],
+      ['voyager1', 12, 17.5, 15_000, 700_000, 2],
+      ['cassini', 11, 15, 20_000, 900_000, 4],
+      ['parker', 5, 8, 30_000, 800_000, 3],
+      ['juno', 18, 22, 15_000, 2_500_000, 7],
+      ['osirisrex', 5.5, 7, 120_000, 3_000_000, 5],
     ] as const) {
       const bytes = await readFile(`public/models/${id}.glb`);
       expect(bytes.byteLength, `${id}.glb Meshopt budget`).toBeLessThan(maxBytes);
@@ -87,7 +89,7 @@ describe('the model library', () => {
       const images = gltfJson.images ?? [];
       expect(images.length, `${id} embedded images`).toBeGreaterThanOrEqual(minImages);
       for (const img of images) {
-        expect(img.mimeType, `${id} image mime`).toBe('image/jpeg');
+        expect(['image/jpeg', 'image/png'], `${id} image mime`).toContain(img.mimeType);
       }
       let meshes = 0;
       let tris = 0;
@@ -113,7 +115,7 @@ describe('the model library', () => {
     }
   });
 
-  it('localizes model viewer controls and all 17 model names across 8 locales with en fallback', () => {
+  it('localizes model viewer controls and all 19 model names across 8 locales with en fallback', () => {
     const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
     const en = modelViewerLabels('en');
     expect(modelViewerLabels('xx')).toEqual(en);
@@ -144,6 +146,8 @@ describe('the model library', () => {
         if (!['es', 'pt', 'fr'].includes(lang)) {
           expect(labels.names.cassini, `${lang}.names.cassini`).not.toBe(en.names.cassini);
           expect(labels.names.voyager1, `${lang}.names.voyager1`).not.toBe(en.names.voyager1);
+          expect(labels.names.juno, `${lang}.names.juno`).not.toBe(en.names.juno);
+          expect(labels.names.osirisrex, `${lang}.names.osirisrex`).not.toBe(en.names.osirisrex);
         }
       }
     }

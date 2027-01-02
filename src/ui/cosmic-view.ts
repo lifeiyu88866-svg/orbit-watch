@@ -1,17 +1,21 @@
 import {
+  COSMIC_DEEP_OBJECTS,
   COSMIC_EPOCH_ISO,
   COSMIC_LAYERS,
   COSMIC_STOPS,
   DEEP_SPACE_PROBES,
+  LY_IN_AU,
   cosmicAUForSlider,
   cosmicDeepLabels,
   cosmicLabels,
   cosmicLogRadius,
   cosmicSliderForAU,
   formatCosmicDistance,
+  icrsToGalacticDeg,
   outerSolarLabels,
   suggestedCosmicCameraFar,
   type CosmicLayerId,
+  type CosmicObjectId,
   type CosmicStop,
   type OuterSolarScaleMode,
   type OuterSolarTargetId,
@@ -22,7 +26,7 @@ import { createLazyLoader, createLocaleNotice, createRetryGate, resolveModuleExp
 import type { Lang } from '../i18n';
 
 export interface CosmicViewOptions {
-  onInspectModel?: (id: 'jwst' | 'voyager1') => void;
+  onInspectModel?: (id: 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex') => void;
   retryLabel?: () => string;
 }
 
@@ -53,6 +57,7 @@ export function mountCosmicView(
   let scaleMode: OuterSolarScaleMode = 'log';
   let deepLayer: CosmicLayerId = 'milky-way';
   let deepScaleMode: OuterSolarScaleMode = 'log';
+  let selectedDeepObj: CosmicObjectId | null = null;
   let destroyed = false;
 
   host.replaceChildren();
@@ -222,6 +227,7 @@ export function mountCosmicView(
     btn.dataset.layer = layerId;
     btn.addEventListener('click', () => {
       deepLayer = layerId;
+      selectedDeepObj = null;
       deepApi?.setLayer(layerId);
       if (layerId === 'stars') select('proxima');
       else if (layerId === 'milky-way') select('milky-way');
@@ -239,9 +245,32 @@ export function mountCosmicView(
   const deepStatus = document.createElement('p');
   deepStatus.className = 'cosmic-3d-desc';
   deepStatus.setAttribute('role', 'status');
+  const deepTelemetry = document.createElement('div');
+  deepTelemetry.className = 'cosmic-telemetry';
+  deepTelemetry.setAttribute('role', 'region');
+  deepTelemetry.setAttribute('aria-live', 'polite');
+  const telHead = document.createElement('div');
+  telHead.className = 'cosmic-telemetry-head';
+  const telName = document.createElement('strong');
+  const telReset = document.createElement('button');
+  telReset.type = 'button';
+  telReset.className = 'ghost cosmic-telemetry-reset';
+  telReset.addEventListener('click', () => {
+    selectedDeepObj = null;
+    deepApi?.focus(null);
+    paintDeep();
+  });
+  telHead.append(telName, telReset);
+  const telGrid = document.createElement('dl');
+  telGrid.className = 'cosmic-telemetry-grid';
+  const telFact = document.createElement('p');
+  telFact.className = 'cosmic-telemetry-fact';
+  const telMicro = document.createElement('p');
+  telMicro.className = 'cosmic-telemetry-micro';
+  deepTelemetry.append(telHead, telGrid, telFact, telMicro);
   const deepHint = document.createElement('p');
   deepHint.className = 'cosmic-3d-hint';
-  deepSection.append(deepHead, deepLayerTabs, deepNotice.el, deepWrap, deepStatus, deepHint);
+  deepSection.append(deepHead, deepLayerTabs, deepNotice.el, deepWrap, deepStatus, deepTelemetry, deepHint);
 
   const loadDeep3D = createLazyLoader<typeof import('../scene/cosmic-3d')>(
     () => import('../scene/cosmic-3d'),
@@ -277,6 +306,10 @@ export function mountCosmicView(
         deepApi = mountDeep(deepWrap, lang, {
           initialLayer: deepLayer,
           initialMode: deepScaleMode,
+          onSelectObject: (id) => {
+            selectedDeepObj = id;
+            paintDeep();
+          },
           onUnavailable: () => {
             deepNoWebgl = true;
             deepWrap.hidden = true;
@@ -296,6 +329,7 @@ export function mountCosmicView(
 
   const setDeepScaleMode = (next: OuterSolarScaleMode) => {
     deepScaleMode = next;
+    selectedDeepObj = null;
     deepApi?.setScaleMode(next);
     paintDeep();
   };
@@ -318,6 +352,44 @@ export function mountCosmicView(
     }
     deepStatus.textContent = deepNoWebgl ? l.noWebgl : l.layerDescs[deepLayer];
     deepHint.textContent = deepScaleMode === 'true' ? l.hintTrue : l.hintLog;
+    deepTelemetry.setAttribute('aria-label', l.title);
+    telReset.textContent = l.telemetry.resetView;
+    const showMicro = deepLayer === 'observable' && deepScaleMode === 'true';
+    telMicro.hidden = !showMicro;
+    if (showMicro) telMicro.textContent = l.telemetry.microScaleNote;
+    const selItem = selectedDeepObj ? COSMIC_DEEP_OBJECTS.find((o) => o.id === selectedDeepObj) : null;
+    if (!selItem) {
+      telName.textContent = l.layers[deepLayer];
+      telReset.hidden = true;
+      telGrid.hidden = true;
+      telFact.textContent = l.telemetry.selectPrompt;
+    } else {
+      const fmtDist = selItem.distLy > 0
+        ? formatCosmicDistance(selItem.distLy * LY_IN_AU, lang)
+        : { primary: '0', parsec: '0' };
+      const gal = icrsToGalacticDeg(selItem.raDeg, selItem.decDeg);
+      const numFmt = new Intl.NumberFormat(cosmicLabels(lang).locale, { maximumFractionDigits: 2 });
+      const signed = (v: number) => `${v >= 0 ? '+' : ''}${numFmt.format(v)}°`;
+      telName.textContent = l.objects[selItem.id];
+      telReset.hidden = false;
+      telGrid.hidden = false;
+      const makeRow = (k: string, v: string) => {
+        const wrap = document.createElement('div');
+        const dt = document.createElement('dt');
+        dt.textContent = k;
+        const dd = document.createElement('dd');
+        dd.textContent = v;
+        wrap.append(dt, dd);
+        return wrap;
+      };
+      telGrid.replaceChildren(
+        makeRow(l.telemetry.distLabel, selItem.distLy > 0 ? `${fmtDist.primary} (${fmtDist.parsec})` : '0 AU (Origin)'),
+        makeRow(l.telemetry.icrsLabel, `${numFmt.format(selItem.raDeg)}° / ${signed(selItem.decDeg)}`),
+        makeRow(l.telemetry.galacticLabel, `${numFmt.format(gal.lDeg)}° / ${signed(gal.bDeg)}`),
+        makeRow(l.telemetry.layerLabel, l.layers[selItem.layer]),
+      );
+      telFact.textContent = l.facts[selItem.id];
+    }
     if (!deepNotice.el.hidden) deepNotice.show(l.noWebgl, opts.retryLabel?.() ?? 'Retry');
     deepApi?.localize(lang);
   }

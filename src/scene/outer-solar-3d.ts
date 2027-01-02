@@ -90,6 +90,8 @@ function makeStarfield(radius: number): THREE.Points {
   const count = 900;
   const pos = new Float32Array(count * 3);
   const col = new Float32Array(count * 3);
+  const sizes = new Float32Array(count);
+  const alphas = new Float32Array(count);
   for (let i = 0; i < count; i++) {
     const u = rng();
     const v = rng();
@@ -100,22 +102,102 @@ function makeStarfield(radius: number): THREE.Points {
     pos[i * 3 + 1] = r * Math.cos(phi);
     pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
     const tint = 0.72 + rng() * 0.28;
-    col[i * 3] = tint * (0.9 + rng() * 0.1);
-    col[i * 3 + 1] = tint * (0.94 + rng() * 0.06);
-    col[i * 3 + 2] = tint;
+    const temp = rng();
+    col[i * 3] = tint * (temp < 0.25 ? 1.0 : temp > 0.7 ? 0.78 : 0.94);
+    col[i * 3 + 1] = tint * (temp < 0.25 ? 0.88 : temp > 0.7 ? 0.88 : 0.96);
+    col[i * 3 + 2] = tint * (temp < 0.25 ? 0.72 : 1.0);
+    sizes[i] = 1.6 + Math.pow(rng(), 2.8) * 4.4;
+    alphas[i] = 0.35 + rng() * 0.6;
   }
   const geom = new THREE.BufferGeometry();
   geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const mat = new THREE.PointsMaterial({
-    size: 1.4,
-    sizeAttenuation: false,
-    vertexColors: true,
+  geom.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+  geom.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
+  return new THREE.Points(geom, makeSoftParticleMaterial(1.0, false));
+}
+
+function makeSoftParticleMaterial(dprScale: number, additive: boolean): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uDpr: { value: Math.min(window.devicePixelRatio || 1, 2) * dprScale },
+    },
+    vertexShader: `
+      attribute vec3 color;
+      attribute float aSize;
+      attribute float aAlpha;
+      varying vec3 vColor;
+      varying float vAlpha;
+      uniform float uDpr;
+      void main() {
+        vColor = color;
+        vAlpha = aAlpha;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = aSize * uDpr;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
+        if (d > 1.0) discard;
+        float glow = exp(-d * d * 3.4) * (1.0 - smoothstep(0.75, 1.0, d));
+        gl_FragColor = vec4(vColor, vAlpha * glow);
+      }
+    `,
     transparent: true,
-    opacity: 0.72,
     depthWrite: false,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
   });
-  return new THREE.Points(geom, mat);
+}
+
+function makeHeliopauseBubble(radius: number, tintHex: string): THREE.Mesh {
+  const col = new THREE.Color(tintHex);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColorInner: { value: new THREE.Color('#274c77') },
+      uColorRim: { value: col },
+      uColorBow: { value: new THREE.Color('#ffd08a') },
+      uBowDir: { value: new THREE.Vector3(0.45, 0.25, 0.85).normalize() },
+    },
+    vertexShader: `
+      varying vec3 vWorldNormal;
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColorInner;
+      uniform vec3 uColorRim;
+      uniform vec3 uColorBow;
+      uniform vec3 uBowDir;
+      varying vec3 vWorldNormal;
+      varying vec3 vWorldPos;
+      void main() {
+        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        float ndotv = abs(dot(normalize(vWorldNormal), viewDir));
+        float fresnel = pow(1.0 - ndotv, 2.6);
+        float bow = pow(max(0.0, dot(normalize(vWorldNormal), uBowDir)), 2.0);
+        // Soft latitude plasma bands (non-geometric, no triangle grid)
+        float ripple = 0.88 + 0.12 * sin(vWorldPos.y * 0.22 + vWorldPos.x * 0.11);
+        vec3 c = mix(uColorInner, uColorRim, fresnel * 0.92 + 0.18);
+        c = mix(c, uColorBow, bow * fresnel * 0.55);
+        float alpha = (0.045 + fresnel * 0.52) * ripple;
+        gl_FragColor = vec4(c, alpha);
+      }
+    `,
+    transparent: true,
+    side: THREE.FrontSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  return new THREE.Mesh(new THREE.SphereGeometry(radius, 64, 48), mat);
 }
 
 function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
@@ -151,6 +233,8 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
   const kCount = 1900;
   const kPos = new Float32Array(kCount * 3);
   const kCol = new Float32Array(kCount * 3);
+  const kSize = new Float32Array(kCount);
+  const kAlpha = new Float32Array(kCount);
   const kColorA = new THREE.Color('#8ecae6');
   const kColorB = new THREE.Color('#c8e7f5');
   const tmpCol = new THREE.Color();
@@ -167,48 +251,26 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
     kCol[i * 3] = tmpCol.r;
     kCol[i * 3 + 1] = tmpCol.g;
     kCol[i * 3 + 2] = tmpCol.b;
+    kSize[i] = (mode === 'true' ? 2.8 : 2.6) + Math.pow(rngKuiper(), 2.2) * 3.8;
+    kAlpha[i] = 0.32 + rngKuiper() * 0.58;
   }
   const kGeom = new THREE.BufferGeometry();
   kGeom.setAttribute('position', new THREE.BufferAttribute(kPos, 3));
   kGeom.setAttribute('color', new THREE.BufferAttribute(kCol, 3));
-  group.add(new THREE.Points(kGeom, new THREE.PointsMaterial({
-    size: mode === 'true' ? 2.4 : 2.1,
-    sizeAttenuation: false,
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.78,
-    depthWrite: false,
-  })));
+  kGeom.setAttribute('aSize', new THREE.BufferAttribute(kSize, 1));
+  kGeom.setAttribute('aAlpha', new THREE.BufferAttribute(kAlpha, 1));
+  group.add(new THREE.Points(kGeom, makeSoftParticleMaterial(1.0, true)));
 
-  // Heliopause (~120 AU) translucent shell + subtle latitude lines
-  const helioShell = new THREE.Mesh(
-    new THREE.SphereGeometry(helioR, 42, 28),
-    new THREE.MeshBasicMaterial({
-      color: OUTER_SOLAR_BANDS.heliopause.color,
-      transparent: true,
-      opacity: 0.1,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    }),
-  );
-  group.add(helioShell);
-  const helioWire = new THREE.Mesh(
-    new THREE.SphereGeometry(helioR * 1.002, 24, 14),
-    new THREE.MeshBasicMaterial({
-      color: OUTER_SOLAR_BANDS.heliopause.color,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.14,
-      depthWrite: false,
-    }),
-  );
-  group.add(helioWire);
+  // Heliopause (~120 AU) soft Fresnel translucent plasma bubble (zero wireframe!)
+  group.add(makeHeliopauseBubble(helioR, OUTER_SOLAR_BANDS.heliopause.color));
 
   // Oort Cloud (2,000–100,000 AU) spherical reservoir
   const rngOort = mulberry32(2000100);
   const oCount = 2400;
   const oPos = new Float32Array(oCount * 3);
   const oCol = new Float32Array(oCount * 3);
+  const oSize = new Float32Array(oCount);
+  const oAlpha = new Float32Array(oCount);
   const logOIn = Math.log10(OUTER_SOLAR_BANDS.oort.innerAU);
   const logOOut = Math.log10(OUTER_SOLAR_BANDS.oort.outerAU);
   const oColorA = new THREE.Color('#6f9df0');
@@ -227,18 +289,15 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
     oCol[i * 3] = tmpCol.r;
     oCol[i * 3 + 1] = tmpCol.g;
     oCol[i * 3 + 2] = tmpCol.b;
+    oSize[i] = 2.0 + Math.pow(rngOort(), 2.1) * 3.8;
+    oAlpha[i] = 0.24 + rngOort() * 0.46;
   }
   const oGeom = new THREE.BufferGeometry();
   oGeom.setAttribute('position', new THREE.BufferAttribute(oPos, 3));
   oGeom.setAttribute('color', new THREE.BufferAttribute(oCol, 3));
-  group.add(new THREE.Points(oGeom, new THREE.PointsMaterial({
-    size: 1.9,
-    sizeAttenuation: false,
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.62,
-    depthWrite: false,
-  })));
+  oGeom.setAttribute('aSize', new THREE.BufferAttribute(oSize, 1));
+  oGeom.setAttribute('aAlpha', new THREE.BufferAttribute(oAlpha, 1));
+  group.add(new THREE.Points(oGeom, makeSoftParticleMaterial(1.0, true)));
 
   // Exact J2000/ICRF positions for Earth, JWST, New Horizons, Voyager 2, and Voyager 1
   const earthP = outerSolarScenePosition(EARTH_REF_J2000, mode, LOG_MAX_R);

@@ -414,6 +414,24 @@ export function icrsToSceneVec(raDeg: number, decDeg: number, radius: number): {
   };
 }
 
+/** Converts J2000/ICRS equatorial (RA deg, Dec deg) to IAU Galactic coordinates (l, b in degrees). */
+export function icrsToGalacticDeg(raDeg: number, decDeg: number): { lDeg: number; bDeg: number } {
+  const rad = Math.PI / 180;
+  const ra = raDeg * rad;
+  const dec = decDeg * rad;
+  const raNGP = 192.85948 * rad;
+  const decNGP = 27.12825 * rad;
+  const lNCP = 122.93192;
+  const dRa = ra - raNGP;
+  const sinB = Math.sin(dec) * Math.sin(decNGP) + Math.cos(dec) * Math.cos(decNGP) * Math.cos(dRa);
+  const bDeg = (Math.asin(Math.max(-1, Math.min(1, sinB))) / rad);
+  const y = Math.cos(dec) * Math.sin(dRa);
+  const x = Math.sin(dec) * Math.cos(decNGP) - Math.cos(dec) * Math.sin(decNGP) * Math.cos(dRa);
+  const lRaw = lNCP - (Math.atan2(y, x) / rad);
+  const lDeg = ((lRaw % 360) + 360) % 360;
+  return { lDeg, bDeg };
+}
+
 /** Maps a distance in light-years to a normalized 3D radius within a cosmic layer (log vs true proportional). */
 export function cosmicLayerPosition(
   obj: Pick<CosmicDeepObject, 'raDeg' | 'decDeg' | 'distLy'>,
@@ -469,15 +487,53 @@ export interface CosmicDeepLabels {
   hintTrue: string;
   noWebgl: string;
   objects: Record<CosmicObjectId, string>;
+  telemetry: {
+    distLabel: string;
+    icrsLabel: string;
+    galacticLabel: string;
+    layerLabel: string;
+    resetView: string;
+    selectPrompt: string;
+    microScaleNote: string;
+  };
+  facts: Record<CosmicObjectId, string>;
 }
+
+// 7 fields per locale: distLabel|icrsLabel|galacticLabel|layerLabel|resetView|selectPrompt|microScaleNote
+const COSMIC_TELEMETRY_UI: Record<Lang, string> = {
+  en: 'Distance|ICRS RA / Dec|Galactic l / b|Scale layer|Reset view|Click any pin in the 3D view to fly in and inspect.|Origin ring marks the compressed <1 Gly inner cosmos (Virgo 53.5 Mly, Laniakea ~250 Mly) inside the 46.5 Gly CMB shell.',
+  zh: '距离|ICRS 赤道坐标|银道坐标 l / b|尺度层级|重置视角|点击 3D 场景中的任意标注即可飞越聚焦并查看实测参数。|原点虚线圈标出被极度压缩的 10 亿光年以内区域（室女座 5,350 万光年、拉尼亚凯亚约 2.5 亿光年）。',
+  ja: '距離|ICRS 赤道座標|銀河座標 l / b|スケール階層|視点リセット|3D 内のラベルをクリックすると接近して詳細を表示します。|原点破線円は 465 億光年 CMB 殻内で圧縮された 10 億光年未満の近傍宇宙を示します。',
+  ko: '거리|ICRS 적도 좌표|은하 좌표 l / b|척도 계층|시점 초기화|3D 화면의 라벨을 클릭하면 비행 이동 후 세부 정보를 표시합니다.|원점 점선 원은 465억 광년 CMB 구껍질 안의 10억 광년 미만 영역을 가리킵니다.',
+  ru: 'Расстояние|ICRS RA / Dec|Гал. l / b|Уровень шкалы|Сброс вида|Нажмите на любую метку в 3D для подлёта и просмотра параметров.|Кольцо в центре отмечает сжатую внутреннюю область <1 млрд св. лет (Дева 53,5 млн, Ланиакея ~250 млн).',
+  es: 'Distancia|ICRS RA / Dec|Galáctica l / b|Capa de escala|Restablecer vista|Pulsa cualquier etiqueta 3D para volar y ver sus datos.|El anillo en el origen marca la región <1 Gal (Virgo 53,5 Mal, Laniakea ~250 Mal) dentro de la esfera CMB.',
+  pt: 'Distância|ICRS RA / Dec|Galáctica l / b|Camada de escala|Redefinir vista|Clique em qualquer marcador 3D para voar e ver detalhes.|O anel na origem marca a região <1 Gal (Virgem 53,5 Mal, Laniakea ~250 Mal) dentro da esfera CMB.',
+  fr: 'Distance|ICRS RA / Dec|Galactique l / b|Niveau d’échelle|Réinitialiser|Cliquez sur un repère 3D pour approcher et voir les données.|L’anneau central signale la zone <1 Gal (Vierge 53,5 Mal, Laniakea ~250 Mal) dans la sphère CMB.',
+};
+
+// 17 concise facts in COSMIC_DEEP_OBJECTS order.
+const COSMIC_OBJECT_FACTS: Record<Lang, string> = {
+  en: 'G2V main-sequence star anchoring our heliocentric frame.|M5.5 red dwarf, nearest star to the Sun (~1.30 pc).|Closest multi-star system (A/B bright binary + Proxima).|High-proper-motion M4 red dwarf in Ophiuchus.|Brightest star in Earth’s night sky (A1V + white dwarf B).|Young K2V star hosting a known dusty debris belt.|A0V fast-rotating star; former & future northern pole star.|K1.5III orange giant, brightest star in northern celestial half.|F7Ib yellow supergiant triple near the north celestial pole.|4.3-million-solar-mass supermassive black hole at Milky Way’s heart.|Largest Milky Way satellite dwarf galaxy in Dorado.|Irregular dwarf satellite paired with the LMC in Tucana.|Giant spiral (~152 kly span), tilted ~77° from Earth’s line of sight.|Third-largest Local Group spiral (~61 kly span).|Dominant galaxy cluster at the heart of the Local Supercluster.|Home supercluster basin (~500 Mly across) pulling toward the Great Attractor.|Cosmic Microwave Background last-scattering surface (z ≈ 1090, 46.5 Gly comoving).',
+  zh: 'G2V 黄矮星，太阳系日心与邻近宇宙的坐标原点。|M5.5 红矮星，距太阳最近的恒星（约 1.30 pc）。|距离最近的恒星系统（由 α A/B 双星与比邻星组成）。|蛇夫座方向自行速度极高的 M4 红矮星。|地球夜空中最亮的恒星（A1V 主星与白矮星伴星）。|波江座年轻的 K2V 恒星，外围存在显著尘埃碎屑盘。|高速自转的 A0V 亮星，曾是并将再次成为北极星。|K1.5III 橙巨星，北天球最亮的恒星。|F7Ib 黄超巨星三合星系统，紧邻天球北极。|银河系中心约 430 万倍太阳质量的超大质量黑洞。|剑鱼座方向最大的银河系卫星星系，正在恒星形成。|杜鹃座方向与大麦哲伦云伴行的不规则矮星系。|本星系群最大漩涡星系（盘面倾角约 77°，直径约 15 万光年）。|本星系群第三大漩涡星系（直径约 6.1 万光年）。|本超星系团核心，包含逾千个星系并主导近邻引力场。|包含银河系的超星系团引力盆地（跨度约 5 亿光年）。|宇宙微波背景最后散射面（z ≈ 1090，共动半径约 465 亿光年）。',
+  ja: 'G2V 主系列星。太陽系と近傍宇宙の座標原点です。|太陽に最も近い M5.5 赤色矮星（約 1.30 pc）。|最も近い連星系（α A/B とプロキシマ）。|へびつかい座の固有運動が非常に大きい赤色矮星。|地球の夜空で最も明るい恒星（A1V と白色矮星）。|塵の円盤を持つ若い K2V 型恒星。|高速自転する A0V 星。過去と未来の北極星です。|北天で最も明るい K1.5III オレンジ巨星。|天の北極付近にある F7Ib 黄色超巨星の三重連星。|天の川銀河中心の約 430 万太陽質量の超大質量ブラックホール。|かじき座にある天の川銀河最大の伴銀河。|きょしちょう座にある不規則形の矮小伴銀河。|局部銀河群最大の渦巻銀河（傾角約 77°、直径約 15 万光年）。|局部銀河群で 3 番目に大きい渦巻銀河。|局部超銀河団の中心にある大規模銀河団。|天の川銀河が属する超銀河団の重力流域（約 5 億光年）。|宇宙マイクロ波背景放射の最終散乱面（z ≈ 1090、約 465 億光年）。',
+  ko: 'G2V 주계열성으로 태양계와 인근 우주의 좌표 원점입니다.|태양에서 가장 가까운 M5.5 적색왜성(약 1.30 pc).|가장 가까운 다중성계(α A/B 쌍성과 프록시마).|뱀주인자리의 고유운동이 매우 큰 적색왜성.|지구 밤하늘에서 가장 밝은 항성(A1V + 백색왜성).|먼지 원반을 거느린 젊은 K2V 항성.|빠르게 자전하는 A0V 별, 과거와 미래의 북극성.|북반구 하늘에서 가장 밝은 K1.5III 오렌지 거성.|천구 북극 부근의 F7Ib 황색 초거성 삼중성.|우리은하 중심의 약 430만 태양질량 초대질량 블랙홀.|황새치자리의 우리은하 최대 위성 은하.|큰부리새자리의 불규칙 왜소 위성 은하.|국부 은하군 최대 나선 은하(기울기 약 77°).|국부 은하군에서 세 번째로 큰 나선 은하.|국부 초은하단 중심의 대형 은하단.|우리은하가 속한 초은하단 중력 분지(폭 약 5억 광년).|우주배경복사 최종 산란면(z ≈ 1090, 약 465억 광년).',
+  ru: 'Звезда G2V, начало гелиоцентрических и галактических координат.|Красный карлик M5.5, ближайшая к Солнцу звезда (~1,30 пк).|Ближайшая кратная система (пара A/B и Проксима).|Красный карлик M4 с рекордным собственным движением.|Ярчайшая звезда земного неба (A1V и белый карлик B).|Молодая звезда K2V с пылевым обломочным диском.|Быстро вращающаяся A0V, бывшая и будущая Полярная.|Оранжевый гигант K1.5III, ярчайшая звезда северного полушария.|Тройная система со сверхгигантом F7Ib у северного полюса мира.|Сверхмассивная чёрная дыра (~4,3 млн масс Солнца) в центре Галактики.|Крупнейшая галактика-спутник Млечного Пути.|Неправильный карликовый спутник рядом с БМО.|Крупнейшая спираль Местной группы (наклон ~77°).|Третья по величине спираль Местной группы.|Главное скопление в сердце Местного сверхскопления.|Наш сверхскопленийный бассейн (~500 млн св. лет).|Сфера последнего рассеяния CMB (z ≈ 1090, 46,5 млрд св. лет).',
+  es: 'Estrella G2V que fija el origen de coordenadas.|Enana roja M5.5, la estrella más cercana al Sol (~1,30 pc).|Sistema estelar más próximo (binaria A/B y Próxima).|Enana roja M4 con altísimo movimiento propio.|La estrella más brillante del cielo nocturno (A1V + enana blanca).|Joven estrella K2V rodeada de un disco de escombros.|Estrella A0V de rápida rotación; futura estrella polar.|Gigante naranja K1.5III, la más brillante del hemisferio norte.|Triple sistema con supergigante F7Ib cerca del polo norte celeste.|Agujero negro supermasivo (~4,3 millones de masas solares).|Mayor galaxia satélite de la Vía Láctea.|Galaxia enana irregular compañera de la GNM.|Mayor espiral del Grupo Local (inclinación ~77°).|Tercera mayor espiral del Grupo Local.|Cúmulo dominante en el núcleo del Supercúmulo Local.|Cuenca gravitatoria local (~500 Mal) hacia el Gran Atractor.|Superficie de última dispersión CMB (z ≈ 1090, 46,5 Gal).',
+  pt: 'Estrela G2V que ancora a origem das coordenadas.|Anã vermelha M5.5, estrela mais próxima do Sol (~1,30 pc).|Sistema estelar mais próximo (binária A/B e Próxima).|Anã vermelha M4 com enorme movimento próprio.|Estrela mais brilhante do céu noturno (A1V + anã branca).|Jovem estrela K2V com disco de detritos poeirentos.|Estrela A0V de rotação rápida; futura estrela polar.|Gigante laranja K1.5III, mais brilhante do hemisfério norte.|Sistema triplo com supergigante F7Ib perto do polo celeste norte.|Buraco negro supermassivo (~4,3 milhões de massas solares).|Maior galáxia satélite da Via Láctea.|Galáxia anã irregular parceira da GNM.|Maior espiral do Grupo Local (inclinação ~77°).|Terceira maior espiral do Grupo Local.|Aglomerado dominante no centro do Superaglomerado Local.|Bacia gravitacional do nosso superaglomerado (~500 Mal).|Superfície de última dispersão CMB (z ≈ 1090, 46,5 Gal).',
+  fr: 'Étoile G2V fixant l’origine des coordonnées.|Naine rouge M5.5, étoile la plus proche du Soleil (~1,30 pc).|Système stellaire le plus proche (binaire A/B et Proxima).|Naine rouge M4 au mouvement propre record.|Étoile la plus brillante du ciel nocturne (A1V + naine blanche).|Jeune étoile K2V entourée d’un disque de débris.|Étoile A0V en rotation rapide ; future étoile polaire.|Géante orange K1.5III, la plus brillante de l’hémisphère nord.|Système triple avec supergéante F7Ib près du pôle céleste nord.|Trou noir supermassif (~4,3 millions de masses solaires).|Plus grande galaxie satellite de la Voie lactée.|Galaxie naine irrégulière associée au GNM.|Plus grande spirale du Groupe local (inclinaison ~77°).|Troisième grande spirale du Groupe local.|Amas dominant au cœur du Superamas local.|Bassin gravitationnel local (~500 Mal) vers le Grand Attracteur.|Surface de dernière diffusion CMB (z ≈ 1090, 46,5 Gal).',
+};
 
 export function cosmicDeepLabels(lang: string): CosmicDeepLabels {
   const key = (lang in COSMIC_3D_UI ? lang : 'en') as Lang;
   const p = COSMIC_3D_UI[key].split('|');
   const n = COSMIC_OBJECT_NAMES[key].split('|');
+  const t = COSMIC_TELEMETRY_UI[key].split('|');
+  const f = COSMIC_OBJECT_FACTS[key].split('|');
   const objects = {} as Record<CosmicObjectId, string>;
+  const facts = {} as Record<CosmicObjectId, string>;
   COSMIC_DEEP_OBJECTS.forEach((obj, i) => {
     objects[obj.id] = n[i];
+    facts[obj.id] = f[i];
   });
   return {
     title: p[0],
@@ -489,5 +545,15 @@ export function cosmicDeepLabels(lang: string): CosmicDeepLabels {
     layerDescs: { stars: p[9], 'milky-way': p[10], 'local-group': p[11], observable: p[12] },
     noWebgl: p[13],
     objects,
+    telemetry: {
+      distLabel: t[0],
+      icrsLabel: t[1],
+      galacticLabel: t[2],
+      layerLabel: t[3],
+      resetView: t[4],
+      selectPrompt: t[5],
+      microScaleNote: t[6],
+    },
+    facts,
   };
 }

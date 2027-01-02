@@ -553,7 +553,12 @@ body.solid #city-go, body.solid .step {
 #models-details { color: #b8d1e4; font-size: 13px; }
 .model-viewport {
   position: relative; height: clamp(190px, 53dvh, 480px); overflow: hidden;
-  background: radial-gradient(ellipse at center, #203653, #080f1e 70%); border: 1px solid #345470; border-radius: 11px;
+  background:
+    radial-gradient(circle at 72% 24%, rgba(255, 214, 150, 0.08), transparent 42%),
+    radial-gradient(circle at 22% 76%, rgba(88, 160, 255, 0.11), transparent 46%),
+    radial-gradient(ellipse at 50% 48%, #1d3554 0%, #0d1c31 54%, #050a14 100%);
+  border: 1px solid #3a5d7c; border-radius: 11px;
+  box-shadow: inset 0 0 60px rgba(2, 7, 16, 0.65);
 }
 .model-viewport canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 #models-status { position: absolute; z-index: 1; inset: 42% 14px auto; text-align: center; pointer-events: none; }
@@ -1365,7 +1370,82 @@ body.solid #city-go, body.solid .step {
   color: #fff2cc;
 }
 .cosmic-3d-pin[hidden] { display: none; }
-.cosmic-3d-pin-static { pointer-events: none; max-width: min(260px, 78vw); border-color: rgba(153, 246, 228, 0.42); }
+.cosmic-3d-pin-obj {
+  appearance: none;
+  font-family: inherit;
+  max-width: min(210px, 68vw);
+  border-color: rgba(153, 246, 228, 0.5);
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+.cosmic-3d-pin-obj:hover {
+  border-color: #6aefff;
+  background: rgba(10, 32, 52, 0.94);
+}
+.cosmic-telemetry {
+  display: grid;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(106, 239, 255, 0.24);
+  background: rgba(4, 14, 26, 0.72);
+  min-width: 0;
+}
+.cosmic-telemetry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.cosmic-telemetry-head strong {
+  font-size: 13px;
+  color: #ffe3aa;
+  overflow-wrap: anywhere;
+}
+.cosmic-telemetry-reset {
+  min-height: 30px;
+  padding: 3px 9px;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.cosmic-telemetry-reset[hidden] { display: none; }
+.cosmic-telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  margin: 0;
+}
+.cosmic-telemetry-grid[hidden] { display: none; }
+.cosmic-telemetry-grid div { min-width: 0; }
+.cosmic-telemetry-grid dt {
+  font-size: 10px;
+  color: #8ab0c9;
+  line-height: 1.25;
+}
+.cosmic-telemetry-grid dd {
+  margin: 1px 0 0;
+  font-size: 11px;
+  color: #e2f5ff;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cosmic-telemetry-fact {
+  margin: 0;
+  font-size: 12px;
+  color: #c5dfee;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.cosmic-telemetry-micro {
+  margin: 0;
+  font-size: 11px;
+  color: #9bfaf0;
+  line-height: 1.38;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(106, 239, 255, 0.25);
+  overflow-wrap: anywhere;
+}
+.cosmic-telemetry-micro[hidden] { display: none; }
 .cosmic-deep-section { padding-top: 8px; border-top: 1px solid rgba(106, 239, 255, 0.16); }
 .cosmic-layer-tabs .cosmic-chip { min-height: 32px; padding: 4px 8px; font-size: 11px; }
 .cosmic-3d-desc { margin: 0; font-size: 12px; color: #c9dfee; line-height: 1.4; }

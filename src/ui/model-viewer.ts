@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MODELS, type ModelId } from '../scene/model-catalog';
 import { frameModel, loadModel, planetGeometry } from '../scene/model-library';
 import type { Lang } from '../i18n';
@@ -22,14 +21,14 @@ const MODEL_UI: Record<Lang, string> = {
 };
 
 const MODEL_NAMES: Record<Lang, string> = {
-  en: 'International Space Station|Tiangong|Hubble Space Telescope|Earth|Moon|Starlink · V2 Mini example|Navigation satellite|Communications satellite|Weather satellite|Earth observation satellite|Inactive civil upper stage|3U CubeSat example|Data relay satellite|James Webb Space Telescope|Voyager 1|Cassini-Huygens|Parker Solar Probe',
-  zh: '国际空间站|中国空间站 · 天宫|哈勃空间望远镜|地球|月球|星链 · V2 Mini 示例|导航卫星|通信卫星|气象卫星|对地观测卫星|退役民用上面级|3U 立方星示例|数据中继卫星|詹姆斯·韦布空间望远镜|旅行者 1 号|卡西尼-惠更斯号|帕克太阳探测器',
-  ja: '国際宇宙ステーション|中国宇宙ステーション · 天宮|ハッブル宇宙望遠鏡|地球|月|Starlink · V2 Mini 例|測位衛星|通信衛星|気象衛星|地球観測衛星|退役民間上段ロケット|3U キューブサット例|データ中継衛星|ジェイムズ・ウェッブ宇宙望遠鏡|ボイジャー 1 号|カッシーニ・ホイヘンス|パーカー・ソーラー・プローブ',
-  ko: '국제우주정거장|중국 우주정거장 · 톈궁|허블 우주망원경|지구|달|Starlink · V2 Mini 예시|항법 위성|통신 위성|기상 위성|지구관측 위성|퇴역 민간 상단 로켓|3U 큐브위성 예시|데이터 중계 위성|제임스 웹 우주망원경|보이저 1호|카시니-하위헌스|파커 태양 탐사선',
-  ru: 'Международная космическая станция|Тяньгун|Космический телескоп Хаббл|Земля|Луна|Starlink · пример V2 Mini|Навигационный спутник|Спутник связи|Метеоспутник|Спутник ДЗЗ|Отработавшая гражданская ступень|Пример кубсата 3U|Спутник-ретранслятор|Космический телескоп Джеймс Уэбб|Вояджер-1|Кассини–Гюйгенс|Паркер (солнечный зонд)',
-  es: 'Estación Espacial Internacional|Tiangong|Telescopio espacial Hubble|Tierra|Luna|Starlink · ejemplo V2 Mini|Satélite de navegación|Satélite de comunicaciones|Satélite meteorológico|Satélite de observación|Etapa superior civil inactiva|Ejemplo CubeSat 3U|Satélite de retransmisión|Telescopio espacial James Webb|Voyager 1|Cassini-Huygens|Sonda solar Parker',
-  pt: 'Estação Espacial Internacional|Tiangong|Telescópio Espacial Hubble|Terra|Lua|Starlink · exemplo V2 Mini|Satélite de navegação|Satélite de comunicações|Satélite meteorológico|Satélite de observação|Estágio superior civil inativo|Exemplo CubeSat 3U|Satélite de retransmissão|Telescópio Espacial James Webb|Voyager 1|Cassini-Huygens|Sonda Solar Parker',
-  fr: 'Station spatiale internationale|Tiangong|Télescope spatial Hubble|Terre|Lune|Starlink · exemple V2 Mini|Satellite de navigation|Satellite de télécommunications|Satellite météo|Satellite d’observation|Étage supérieur civil inactif|Exemple CubeSat 3U|Satellite relais|Télescope spatial James-Webb|Voyager 1|Cassini-Huygens|Sonde solaire Parker',
+  en: 'International Space Station|Tiangong|Hubble Space Telescope|Earth|Moon|Starlink · V2 Mini example|Navigation satellite|Communications satellite|Weather satellite|Earth observation satellite|Inactive civil upper stage|3U CubeSat example|Data relay satellite|James Webb Space Telescope|Voyager 1|Cassini-Huygens|Parker Solar Probe|Juno|OSIRIS-REx',
+  zh: '国际空间站|中国空间站 · 天宫|哈勃空间望远镜|地球|月球|星链 · V2 Mini 示例|导航卫星|通信卫星|气象卫星|对地观测卫星|退役民用上面级|3U 立方星示例|数据中继卫星|詹姆斯·韦布空间望远镜|旅行者 1 号|卡西尼-惠更斯号|帕克太阳探测器|朱诺号|奥西里斯-雷克斯号',
+  ja: '国際宇宙ステーション|中国宇宙ステーション · 天宮|ハッブル宇宙望遠鏡|地球|月|Starlink · V2 Mini 例|測位衛星|通信衛星|気象衛星|地球観測衛星|退役民間上段ロケット|3U キューブサット例|データ中継衛星|ジェイムズ・ウェッブ宇宙望遠鏡|ボイジャー 1 号|カッシーニ・ホイヘンス|パーカー・ソーラー・プローブ|ジュノー|オシリス・レックス',
+  ko: '국제우주정거장|중국 우주정거장 · 톈궁|허블 우주망원경|지구|달|Starlink · V2 Mini 예시|항법 위성|통신 위성|기상 위성|지구관측 위성|퇴역 민간 상단 로켓|3U 큐브위성 예시|데이터 중계 위성|제임스 웹 우주망원경|보이저 1호|카시니-하위헌스|파커 태양 탐사선|주노|오시리스-렉스',
+  ru: 'Международная космическая станция|Тяньгун|Космический телескоп Хаббл|Земля|Луна|Starlink · пример V2 Mini|Навигационный спутник|Спутник связи|Метеоспутник|Спутник ДЗЗ|Отработавшая гражданская ступень|Пример кубсата 3U|Спутник-ретранслятор|Космический телескоп Джеймс Уэбб|Вояджер-1|Кассини–Гюйгенс|Паркер (солнечный зонд)|Юнона|Осирис-Рекс',
+  es: 'Estación Espacial Internacional|Tiangong|Telescopio espacial Hubble|Tierra|Luna|Starlink · ejemplo V2 Mini|Satélite de navegación|Satélite de comunicaciones|Satélite meteorológico|Satélite de observación|Etapa superior civil inactiva|Ejemplo CubeSat 3U|Satélite de retransmisión|Telescopio espacial James Webb|Voyager 1|Cassini-Huygens|Sonda solar Parker|Juno|OSIRIS-REx',
+  pt: 'Estação Espacial Internacional|Tiangong|Telescópio Espacial Hubble|Terra|Lua|Starlink · exemplo V2 Mini|Satélite de navegação|Satélite de comunicações|Satélite meteorológico|Satélite de observação|Estágio superior civil inativo|Exemplo CubeSat 3U|Satélite de retransmissão|Telescópio Espacial James Webb|Voyager 1|Cassini-Huygens|Sonda Solar Parker|Juno|OSIRIS-REx',
+  fr: 'Station spatiale internationale|Tiangong|Télescope spatial Hubble|Terre|Lune|Starlink · exemple V2 Mini|Satellite de navigation|Satellite de télécommunications|Satellite météo|Satellite d’observation|Étage supérieur civil inactif|Exemple CubeSat 3U|Satellite relais|Télescope spatial James-Webb|Voyager 1|Cassini-Huygens|Sonde solaire Parker|Juno|OSIRIS-REx',
 };
 
 export function modelViewerLabels(lang: string) {
@@ -40,7 +39,7 @@ export function modelViewerLabels(lang: string) {
     iss: n[0], tiangong: n[1], hubble: n[2], earth: n[3], moon: n[4],
     starlink: n[5], navsat: n[6], comsat: n[7], weather: n[8], eo: n[9],
     rocket: n[10], cubesat: n[11], relay: n[12], jwst: n[13], voyager1: n[14],
-    cassini: n[15], parker: n[16],
+    cassini: n[15], parker: n[16], juno: n[17], osirisrex: n[18],
   };
   return {
     locale: MODEL_LOCALES[key],
@@ -50,6 +49,47 @@ export function modelViewerLabels(lang: string) {
     side: p[12], reset: p[13], help: p[14], bounds: p[15], deepSpace: p[16],
     names,
   };
+}
+
+function buildSpaceStudioEnvironment(): THREE.Scene {
+  const env = new THREE.Scene();
+  env.background = new THREE.Color(0x1f2d42);
+  // Soft gradient sky dome so ultra-metallic gold mirrors (JWST) reflect warm ambient sheen instead of void
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(18, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0x354762, side: THREE.BackSide }),
+  );
+  env.add(dome);
+  const panel = (w: number, h: number, color: number, intensity: number, pos: [number, number, number]) => {
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity), side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    mesh.position.set(...pos);
+    mesh.lookAt(0, 0, 0);
+    env.add(mesh);
+  };
+  // Broad warm solar key softboxes wrapping the oblique camera hemisphere (makes JWST gold blaze!)
+  panel(12, 9, 0xfff0cc, 5.2, [5.0, 4.5, 7.5]);
+  panel(11, 8, 0xffdf9e, 3.8, [-4.5, 5.0, 7.0]);
+  // Crisp overhead specular strip for mirror facet separation & solar wings
+  panel(12, 3.0, 0xfff9ec, 4.4, [0, 8.5, 2.5]);
+  // Cool Earthshine bounce panel (cyan/cobalt contrast on shadowed sides)
+  panel(11, 8, 0x7eb8ff, 2.8, [-8.5, 1.5, -2.5]);
+  // Back-rim warm strip to separate dark carbon struts & silhouettes
+  panel(12, 5.5, 0xffd29a, 3.4, [0, 2.5, -9.0]);
+  // Subtle nadir cool-slate fill so undersides retain crisp foil relief
+  panel(14, 14, 0x456384, 1.5, [0, -8.0, 0]);
+  // Side highlight kicker for right-hand solar wings and bus edges
+  panel(7, 8, 0xdceeff, 2.9, [9.0, 1.2, -2.5]);
+  return env;
+}
+
+function disposeEnvScene(env: THREE.Scene) {
+  env.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.geometry.dispose();
+      (obj.material as THREE.Material).dispose();
+    }
+  });
 }
 
 export function mountModelViewer({ language, selected }: { language: () => Lang; selected: () => ModelId }) {
@@ -127,12 +167,34 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
 
   function setView(view = 'oblique') {
     if (!controls) return;
-    const portrait = Math.min(1, Math.max(.55, camera.aspect));
-    controls.target.set(0, 0, 0);
-    if (view === 'front') camera.position.set(0, 0, 3.2 / portrait);
-    else if (view === 'top') camera.position.set(0, 3.2 / portrait, .002);
-    else if (view === 'side') camera.position.set(3.2 / portrait, 0, 0);
-    else camera.position.set(1.3 / portrait, 1.15 / portrait, 2.65 / portrait);
+    let dir: THREE.Vector3;
+    if (view === 'front') dir = new THREE.Vector3(0, 0.04, 1);
+    else if (view === 'top') dir = new THREE.Vector3(0, 1, 0.02);
+    else if (view === 'side') dir = new THREE.Vector3(1, 0.08, 0.05);
+    else dir = new THREE.Vector3(0.46, 0.36, 0.81);
+    dir.normalize();
+    if (shown) {
+      const box = new THREE.Box3().setFromObject(shown);
+      const center = box.getCenter(new THREE.Vector3());
+      const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+      const upHint = Math.abs(dir.y) > 0.95 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+      const right = new THREE.Vector3().crossVectors(upHint, dir).normalize();
+      const up = new THREE.Vector3().crossVectors(dir, right).normalize();
+      const projW = (Math.abs(right.x) * half.x + Math.abs(right.y) * half.y + Math.abs(right.z) * half.z) * 2;
+      const projH = (Math.abs(up.x) * half.x + Math.abs(up.y) * half.y + Math.abs(up.z) * half.z) * 2;
+      const projD = (Math.abs(dir.x) * half.x + Math.abs(dir.y) * half.y + Math.abs(dir.z) * half.z) * 2;
+      const vFov = THREE.MathUtils.degToRad(camera.fov);
+      const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(0.4, camera.aspect));
+      const fill = shownModel?.kind === 'planet' ? 0.78 : 0.88;
+      const dV = (projH / fill) / (2 * Math.tan(vFov / 2));
+      const dH = (projW / fill) / (2 * Math.tan(hFov / 2));
+      const dist = Math.max(0.95, Math.min(4.2, Math.max(dV, dH) + projD * 0.2));
+      controls.target.copy(center);
+      camera.position.copy(center).addScaledVector(dir, dist);
+    } else {
+      controls.target.set(0, 0, 0);
+      camera.position.copy(dir.multiplyScalar(2.35));
+    }
     controls.update();
     render();
   }
@@ -141,35 +203,38 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
     if (renderer) return;
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     renderer.debug.checkShaderErrors = Boolean(import.meta.env?.DEV);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.96;
+    renderer.toneMappingExposure = 1.06;
     viewport.append(renderer.domElement);
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const room = new RoomEnvironment();
-    environment = pmrem.fromScene(room, .04);
+    pmrem.compileEquirectangularShader();
+    const studio = buildSpaceStudioEnvironment();
+    environment = pmrem.fromScene(studio, 0.015);
     scene.environment = environment.texture;
-    scene.environmentIntensity = 0.68;
-    room.dispose();
+    scene.environmentIntensity = 1.18;
+    disposeEnvScene(studio);
     pmrem.dispose();
     renderer.domElement.setAttribute('role', 'img');
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
     controls = new OrbitControls(camera, renderer.domElement);
     controls.enablePan = false;
-    controls.minDistance = 1.15;
+    controls.minDistance = 0.85;
     controls.maxDistance = 10;
     controls.addEventListener('change', render);
     resize();
   }
 
-  const key = new THREE.DirectionalLight(0xfff0d4, 2.1);
-  key.position.set(4, 5, 4);
-  const fill = new THREE.DirectionalLight(0x9cc8ff, 0.85);
-  fill.position.set(-5, 2.5, -3);
-  const rim = new THREE.DirectionalLight(0xffd9a0, 0.65);
-  rim.position.set(-1.5, -2, -5);
-  scene.add(key, fill, rim, new THREE.HemisphereLight(0xcde2ff, 0x1c2538, 0.72));
+  const key = new THREE.DirectionalLight(0xfff3dc, 2.8);
+  key.position.set(4.5, 5.2, 4.8);
+  const fill = new THREE.DirectionalLight(0x88bfff, 1.05);
+  fill.position.set(-5.5, 2.0, -2.5);
+  const rim = new THREE.DirectionalLight(0xffd296, 1.25);
+  rim.position.set(-1.8, 1.2, -5.5);
+  const under = new THREE.DirectionalLight(0x5275a0, 0.45);
+  under.position.set(1.5, -4.5, 2.0);
+  scene.add(key, fill, rim, under, new THREE.HemisphereLight(0xd4e8ff, 0x141d2e, 0.55));
 
   function discard() {
     if (shown) scene.remove(shown);
@@ -255,6 +320,38 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
         object = planetMesh;
       }
       const { wrapper, size } = frameModel(object, 1.85);
+      const maxAniso = renderer?.capabilities.getMaxAnisotropy() ?? 1;
+      wrapper.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          for (const m of mats) {
+            if (m instanceof THREE.MeshStandardMaterial) {
+              if (m.map) m.map.anisotropy = maxAniso;
+              if (m.normalMap) m.normalMap.anisotropy = maxAniso;
+              if (m.metalnessMap) m.metalnessMap.anisotropy = maxAniso;
+              if (m.roughnessMap) m.roughnessMap.anisotropy = maxAniso;
+              if (model.kind === 'deep-space') {
+                if (m.metalness > 0.9 && m.roughness < 0.22) {
+                  m.roughness = 0.24;
+                  m.envMapIntensity = 1.65;
+                } else if (m.name.includes('SolarFaces')) {
+                  m.metalness = 0.35;
+                  m.roughness = 0.36;
+                  m.envMapIntensity = 0.82;
+                  m.color.multiplyScalar(0.55);
+                } else if (m.name.includes('Default_1')) {
+                  m.roughness = 0.58;
+                  m.envMapIntensity = 0.65;
+                  m.color.set('#d9d4c8');
+                } else {
+                  m.envMapIntensity = m.metalness > 0.65 ? 1.28 : 0.86;
+                }
+              }
+              m.needsUpdate = true;
+            }
+          }
+        }
+      });
       shown = wrapper;
       shownSize = size.clone();
       scene.add(shown);
