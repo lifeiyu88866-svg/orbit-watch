@@ -33,6 +33,7 @@ interface SceneSet {
   heliopauseMat: THREE.ShaderMaterial;
   solarWindMat: THREE.ShaderMaterial;
   kuiper: THREE.Points;
+  kuiperMat: THREE.ShaderMaterial;
   oort: THREE.Points;
   earthAngle0: number;
   earthR: number;
@@ -148,24 +149,31 @@ function makeStarfield(radius: number): THREE.Points {
   return new THREE.Points(geom, makeSoftParticleMaterial(1.0, false));
 }
 
-function makeSoftParticleMaterial(dprScale: number, additive: boolean): THREE.ShaderMaterial {
+function makeSoftParticleMaterial(dprScale: number, additive: boolean, twinkle = 0): THREE.ShaderMaterial {
+  const animated = twinkle > 0;
   return new THREE.ShaderMaterial({
     uniforms: {
       uDpr: { value: Math.min(window.devicePixelRatio || 1, 2) * dprScale },
+      uTime: { value: 0 },
+      uTwinkle: { value: twinkle },
     },
     vertexShader: `
       attribute vec3 color;
       attribute float aSize;
       attribute float aAlpha;
+      ${animated ? 'attribute float aPhase;' : ''}
       varying vec3 vColor;
       varying float vAlpha;
       uniform float uDpr;
+      ${animated ? 'uniform float uTime; uniform float uTwinkle;' : ''}
       void main() {
         vColor = color;
-        vAlpha = aAlpha;
+        ${animated
+          ? 'float shimmer = 1.0 - uTwinkle + uTwinkle * (0.52 + 0.48 * sin(uTime * 2.1 + aPhase)); vAlpha = aAlpha * shimmer;'
+          : 'vAlpha = aAlpha;'}
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = aSize * uDpr;
+        gl_PointSize = aSize * uDpr${animated ? ' * (1.0 + uTwinkle * 0.14 * sin(uTime * 1.7 + aPhase * 1.3))' : ''};
       }
     `,
     fragmentShader: `
@@ -355,6 +363,7 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
   const kCol = new Float32Array(kCount * 3);
   const kSize = new Float32Array(kCount);
   const kAlpha = new Float32Array(kCount);
+  const kPhase = new Float32Array(kCount);
   const kColorA = new THREE.Color('#8ecae6');
   const kColorB = new THREE.Color('#c8e7f5');
   const tmpCol = new THREE.Color();
@@ -373,13 +382,16 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
     kCol[i * 3 + 2] = tmpCol.b;
     kSize[i] = (mode === 'true' ? 2.8 : 2.6) + Math.pow(rngKuiper(), 2.2) * 3.8;
     kAlpha[i] = 0.32 + rngKuiper() * 0.58;
+    kPhase[i] = rngKuiper() * Math.PI * 2;
   }
   const kGeom = new THREE.BufferGeometry();
   kGeom.setAttribute('position', new THREE.BufferAttribute(kPos, 3));
   kGeom.setAttribute('color', new THREE.BufferAttribute(kCol, 3));
   kGeom.setAttribute('aSize', new THREE.BufferAttribute(kSize, 1));
   kGeom.setAttribute('aAlpha', new THREE.BufferAttribute(kAlpha, 1));
-  const kuiper = new THREE.Points(kGeom, makeSoftParticleMaterial(1.0, true));
+  kGeom.setAttribute('aPhase', new THREE.BufferAttribute(kPhase, 1));
+  const kuiperMat = makeSoftParticleMaterial(1.0, true, 0.55);
+  const kuiper = new THREE.Points(kGeom, kuiperMat);
   group.add(kuiper);
 
   // Heliopause (~120 AU) soft Fresnel translucent plasma bubble (zero wireframe!)
@@ -598,7 +610,7 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
   const l2Offset = Math.max(jwstVec.length() - earthVec.length(), mode === 'true' ? 0.01 : 0.9);
   return {
     group, targets, pins,
-    heliopauseMat, solarWindMat, kuiper, oort,
+    heliopauseMat, solarWindMat, kuiper, kuiperMat, oort,
     earthAngle0, earthR: earthVec.length(), l2Offset,
     earthMesh, earthHalo, jwstMesh, jwstHalo, l2Line,
     pulses,
@@ -851,7 +863,9 @@ export function mountOuterSolar3D(
     simTime += dt;
     currentSet.heliopauseMat.uniforms.uTime.value = simTime;
     currentSet.solarWindMat.uniforms.uTime.value = simTime;
+    currentSet.kuiperMat.uniforms.uTime.value = simTime;
     currentSet.kuiper.rotation.y = simTime * 0.085;
+    currentSet.kuiper.rotation.x = Math.sin(simTime * 0.14) * 0.014;
     currentSet.oort.rotation.y = simTime * 0.012;
     currentSet.oort.rotation.x = Math.sin(simTime * 0.06) * 0.025;
     // Earth & JWST slowly orbit Sun while keeping L2 strictly anti-sunward
