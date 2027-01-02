@@ -237,12 +237,17 @@ export function formatLunarNoteCopy(mode: string, mapOn: boolean, lang: Lang): s
   return mode === 'moon' || mapOn ? copy.noteBase : copy.noteBase + copy.noteHint;
 }
 
+export function lunarPhaseIndex(elongationDeg: number): number {
+  const normalized = ((elongationDeg % 360) + 360) % 360;
+  return Math.floor((normalized + 22.5) / 45) % 8;
+}
+
 export function formatLunarReadoutCopy(
   lunar: Pick<LunarSystem, 'elongationDeg' | 'moonDistanceKm' | 'illumination'>,
   lang: Lang,
 ): { phaseName: string; distance: string; illumination: number; readout: string; compact: string } {
   const copy = getLunarCopy(lang);
-  const idx = Math.floor(((((lunar.elongationDeg % 360) + 360) % 360) + 22.5) / 45) % 8;
+  const idx = lunarPhaseIndex(lunar.elongationDeg);
   const phaseName = copy.phases[idx];
   const distance = Math.round(lunar.moonDistanceKm).toLocaleString(copy.locale);
   const illumination = Math.round(lunar.illumination * 100);

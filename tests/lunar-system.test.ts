@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EARTH_RADIUS_KM, type SceneVec } from '../src/orbit/geo';
 import { ensureLanguage, LANGS } from '../src/i18n';
+import type { Lang } from '../src/i18n';
 import {
   formatApolloLocationCopy,
   formatApolloSiteLabel,
@@ -9,6 +10,7 @@ import {
   getLunarCopy,
   lunarFrameRotation,
   lunarOrbitAt,
+  lunarPhaseIndex,
   lunarSystemAt,
 } from '../src/orbit/lunar-system';
 
@@ -90,6 +92,15 @@ describe('Earth–Moon ephemeris', () => {
     await Promise.all(LANGS.map((code) => ensureLanguage(code)));
     const sample = { elongationDeg: 180, moonDistanceKm: 384400.4, illumination: 0.996 };
     const han = /[\u4e00-\u9fff]/;
+    expect(lunarPhaseIndex(0)).toBe(0);
+    expect(lunarPhaseIndex(180)).toBe(4);
+    expect(lunarPhaseIndex(359)).toBe(0);
+    expect(lunarPhaseIndex(-90)).toBe(6);
+    const unknown = 'xx' as unknown as Lang;
+    expect(getLunarCopy(unknown)).toEqual(getLunarCopy('en'));
+    expect(formatApolloLocationCopy(undefined, unknown)).toBe(formatApolloLocationCopy(undefined, 'en'));
+    expect(formatLunarNoteCopy('pair', false, unknown)).toBe(formatLunarNoteCopy('pair', false, 'en'));
+    expect(formatLunarReadoutCopy(sample, unknown)).toEqual(formatLunarReadoutCopy(sample, 'en'));
     for (const lang of LANGS) {
       const copy = getLunarCopy(lang);
       expect(copy.phases).toHaveLength(8);
