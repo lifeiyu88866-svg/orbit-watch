@@ -1,5 +1,6 @@
 import type { Lang } from '../i18n';
-import { drawOfflineCard, type CardDetails } from './offline-card-image';
+import type { CardDetails } from './offline-card-image';
+import { createLazyLoader, createRetryGate } from './lazy-modules';
 import { tonightLocalePack } from './tonight-i18n';
 
 export function offlineCardLabels(lang: string) {
@@ -13,6 +14,8 @@ export function offlineCardLabels(lang: string) {
 }
 
 interface OpenCard { details: CardDetails; opener: HTMLElement; night: boolean }
+
+const loadOfflineCardImage = createLazyLoader(() => import('./offline-card-image'));
 
 export function mountOfflineCard(language: () => Lang) {
   const el = <T extends HTMLElement>(id: string) => document.getElementById(`offline-card-${id}`) as T;
@@ -32,6 +35,8 @@ export function mountOfflineCard(language: () => Lang) {
   let renderTimer: number | undefined;
   let statusKey: StatusKey = null;
   const palettes = new Map<boolean, File>();
+  const cardImageGate = createRetryGate();
+  let allowImageRetry = false;
 
   function paintStatus() {
     const s = labels();
@@ -113,23 +118,35 @@ export function mountOfflineCard(language: () => Lang) {
     }
     // Let the dialog and loading message paint before creating the full-size canvas.
     // Cancel queued work if the user closes the card or switches palettes in the meantime.
+    const retryImage = allowImageRetry;
+    allowImageRetry = false;
     renderTimer=window.setTimeout(()=>{
       renderTimer=undefined;
       if (!current()) return;
-      try {
-        const canvas=document.createElement('canvas');
-        drawOfflineCard(canvas,data,palette);
-        canvas.toBlob((blob)=>{
-          if(!current())return;
-          if(!blob){failed();return;}
+      if (cardImageGate.skip(retryImage)) { failed(); return; }
+      void loadOfflineCardImage()
+        .then((mod) => {
+          cardImageGate.ok();
+          if (!current()) return;
           try {
-            const name=`OrbitWatch-${new Date(data.track.peak.tMs).toISOString().slice(0,16).replace(/[:T]/g,'-')}Z.png`;
-            const prepared=new File([blob],name,{type:'image/png'});
-            show(prepared);
-            palettes.set(palette,prepared);
+            const canvas=document.createElement('canvas');
+            mod.drawOfflineCard(canvas,data,palette);
+            canvas.toBlob((blob)=>{
+              if(!current())return;
+              if(!blob){failed();return;}
+              try {
+                const name=`OrbitWatch-${new Date(data.track.peak.tMs).toISOString().slice(0,16).replace(/[:T]/g,'-')}Z.png`;
+                const prepared=new File([blob],name,{type:'image/png'});
+                show(prepared);
+                palettes.set(palette,prepared);
+              } catch {failed();}
+            },'image/png');
           } catch {failed();}
-        },'image/png');
-      } catch {failed();}
+        })
+        .catch(() => {
+          cardImageGate.fail();
+          failed();
+        });
     },48);
   }
 
@@ -138,7 +155,7 @@ export function mountOfflineCard(language: () => Lang) {
   download.addEventListener('auxclick', markUrlUsed);
   download.addEventListener('contextmenu', markUrlUsed);
   preview.addEventListener('contextmenu', markUrlUsed);
-  theme.addEventListener('click',()=>{night=!night;make();});
+  theme.addEventListener('click',()=>{night=!night;allowImageRetry=true;make();});
   share.addEventListener('click',()=>{
     const image=file;
     if(!image||typeof navigator.share!=='function')return;
@@ -174,6 +191,7 @@ export function mountOfflineCard(language: () => Lang) {
       entry=data;night=data.night;
       paintLabels();
       dialog.showModal();
+      allowImageRetry=true;
       make();
     },
     localize(){

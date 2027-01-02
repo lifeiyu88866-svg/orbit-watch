@@ -291,3 +291,125 @@ describe('skyFigureLabels 8-locale coverage', () => {
     expect(skyFigureLabels('xx')).toEqual(en);
   });
 });
+
+describe('mountTonight lazy field-guide loading', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.doUnmock('../src/ui/field-guide');
+    vi.doUnmock('../src/ui/tonight-weather');
+    vi.doUnmock('../src/ui/observing-list');
+    vi.doUnmock('../src/ui/tonight-sky');
+    vi.resetModules();
+    vi.unstubAllGlobals();
+  });
+
+  it('does not load field-guide on open, surfaces abort notice, and recovers on Retry click', async () => {
+    vi.resetModules();
+    const ids = [
+      'open', 'current', 'dialog', 'city', 'target-query', 'choices', 'target-choices',
+      'place', 'status', 'results', 'visible', 'order', 'targets', 'title', 'intro',
+      'city-label', 'target-label', 'search', 'target-search', 'close', 'visible-label',
+      'sort-label', 'note', 'cities', 'form', 'target-form',
+    ];
+    const map = new Map<string, FakeEl>();
+    for (const id of ids) map.set(`tonight-${id}`, new FakeEl(id === 'order' ? 'select' : 'div'));
+    map.get('tonight-order')!.value = 'earliest';
+    const created: FakeEl[] = [];
+
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
+    vi.stubGlobal('document', {
+      activeElement: null,
+      body: new FakeEl('body'),
+      getElementById: (id: string) => map.get(id) ?? null,
+      createElement: (tag: string) => {
+        const el = new FakeEl(tag);
+        created.push(el);
+        return el;
+      },
+    });
+
+    let failGuide = true;
+    const mountFieldGuide = vi.fn(() => ({
+      open: vi.fn(),
+      localize: vi.fn(),
+      close: vi.fn(),
+    }));
+    vi.doMock('../src/ui/field-guide', () => ({
+      mountFieldGuide: () => {
+        if (failGuide) throw new Error('field-guide chunk aborted');
+        return mountFieldGuide();
+      },
+    }));
+    vi.doMock('../src/ui/tonight-weather', () => ({
+      mountTonightWeather: () => ({ sync() {}, cancel() {}, near: () => null, hasForecast: () => false }),
+    }));
+    vi.doMock('../src/ui/observing-list', () => ({
+      mountObservingList: () => ({
+        add: () => 'saved', find: () => false, show() {}, localize() {},
+        isStandaloneOpen: () => false, close() {},
+      }),
+    }));
+    vi.doMock('../src/ui/tonight-sky', () => ({
+      skyRouteFigure: () => new FakeEl('svg'),
+    }));
+
+    const { mountTonight } = await import('../src/ui/tonight');
+    const now = Date.now();
+    const period = tonightWindow(now, 'Asia/Shanghai')!;
+    const passStart = period.startMs + 600_000;
+    const pass = {
+      riseMs: passStart,
+      culminationMs: passStart + 180_000,
+      setMs: passStart + 360_000,
+      durationSec: 240,
+      maxElevationDeg: 55,
+      riseAzDeg: 180,
+      culminationAzDeg: 140,
+      setAzDeg: 40,
+      visibleLikely: true,
+      sunAltDeg: -20,
+      rangeKm: 600,
+      riseExact: true,
+      setExact: true,
+      continuous: false,
+    };
+    const tonight = mountTonight({
+      language: () => 'en' as Lang,
+      place: () => ({ label: 'Beijing · CN', lat: 39.9, lon: 116.4, heightKm: 0.05, tz: 'Asia/Shanghai' }),
+      weatherCity: () => null,
+      search: () => [],
+      choose: () => {},
+      entries: () => [{ noradId: 25544, name: 'ISS (ZARYA)', origin: 'fallback', epochMs: now, omm: {} as never }],
+      current: () => 25544,
+      forecast: async () => ({ ok: true, passes: [pass] } as never),
+      track: () => null,
+      point: () => null,
+      preview: () => {},
+    });
+
+    map.get('tonight-open')!.dispatch('click');
+    await new Promise((r) => setTimeout(r, 20));
+    // Opening #tonight-dialog must NOT touch field-guide.
+    expect(mountFieldGuide).not.toHaveBeenCalled();
+
+    const guideBtn = walk(map.get('tonight-results')!, (el) => el.className.includes('tonight-field-link'))[0];
+    expect(guideBtn).toBeDefined();
+    guideBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 20));
+    const notice = created.find((el) => el.id === 'tonight-guide-notice')!;
+    expect(notice.hidden).toBe(false);
+    expect(mountFieldGuide).not.toHaveBeenCalled();
+
+    // Retry after unblocking mounts once and hides the notice.
+    failGuide = false;
+    const retryBtn = notice.children.find((el) => el.tagName === 'BUTTON')!;
+    retryBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mountFieldGuide).toHaveBeenCalledTimes(1);
+    expect(notice.hidden).toBe(true);
+    const api = mountFieldGuide.mock.results[0].value;
+    expect(api.open).toHaveBeenCalledTimes(1);
+    tonight.localize();
+    expect(api.localize).toHaveBeenCalledTimes(1);
+  });
+});

@@ -12,8 +12,9 @@ export function extractRetryAssetUrl(error: unknown, origin: string): string | n
   if (!match) return null;
   try {
     const parsed = new URL(match[0]);
-    if (parsed.origin !== origin) return null;
-    if (!parsed.pathname.startsWith('/assets/') || !parsed.pathname.endsWith('.js')) return null;
+    if (parsed.origin !== origin || !parsed.pathname.startsWith('/assets/') || !parsed.pathname.endsWith('.js')) {
+      return null;
+    }
     return `${parsed.origin}${parsed.pathname}`;
   } catch {
     return null;
@@ -44,12 +45,8 @@ export function createLazyLoader<T>(
         : load();
       promise = next.catch((error) => {
         const extracted = extractRetryAssetUrl(error, getOrigin());
-        if (extracted) {
-          retryUrl = extracted;
-          attempt += 1;
-        } else if (retryUrl) {
-          attempt += 1;
-        }
+        if (extracted) retryUrl = extracted;
+        if (retryUrl) attempt += 1;
         promise = null;
         throw error;
       });
@@ -96,22 +93,10 @@ export function createLatestSlot<T>(): LatestSlot<T> {
 export function createRetryGate() {
   let failed = false;
   return {
-    skip(retry = false) {
-      if (retry) {
-        failed = false;
-        return false;
-      }
-      return failed;
-    },
-    fail() {
-      failed = true;
-    },
-    ok() {
-      failed = false;
-    },
-    get failed() {
-      return failed;
-    },
+    skip: (retry = false) => (retry ? (failed = false) : failed),
+    fail: () => { failed = true; },
+    ok: () => { failed = false; },
+    get failed() { return failed; },
   };
 }
 

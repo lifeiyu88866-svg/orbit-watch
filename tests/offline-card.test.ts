@@ -110,7 +110,7 @@ describe('offline-card blob URL lifecycle', () => {
     const opener = new FakeNode() as unknown as HTMLElement;
 
     card.open({ details, opener, night: false });
-    vi.advanceTimersByTime(50);
+    await vi.advanceTimersByTimeAsync(50);
     expect(nodes.get('offline-card-preview')!.src).toBe('blob:offline-1');
     expect(revoked).toEqual([]);
 
@@ -119,7 +119,7 @@ describe('offline-card blob URL lifecycle', () => {
     expect(revoked).toEqual(['blob:offline-1']);
     expect(callOrder[0]).toBe('revoke:blob:offline-1:src=');
 
-    vi.advanceTimersByTime(50);
+    await vi.advanceTimersByTimeAsync(50);
     expect(nodes.get('offline-card-preview')!.src).toBe('blob:offline-2');
 
     // Close without downloading -> revoke immediately
@@ -135,7 +135,7 @@ describe('offline-card blob URL lifecycle', () => {
     const opener = new FakeNode() as unknown as HTMLElement;
 
     card.open({ details, opener, night: false });
-    vi.advanceTimersByTime(50);
+    await vi.advanceTimersByTimeAsync(50);
     expect(nodes.get('offline-card-download')!.href).toBe('blob:offline-1');
 
     nodes.get('offline-card-download')!.dispatch('click');
@@ -143,10 +143,10 @@ describe('offline-card blob URL lifecycle', () => {
     expect(nodes.get('offline-card-download')!.href).toBe('');
     expect(revoked).toEqual([]);
 
-    vi.advanceTimersByTime(14_999);
+    await vi.advanceTimersByTimeAsync(14_999);
     expect(revoked).toEqual([]);
 
-    vi.advanceTimersByTime(1);
+    await vi.advanceTimersByTimeAsync(1);
     expect(revoked).toEqual(['blob:offline-1']);
   });
 
@@ -161,7 +161,7 @@ describe('offline-card blob URL lifecycle', () => {
     expect(nodes.get('offline-card-title')!.textContent).toBe('Offline observing card');
     expect(nodes.get('offline-card-status')!.textContent).toBe('Rendering the card…');
 
-    vi.advanceTimersByTime(50);
+    await vi.advanceTimersByTimeAsync(50);
     expect(nodes.get('offline-card-preview')!.src).toBe('blob:offline-1');
     expect(nodes.get('offline-card-status')!.textContent).toBe('Download the PNG and open the image offline.');
 
@@ -178,6 +178,31 @@ describe('offline-card blob URL lifecycle', () => {
     card.localize();
     expect(nodes.get('offline-card-title')!.textContent).toBe('Offline observing card');
     expect(nodes.get('offline-card-status')!.textContent).toBe('Download the PNG and open the image offline.');
+    card.close();
+  });
+
+  it('surfaces error when offline-card-image fails to load and recovers on explicit theme retry', async () => {
+    const { nodes, details } = setup();
+    let fail = true;
+    const drawOfflineCard = vi.fn(() => {
+      if (fail) throw new Error('chunk load aborted');
+    });
+    vi.doMock('../src/ui/offline-card-image', () => ({ drawOfflineCard }));
+    const { mountOfflineCard } = await import('../src/ui/offline-card');
+    const card = mountOfflineCard(() => 'en');
+    const opener = new FakeNode() as unknown as HTMLElement;
+
+    card.open({ details, opener, night: false });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(nodes.get('offline-card-dialog')!.dataset.ready).toBe('error');
+    expect(drawOfflineCard).toHaveBeenCalledTimes(1);
+
+    fail = false;
+    nodes.get('offline-card-theme')!.dispatch('click');
+    await vi.advanceTimersByTimeAsync(50);
+    expect(nodes.get('offline-card-dialog')!.dataset.ready).toBe('true');
+    expect(nodes.get('offline-card-preview')!.src).toBe('blob:offline-1');
+    expect(drawOfflineCard).toHaveBeenCalledTimes(2);
     card.close();
   });
 });

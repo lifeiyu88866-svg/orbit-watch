@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseMediaRange } from '../server/media.mjs';
 import { replayTimeTAI, resolveSolarRetryFocusTarget, solarObsNote, solarObsText, SUN_REPLAY_FOCUS } from '../src/ui/solar-observation';
@@ -74,5 +76,13 @@ describe('archived solar playback', () => {
     expect(solarObsText('xx')).toEqual(enText);
     expect(solarObsNote('hmi', 'xx')).toBe(solarObsNote('hmi', 'en'));
     expect(solarObsNote('missing', 'en')).toBe('');
+  });
+
+  it('keeps solar-observation lazily imported from solar-view with retry-gated offline notice', () => {
+    const src = readFileSync(resolve(process.cwd(), 'src/ui/solar-view.ts'), 'utf8');
+    expect(src).not.toMatch(/^\s*import\s+\{[^}]*\}\s+from\s+['"]\.\/solar-observation['"]/m);
+    expect(src).toContain("import('./solar-observation')");
+    expect(src).toContain('createRetryGate()');
+    expect(src).toContain('solar-obs-notice');
   });
 });

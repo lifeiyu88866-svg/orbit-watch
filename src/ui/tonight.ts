@@ -6,7 +6,8 @@ import { passesToIcs, type CalendarSite } from '../orbit/ics';
 import { compassIndex, matchTonightTargets, tonightRows, tonightWindow, type TonightPass } from '../orbit/tonight';
 import type { SkyTrack } from '../orbit/sky';
 import type { SkyTrackPoint } from '../orbit/sky';
-import { mountFieldGuide } from './field-guide';
+import type { mountFieldGuide } from './field-guide';
+import { createLazyLoader, createRetryGate } from './lazy-modules';
 import { mountTonightWeather, type ForecastCity } from './tonight-weather';
 import { mountObservingList } from './observing-list';
 import { matchRefreshedPass, savedCheckWindow, type SavedPlace } from '../orbit/observing-list';
@@ -72,7 +73,14 @@ export function mountTonight(hooks: Hooks) {
   const open = el<HTMLButtonElement>('open');
   const shortcut = el<HTMLButtonElement>('current');
   const dialog = el<HTMLDialogElement>('dialog');
-  const guide = mountFieldGuide(hooks.language);
+  type FieldGuideApi = ReturnType<typeof mountFieldGuide>;
+  type FieldGuideSession = Parameters<FieldGuideApi['open']>[0];
+  const loadFieldGuide = createLazyLoader(() => import('./field-guide'));
+  const guideGate = createRetryGate();
+  let guideApi: FieldGuideApi | null = null;
+  let guideToken = 0;
+  let guideLoading = false;
+  let pendingGuideSession: FieldGuideSession | null = null;
   const weather = mountTonightWeather({ language:hooks.language, city:hooks.weatherCity, changed:render });
   const plans = mountObservingList({
     language:hooks.language, locationLabel:label=>placeLabel(label), direction:angle=>direction(angle),
@@ -140,6 +148,71 @@ export function mountTonight(hooks: Hooks) {
   });
   localeNotice.append(localeNoticeText, localeRetryBtn);
   el('intro').after(localeNotice);
+
+  const guideNotice = document.createElement('div');
+  guideNotice.id = 'tonight-guide-notice';
+  guideNotice.className = 'locale-notice';
+  guideNotice.hidden = true;
+  const guideNoticeText = document.createElement('span');
+  guideNoticeText.setAttribute('role', 'status');
+  guideNoticeText.textContent = 'Field guide unavailable offline.';
+  const guideRetryBtn = document.createElement('button');
+  guideRetryBtn.type = 'button';
+  guideRetryBtn.className = 'ghost';
+  guideRetryBtn.textContent = 'Retry';
+  guideRetryBtn.setAttribute('aria-disabled', 'false');
+  guideRetryBtn.addEventListener('click', () => {
+    if (guideRetryBtn.getAttribute('aria-disabled') === 'true' || !pendingGuideSession) return;
+    openGuide(pendingGuideSession, true);
+  });
+  guideNotice.append(guideNoticeText, guideRetryBtn);
+  localeNotice.after(guideNotice);
+
+  function openGuide(session: FieldGuideSession, retry = false) {
+    pendingGuideSession = session;
+    if (guideApi) {
+      guideNotice.hidden = true;
+      guideApi.open(session);
+      return;
+    }
+    if (guideLoading) return;
+    if (guideGate.skip(retry)) {
+      guideNotice.hidden = false;
+      return;
+    }
+    guideLoading = true;
+    const token = ++guideToken;
+    guideRetryBtn.setAttribute('aria-disabled', 'true');
+    void loadFieldGuide()
+      .then((mod) => {
+        guideGate.ok();
+        guideLoading = false;
+        guideRetryBtn.setAttribute('aria-disabled', 'false');
+        if (token !== guideToken) return;
+        if (!guideApi) guideApi = mod.mountFieldGuide(hooks.language);
+        guideNotice.hidden = true;
+        const latest = pendingGuideSession ?? session;
+        guideApi.open(latest);
+      })
+      .catch(() => {
+        guideGate.fail();
+        guideLoading = false;
+        guideRetryBtn.setAttribute('aria-disabled', 'false');
+        if (token !== guideToken) return;
+        guideNotice.hidden = false;
+      });
+  }
+
+  const guide = {
+    open: (session: FieldGuideSession) => openGuide(session, true),
+    localize: () => { guideApi?.localize(); },
+    close: () => {
+      guideToken += 1;
+      pendingGuideSession = null;
+      guideNotice.hidden = true;
+      guideApi?.close();
+    },
+  };
 
   function paintLocaleNotice() {
     const target = hooks.language();

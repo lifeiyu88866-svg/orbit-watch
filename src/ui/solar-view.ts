@@ -20,7 +20,8 @@ import {
 import {
   applyPlanetTerrain, DEFAULT_TERRAIN_FACTOR, setTerrainFactor, SOLAR_TERRAIN, terrainLocation,
 } from '../scene/solar-terrain';
-import { mountSolarObservation, resolveSolarRetryFocusTarget, solarObsNote } from './solar-observation';
+import type { mountSolarObservation, solarObsNote as solarObsNoteFn } from './solar-observation';
+import { createLazyLoader, createRetryGate } from './lazy-modules';
 import {
   ensureSolarLanguage,
   fillSolarTemplate,
@@ -104,7 +105,31 @@ export function mountSolarView(hooks: Hooks) {
     paintText();
     retryFailed();
   });
-  const observation = mountSolarObservation(viewport, get('spectrum'), () => { paintText(); render(); });
+  type SolarObsMod = {
+    mountSolarObservation: typeof mountSolarObservation;
+    solarObsNote: typeof solarObsNoteFn;
+  };
+  type SolarObsApi = ReturnType<typeof mountSolarObservation>;
+  const loadObservation = createLazyLoader<SolarObsMod>(() => import('./solar-observation'));
+  const obsGate = createRetryGate();
+  let obsMod: SolarObsMod | null = null;
+  let obsApi: SolarObsApi | null = null;
+  let obsLoading = false;
+  let obsToken = 0;
+  let obsTarget: 'sun' | 'ceres' | 'vesta' | 'mercury' | 'venus' | 'mars' | false = false;
+  let obsNoModel = false;
+  const observation = {
+    isArchive: () => obsApi?.isArchive() ?? false,
+    isReplay: () => obsApi?.isReplay() ?? false,
+    frame: () => obsApi?.frame() ?? null,
+    connect: () => obsApi?.connect(),
+    dispose: () => obsApi?.dispose(),
+    reset: () => obsApi?.reset(),
+    zoom: (factor: number) => obsApi?.zoom(factor),
+    sync: (active: 'sun' | 'ceres' | 'vesta' | 'mercury' | 'venus' | 'mars' | false, lang: Lang, withoutModel = false) => {
+      obsApi?.sync(active, lang, withoutModel);
+    },
+  };
   const labelLayer = get('labels');
   const orbitButton = get<HTMLButtonElement>('orbit');
   const inspectButton = get<HTMLButtonElement>('inspect');
@@ -181,6 +206,70 @@ export function mountSolarView(hooks: Hooks) {
   });
   localeNotice.append(localeNoticeText, localeRetryBtn);
   dialog.querySelector('.solar-head')!.after(localeNotice);
+
+  const obsNotice = document.createElement('div');
+  obsNotice.id = 'solar-obs-notice';
+  obsNotice.className = 'locale-notice';
+  obsNotice.hidden = true;
+  const obsNoticeText = document.createElement('span');
+  obsNoticeText.setAttribute('role', 'status');
+  obsNoticeText.textContent = 'Observation panel unavailable offline.';
+  const obsRetryBtn = document.createElement('button');
+  obsRetryBtn.type = 'button';
+  obsRetryBtn.className = 'ghost';
+  obsRetryBtn.textContent = 'Retry';
+  obsRetryBtn.setAttribute('aria-disabled', 'false');
+  obsRetryBtn.addEventListener('click', () => {
+    if (obsRetryBtn.getAttribute('aria-disabled') === 'true' || !obsTarget) return;
+    ensureObservation(obsTarget, obsNoModel, true);
+  });
+  obsNotice.append(obsNoticeText, obsRetryBtn);
+  localeNotice.after(obsNotice);
+
+  function ensureObservation(
+    active: 'sun' | 'ceres' | 'vesta' | 'mercury' | 'venus' | 'mars',
+    withoutModel: boolean,
+    retry: boolean,
+  ) {
+    obsTarget = active;
+    obsNoModel = withoutModel;
+    if (obsApi) {
+      obsNotice.hidden = true;
+      obsApi.sync(active, hooks.language(), withoutModel);
+      return;
+    }
+    if (obsLoading) return;
+    if (obsGate.skip(retry)) {
+      obsNotice.hidden = false;
+      return;
+    }
+    obsLoading = true;
+    const token = ++obsToken;
+    obsRetryBtn.setAttribute('aria-disabled', 'true');
+    void loadObservation()
+      .then((mod) => {
+        obsMod = mod;
+        obsGate.ok();
+        obsLoading = false;
+        obsRetryBtn.setAttribute('aria-disabled', 'false');
+        if (!dialog.open || token !== obsToken) return;
+        if (!obsApi) {
+          obsApi = mod.mountSolarObservation(viewport, get('spectrum'), () => { paintText(); render(); });
+        }
+        obsApi.connect();
+        obsNotice.hidden = true;
+        if (obsTarget) obsApi.sync(obsTarget, hooks.language(), obsNoModel);
+        paintText();
+        render();
+      })
+      .catch(() => {
+        obsGate.fail();
+        obsLoading = false;
+        obsRetryBtn.setAttribute('aria-disabled', 'false');
+        if (!dialog.open || token !== obsToken || !obsTarget) return;
+        obsNotice.hidden = false;
+      });
+  }
 
   function paintLocaleNotice() {
     const target = hooks.language();
@@ -1016,7 +1105,12 @@ export function mountSolarView(hooks: Hooks) {
       const restoreFocus = !failed.length && document.activeElement === retry;
       paintText();
       if (restoreFocus) {
-        resolveSolarRetryFocusTarget(renderer?.domElement, [inspectButton, orbitButton, close])?.focus();
+        const canvas = renderer?.domElement;
+        const target = canvas && canvas.isConnected !== false && !canvas.hidden
+          && (canvas.tabIndex ?? -1) >= 0 && canvas.getAttribute?.('aria-hidden') !== 'true'
+          ? canvas
+          : [inspectButton, orbitButton, close].find(el => el.isConnected !== false && !el.hidden && !el.disabled) ?? null;
+        target?.focus();
       }
     }
     void load(layers);
@@ -1190,7 +1284,17 @@ export function mountSolarView(hooks: Hooks) {
     if (!active && mode === 'orbit' && document.activeElement?.getAttribute('aria-controls') === 'solar-observation') {
       orbitButton.focus();
     }
-    observation.sync(active, hooks.language(), noModel);
+    obsTarget = active;
+    obsNoModel = noModel;
+    if (obsApi) {
+      obsNotice.hidden = true;
+      obsApi.sync(active, hooks.language(), noModel);
+    } else if (active) {
+      ensureObservation(active, noModel, false);
+    } else {
+      obsToken += 1;
+      obsNotice.hidden = true;
+    }
     const archive = observation.frame();
     viewport.hidden = viewError && hasDetail && !archive;
     const ushas = archive?.id === 'ushas';
@@ -1413,7 +1517,7 @@ export function mountSolarView(hooks: Hooks) {
       ? fill(ui.descGrayMoon, { d: number(subject.diameter, 0) })
       : moon
       ? ui.descEuropaMoon
-      : archive ? solarObsNote(archive.id, hooks.language())
+      : archive ? (obsMod?.solarObsNote(archive.id, hooks.language()) ?? '')
       : mode === 'inspect' && current.id === 'sun'
         ? ui.descSun
       : current === COMET ? ui.descComet + (entry && !viewError ? ui.descCometPath : '')
@@ -1704,6 +1808,8 @@ export function mountSolarView(hooks: Hooks) {
     dialog.removeAttribute('data-focus');
     closeJump();
     clearLink();
+    obsToken += 1;
+    obsNotice.hidden = true;
     observation.dispose();
     clearArchiveDetail();
     loadToken += 1;

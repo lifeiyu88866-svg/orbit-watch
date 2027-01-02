@@ -7,6 +7,12 @@ export function formatNumber(value: number, digits: number): string {
 
 type FmtUnits = readonly [string, string, string, string, string];
 const FMT_UNITS: Partial<Record<Lang, FmtUnits>> = { en: ['h', 'm', 's', ' ', 'SIM'] };
+const pad2 = (value: number) => String(value).padStart(2, '0');
+const splitHms = (total: number): [number, number, number] => [
+  Math.floor(total / 3600),
+  Math.floor((total % 3600) / 60),
+  total % 60,
+];
 
 /** Register packed `h|m|s|sep|SIM` units when a locale pack initializes or loads. */
 export function setFormatUnits(lang: Lang, packed: string): void {
@@ -15,10 +21,7 @@ export function setFormatUnits(lang: Lang, packed: string): void {
 }
 
 export function formatDuration(seconds: number, lang: Lang): string {
-  const total = Math.max(0, Math.round(seconds));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const secs = total % 60;
+  const [hours, minutes, secs] = splitHms(Math.max(0, Math.round(seconds)));
   const [hu, mu, su, sep] = FMT_UNITS[lang] ?? FMT_UNITS.en!;
   if (hours > 0) return `${hours}${hu}${sep}${minutes}${mu}${sep}${secs}${su}`;
   if (minutes > 0) return `${minutes}${mu}${sep}${secs}${su}`;
@@ -54,13 +57,8 @@ export function formatInstant(ms: number, timeZone: string | null): { utc: strin
 
 export function formatOffset(deltaMs: number, lang: Lang): string {
   const sign = deltaMs >= 0 ? '+' : '−';
-  const abs = Math.abs(deltaMs);
-  const totalSec = Math.round(abs / 1000);
-  const hours = Math.floor(totalSec / 3600);
-  const minutes = Math.floor((totalSec % 3600) / 60);
-  const seconds = totalSec % 60;
-  const p = (value: number) => String(value).padStart(2, '0');
-  const clock = `${sign}${p(hours)}:${p(minutes)}:${p(seconds)}`;
+  const [hours, minutes, seconds] = splitHms(Math.round(Math.abs(deltaMs) / 1000));
+  const clock = `${sign}${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}`;
   return `${(FMT_UNITS[lang] ?? FMT_UNITS.en!)[4]} ${clock}`;
 }
 
@@ -92,8 +90,7 @@ export function reminderDelayMs(
 }
 
 export function formatClockLine(now: Date, dateText: string): string {
-  const p = (value: number) => String(value).padStart(2, '0');
-  return `${dateText} ${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())} · UTC ${p(now.getUTCHours())}:${p(now.getUTCMinutes())}:${p(now.getUTCSeconds())}`;
+  return `${dateText} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())} · UTC ${pad2(now.getUTCHours())}:${pad2(now.getUTCMinutes())}:${pad2(now.getUTCSeconds())}`;
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string, revokeDelayMs = 1000): void {
