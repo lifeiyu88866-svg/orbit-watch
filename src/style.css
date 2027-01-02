@@ -1199,3 +1199,22 @@ body.solid #city-go, body.solid .step {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 #lazy-modal-status[hidden] { display: none; }
+
+.tonight-locale-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 190, 160, 0.5);
+  background: rgba(42, 24, 22, 0.85);
+  color: #ffe3d6;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.tonight-locale-notice button { min-height: 36px; padding: 4px 12px; font-size: 12px; }
+.tonight-locale-notice[hidden] { display: none; }

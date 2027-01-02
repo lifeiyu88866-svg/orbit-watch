@@ -184,6 +184,8 @@ describe('offline-card blob URL lifecycle', () => {
 
 describe('cardLabels 8-locale coverage', () => {
   it('localizes all 8 locales with Intl locale tags and falls back to en for unknown codes', async () => {
+    const { ensureTonightLanguage } = await import('../src/ui/tonight-i18n');
+    await Promise.all((['ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const).map((l) => ensureTonightLanguage(l)));
     const { cardLabels } = await import('../src/ui/offline-card-image');
     const expectedLocales: Record<string, string> = {
       en: 'en-GB', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR',
@@ -218,6 +220,8 @@ describe('cardLabels 8-locale coverage', () => {
 
 describe('offlineCardLabels 8-locale coverage', () => {
   it('localizes all dialog/status labels across 8 locales with en fallback', async () => {
+    const { ensureTonightLanguage } = await import('../src/ui/tonight-i18n');
+    await Promise.all((['ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const).map((l) => ensureTonightLanguage(l)));
     const { offlineCardLabels } = await import('../src/ui/offline-card');
     const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const;
     const en = offlineCardLabels('en');

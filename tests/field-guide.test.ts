@@ -1,6 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Lang } from '../src/i18n';
 import { displayRemaining, fieldMoment, shortestTurn } from '../src/orbit/field-guide';
 import { fieldGuideLabels, mountFieldGuide } from '../src/ui/field-guide';
+import { ensureTonightLanguage } from '../src/ui/tonight-i18n';
+
+const EXTRA_LANGS: readonly Lang[] = ['ja', 'ko', 'ru', 'es', 'pt', 'fr'];
+beforeAll(async () => {
+  expect(await Promise.all(EXTRA_LANGS.map((l) => ensureTonightLanguage(l)))).toEqual(EXTRA_LANGS.map(() => true));
+});
 
 class FakeElement {
   hidden = false;

@@ -116,6 +116,8 @@ describe('mountTonightWeather aria-disabled behavior', () => {
 
 describe('tonightWeatherLabels 8-locale coverage', () => {
   it('localizes all weather labels across 8 locales with Intl locale tags and en fallback', async () => {
+    const { ensureTonightLanguage } = await import('../src/ui/tonight-i18n');
+    await Promise.all((['ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const).map((l) => ensureTonightLanguage(l)));
     const { tonightWeatherLabels } = await import('../src/ui/tonight-weather');
     const expectedLocales: Record<string, string> = {
       en: 'en-GB', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR',

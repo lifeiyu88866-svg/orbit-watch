@@ -46,6 +46,7 @@ class FakeEl {
     for (const fn of [...(this.listeners.get(name) ?? [])]) fn({ preventDefault() {} });
   }
   append(...nodes: FakeEl[]) { this.children.push(...nodes); }
+  after(..._nodes: FakeEl[]) {}
   replaceChildren(...nodes: FakeEl[]) { this.children = [...nodes]; }
   showModal() { this.open = true; }
   close() { this.open = false; this.dispatch('close'); }
@@ -98,7 +99,7 @@ describe('mountTonight completed-list live localize', () => {
 
     const weatherSync = vi.fn();
     vi.doMock('../src/ui/field-guide', () => ({
-      mountFieldGuide: () => ({ open() {}, close() {} }),
+      mountFieldGuide: () => ({ open() {}, localize() {}, close() {} }),
     }));
     vi.doMock('../src/ui/tonight-weather', () => ({
       mountTonightWeather: () => ({
@@ -183,6 +184,8 @@ describe('mountTonight completed-list live localize', () => {
 
     // Switch zh -> ja (native 8-locale copy)
     lang = 'ja';
+    const { ensureTonightLanguage } = await import('../src/ui/tonight-i18n');
+    await ensureTonightLanguage('ja');
     tonight.localize();
     expect(map.get('tonight-title')!.textContent).toBe('今夜の空');
     expect(results.getAttribute('aria-label')).toBe('予測された通過');
@@ -193,6 +196,7 @@ describe('mountTonight completed-list live localize', () => {
 
     // Switch ja -> fr
     lang = 'fr';
+    await ensureTonightLanguage('fr');
     tonight.localize();
     expect(map.get('tonight-title')!.textContent).toBe('Ciel ce soir');
     expect(walk(results, (n) => n.tagName === 'BUTTON' && n.textContent === 'Trajectoire céleste')[0].getAttribute('aria-expanded')).toBe('true');
@@ -204,6 +208,8 @@ describe('mountTonight completed-list live localize', () => {
 
 describe('tonightLabels and formatDirection 8-locale coverage', () => {
   it('localizes all tonight UI strings, placeholders, and compass directions across 8 locales with en fallback', async () => {
+    const { ensureTonightLanguage } = await import('../src/ui/tonight-i18n');
+    await Promise.all((['ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const).map((l) => ensureTonightLanguage(l)));
     const { tonightLabels, formatDirection } = await import('../src/ui/tonight');
     const expectedLocales: Record<string, string> = {
       en: 'en-GB', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR',
@@ -256,6 +262,8 @@ describe('tonightLabels and formatDirection 8-locale coverage', () => {
 
 describe('skyFigureLabels 8-locale coverage', () => {
   it('localizes all 8 locales without residue and falls back to en for unknown codes', async () => {
+    const { ensureTonightLanguage } = await import('../src/ui/tonight-i18n');
+    await Promise.all((['ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const).map((l) => ensureTonightLanguage(l)));
     const { skyFigureLabels } = await import('../src/ui/tonight-sky');
     const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const;
     const en = skyFigureLabels('en');
