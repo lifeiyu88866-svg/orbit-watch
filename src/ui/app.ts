@@ -388,7 +388,7 @@ export async function startApp(): Promise<void> {
   let reminderRequest = 0;
   const cancelReminder = () => {
     reminderRequest++;
-    if (remindTimer != null) window.clearTimeout(remindTimer);
+    if (remindTimer != null) clearTimeout(remindTimer);
     remindTimer = null;
   };
   let trackKey = '';
@@ -536,9 +536,9 @@ export async function startApp(): Promise<void> {
 
   const paintChrome = () => {
     setText(elPlay, playing ? tr('pause') : tr('play'));
-    elFullscreen.textContent = document.fullscreenElement
+    setText(elFullscreen, document.fullscreenElement
       ? tr('exitFullscreen')
-      : tr('fullscreen');
+      : tr('fullscreen'));
     elLang.value = lang;
     document.body.classList.toggle('region', elModeRegion.checked);
   };
@@ -600,9 +600,9 @@ export async function startApp(): Promise<void> {
       return;
     }
     const inMs = nextPassInMs(shown(result.forecast), Date.now());
-    elPassCountdown.textContent = inMs == null
+    setText(elPassCountdown, inMs == null
       ? ''
-      : tr('nextPassIn').replace('{time}', formatDuration(inMs / 1000, lang));
+      : tr('nextPassIn').replace('{time}', formatDuration(inMs / 1000, lang)));
   };
   const passCountdownTimer = window.setInterval(paintPassCountdown, 1000);
   const paintPasses = () => {
@@ -629,9 +629,9 @@ export async function startApp(): Promise<void> {
       return;
     }
     const shownPasses = shown(forecast);
-    elPassMeta.textContent = elVisibleOnly.checked
+    setText(elPassMeta, elVisibleOnly.checked
       ? `${head}\n${tr('visibleFilter').replace('{shown}', String(shownPasses.length)).replace('{total}', String(forecast.passes.length))}`
-      : head;
+      : head);
     const sky = forecast.mode === 'sky';
     shownPasses.forEach((pass, index) => {
       const card = mk('article');
@@ -690,7 +690,7 @@ export async function startApp(): Promise<void> {
     pendingPasses = !!(site && entry && catalog.satrecFor(entry.noradId));
     paintPasses();
     if (!site || !view || !entry || !pendingPasses || scrubbing) return;
-    if (passTimer != null) window.clearTimeout(passTimer);
+    if (passTimer != null) clearTimeout(passTimer);
     passTimer = window.setTimeout(() => {
       passTimer = null;
       if (disposed || token !== passToken) return;
@@ -882,11 +882,11 @@ export async function startApp(): Promise<void> {
     setText(elEcc, formatNumber(ecc, 7));
     const sunSatrec = catalog.satrecFor(selectedId);
     const sunPv = sunSatrec ? propagate(sunSatrec, date) : null;
-    elSun.textContent = sunPv && typeof sunPv.position === 'object'
+    setText(elSun, sunPv && typeof sunPv.position === 'object'
       ? isSunlit(sunPv.position, sunDirectionEci(date))
         ? tr('sunlitNow')
         : tr('eclipsed')
-      : '—';
+      : '—');
     setText(elEpoch, formatUtc(entry.epochMs));
     const ageH = (Date.now() - entry.epochMs) / 3_600_000;
     setText(elAge, formatAge(ageH, lang));
@@ -898,8 +898,8 @@ export async function startApp(): Promise<void> {
         const mask = Number(elMinEl.value);
         const above = look.elDeg >= mask;
         setText(elLook, `${above ? tr('inView') : tr('below')} · ${tr('elevation')} ${formatNumber(look.elDeg, 1)}° · ${tr('azimuth')} ${formatNumber(look.azDeg, 0)}° · ${tr('range')} ${formatNumber(look.rangeKm, 0)} km · ${tr('ground')} ${formatNumber(look.groundKm, 0)} km`);
-      } else elLook.textContent = tr('decayed');
-    } else elLook.textContent = '';
+      } else setText(elLook, tr('decayed'));
+    } else setText(elLook, '');
   };
 
   const updateTracks = (date: Date) => {
@@ -1137,9 +1137,9 @@ export async function startApp(): Promise<void> {
       const places = await searchNominatim(trimmed);
       if (request !== cityRequest) return;
       if (!places.length) {
-        elCityNote.textContent = observer
+        setText(elCityNote, observer
           ? `${tr('unresolved')} ${tr('keptPrevious')}`
-          : `${tr('unresolved')} ${tr('onlineEmpty')}`;
+          : `${tr('unresolved')} ${tr('onlineEmpty')}`);
         elSuggest.hidden = true;
         return;
       }
@@ -1268,7 +1268,7 @@ export async function startApp(): Promise<void> {
       // NOAA geomagnetic storm levels. Keep the combined G3+ display.
       const level = kp >= 7 ? 'G3+ storm' : kp >= 6 ? 'G2 storm' : kp >= 5 ? 'G1 storm' : kp >= 4 ? 'active' : 'quiet';
       setText(elKpInfo, `Kp ${kp.toFixed(1)} · ${level}`);
-    } catch { elKpInfo.textContent = 'Kp —'; }
+    } catch { setText(elKpInfo, 'Kp —'); }
   };
   void loadKp();
   const kpTimer = window.setInterval(() => void loadKp(), 30 * 60 * 1000);
@@ -1371,7 +1371,7 @@ export async function startApp(): Promise<void> {
     let snapshot: { time?: number; valid?: number; staleAt: number; count: number } | undefined;
     const paint = () => {
       note.hidden = !mode;
-      if (!mode) { note.textContent = ''; return; }
+      if (!mode) { setText(note, ''); return; }
       if (feedCopyFn) {
         const { text, warn } = feedCopyFn({ key, mode, failure, snapshot, now: Date.now(), formatUtc }, lang);
         note.classList.toggle('warn', warn);
@@ -1720,7 +1720,7 @@ export async function startApp(): Promise<void> {
       setText(elPassMeta, noRise);
       return;
     }
-    if (remindTimer != null) window.clearTimeout(remindTimer);
+    if (remindTimer != null) clearTimeout(remindTimer);
     const riseMs = rise.riseMs;
     remindTimer = window.setTimeout(() => {
       if (result !== currentPrediction() || Date.now() >= riseMs) return;
@@ -1917,7 +1917,7 @@ export async function startApp(): Promise<void> {
   localeNotice.append(localeNoticeText, localeRetryBtn);
   document.body.append(localeNotice);
   const paintLocaleNotice = () => {
-    if (isLanguageLoaded(lang) || !languageFailed(lang)) {
+    if ((!languageFailed(lang) || isLanguageLoaded(lang)) && !chartsLangMod?.chartLanguageFailed(lang)) {
       localeNotice.hidden = true;
       return;
     }
@@ -1928,7 +1928,11 @@ export async function startApp(): Promise<void> {
   };
   let chartsLangMod: typeof import('./charts') | null = null;
   let chartLocaleToken = 0;
-  let lastHistoryArgs: { ordered: TleSet[]; legacy: Pick<typeof import('../orbit/legacy'), 'downsampleSets' | 'summarizeLegacySets'> } | null = null;
+  let lastHistoryArgs: { load: import('../orbit/legacy').LegacyLoad; entry: NonNullable<Parameters<typeof elementFacts>[0]>; ordered: TleSet[]; legacy: typeof import('../orbit/legacy') } | null = null;
+  const paintHistoryReport = (h: NonNullable<typeof lastHistoryArgs>) => setText(elHistoryBody, h.legacy.formatLegacyArchiveReport({
+    load: h.load, ordered: h.ordered, lang, currentOrigin: h.entry.origin, currentEpochMs: h.entry.epochMs,
+    currentInclinationDeg: asNumber(h.entry.omm.INCLINATION), formatUtc, formatNumber,
+  }));
   const repaintActiveCharts = () => {
     if (trackOn) drawTrackMap();
     if (currentPrediction()) paintPasses();
@@ -1943,7 +1947,9 @@ export async function startApp(): Promise<void> {
     if (!retry && mod.chartLanguageFailed(target)) return;
     const token = ++chartLocaleToken;
     void mod.ensureChartLanguage(target, { retry }).then((ok) => {
-      if (ok && token === chartLocaleToken && !disposed && lang === target) repaintActiveCharts();
+      if (token !== chartLocaleToken || disposed || lang !== target) return;
+      if (ok) repaintActiveCharts();
+      paintLocaleNotice();
     });
   };
   const repaintLanguage = (retryCharts = false) => {
@@ -1965,11 +1971,14 @@ export async function startApp(): Promise<void> {
     renderConsole();
     if (!pinned.length) paintCompare();
     if (satcatFailed || formatSatcatStatusFn) paintLibrary();
-    if (trackOn) drawTrackMap();
-    if (lastHistoryArgs && !elHistoryChart.hidden) drawHistoryChart(lastHistoryArgs.ordered, lastHistoryArgs.legacy);
+    repaintActiveCharts();
     if (chartsLangMod) syncChartsLang(chartsLangMod, retryCharts);
     repaintScreen?.();
-    repaintScreenChart?.();
+    if (lastHistoryArgs) {
+      const h = lastHistoryArgs, target = lang;
+      paintHistoryReport(h);
+      h.legacy.syncLegacyLanguage(target, retryCharts, () => { if (!disposed && lang === target && lastHistoryArgs === h) paintHistoryReport(h); });
+    }
     repaintPlan?.();
     if (stationsFailed) paintLayers();
     for (const [el, entry] of liveMsgs) {
@@ -2008,6 +2017,7 @@ export async function startApp(): Promise<void> {
   onClick(localeRetryBtn, () => {
     if (localeRetryBtn.getAttribute('aria-disabled') === 'true') return;
     syncAppLocale(true);
+    if (chartsLangMod?.chartLanguageFailed(lang)) syncChartsLang(chartsLangMod, true);
   });
   if (!isLanguageLoaded(lang)) syncAppLocale();
   onChange(elLang, () => {
@@ -2134,7 +2144,7 @@ export async function startApp(): Promise<void> {
       const location = must<HTMLElement>('lunar-location');
       const text = lunarMod.formatApolloLocationCopy(landing, lang);
       if (location.textContent !== text) setText(location, text);
-      must('lunar-source').textContent = copy!.source;
+      setText(must('lunar-source'), copy!.source);
     }
     for (const key of ['pair', 'orbit', 'moon'] as const) setPressed(lunar[key], mode === key);
     if (currentLunar && lunarMod) {
@@ -2198,7 +2208,7 @@ export async function startApp(): Promise<void> {
     focusQuiet(lunar.open);
   };
   onClick(lunar.exit, exitLunar);
-  for (const mode of ['pair', 'orbit', 'moon'] as const) lunar[mode].addEventListener('click', () => showLunar(mode));
+  for (const mode of ['pair', 'orbit', 'moon'] as const) onClick(lunar[mode], () => showLunar(mode));
   const setAtlasTime = (timeMs: number) => {
     playing = false;
     followNow = false;
@@ -2405,11 +2415,13 @@ export async function startApp(): Promise<void> {
   }, { signal: lifeSignal });
   let downX = 0;
   let downY = 0;
-  must<HTMLCanvasElement>('globe').addEventListener('pointerdown', (event) => {
-    downX = event.clientX;
-    downY = event.clientY;
+  const elGlobe = must<HTMLCanvasElement>('globe');
+  on(elGlobe, 'pointerdown', (e) => {
+    downX = (e as PointerEvent).clientX;
+    downY = (e as PointerEvent).clientY;
   });
-  must<HTMLCanvasElement>('globe').addEventListener('pointerup', (event) => {
+  on(elGlobe, 'pointerup', (e) => {
+    const event = e as PointerEvent;
     if (lunarMode() !== 'globe' || Math.hypot(event.clientX - downX, event.clientY - downY) > 5) return;
     const stationId = stationsOn ? earth?.pickStation(event.clientX, event.clientY) : null;
     if (stationId != null) {
@@ -2791,7 +2803,6 @@ export async function startApp(): Promise<void> {
     const points = legacy.downsampleSets(ordered, 400);
     const summary = legacy.summarizeLegacySets(ordered);
     if (!summary) return;
-    lastHistoryArgs = { ordered, legacy };
     historyChartPoints = points;
     void loadChartsModule()
       .then((chartsMod) => {
@@ -2840,27 +2851,21 @@ export async function startApp(): Promise<void> {
     } catch (error) {
       elHistoryChart.hidden = true;
       setText(elHistoryLegend, '');
+      lastHistoryArgs = null;
       showMsg(elHistoryBody, () => `${moduleFail('historyTitle')}\nError: ${errMsg(error, String(error))}`);
       return;
     }
-    const load = await legacy.loadLegacyArchive(entry.noradId);
+    const [load] = await Promise.all([legacy.loadLegacyArchive(entry.noradId), legacy.ensureLegacyLanguage(lang)]);
     if (!load.available || load.sets.length < 2) {
       elHistoryChart.hidden = true;
       setText(elHistoryLegend, '');
+      lastHistoryArgs = null;
       setText(elHistoryBody, [load.note, load.url ?? '', load.error ? `Error: ${load.error}` : ''].filter(Boolean).join('\n'));
       return;
     }
     const ordered = [...load.sets].sort((a, b) => a.epochMs - b.epochMs);
-    elHistoryBody.textContent = legacy.formatLegacyArchiveReport({
-      load,
-      ordered,
-      lang,
-      currentOrigin: entry.origin,
-      currentEpochMs: entry.epochMs,
-      currentInclinationDeg: asNumber(entry.omm.INCLINATION),
-      formatUtc,
-      formatNumber,
-    });
+    lastHistoryArgs = { load, entry, ordered, legacy };
+    paintHistoryReport(lastHistoryArgs);
     drawHistoryChart(ordered, legacy);
   });
   let describeStationFn: typeof import('../data/stations')['describeStation'] | null = null;
@@ -3189,11 +3194,11 @@ export async function startApp(): Promise<void> {
     } else if (satcatFailed || !formatSatcatStatusFn || !satcatRes) {
       setText(elLibraryStatus, moduleFail('libraryTitle'));
     } else {
-      elLibraryStatus.textContent = formatSatcatStatusFn(
+      setText(elLibraryStatus, formatSatcatStatusFn(
         lang,
         satcatRes.state,
         { code: satcatRes.errorCode, httpStatus: satcatRes.httpStatus, detail: satcatRes.error },
-      );
+      ));
     }
     const record = satcatFor === entry.noradId ? satcatRes?.record ?? null : null;
     if (formatSatcatFieldsFn) {
@@ -3692,13 +3697,13 @@ export async function startApp(): Promise<void> {
   attachPageHideCleanup(window, () => {
     disposed = true;
     cancelAnimationFrame(rafId);
-    window.clearInterval(passCountdownTimer);
-    window.clearInterval(clockTimer);
-    window.clearInterval(ipTimer);
-    window.clearInterval(kpTimer);
-    if (passTimer != null) window.clearTimeout(passTimer);
-    window.clearTimeout(radarTimer);
-    if (remindTimer != null) window.clearTimeout(remindTimer);
+    clearInterval(passCountdownTimer);
+    clearInterval(clockTimer);
+    clearInterval(ipTimer);
+    clearInterval(kpTimer);
+    if (passTimer != null) clearTimeout(passTimer);
+    clearTimeout(radarTimer);
+    if (remindTimer != null) clearTimeout(remindTimer);
     idleScheduler.cancelAll();
     radarRequest?.abort();
     feedList.forEach(feed => feed.dispose());

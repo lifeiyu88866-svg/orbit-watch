@@ -187,12 +187,20 @@ describe('surface-imagery live localize attribution', () => {
   });
 
   it('provides localized surface imagery copy for all 8 locales with en fallback', async () => {
-    const { surfaceImageryLabels } = await import('../src/ui/surface-imagery');
+    const { surfaceImageryLabels, ensureSurfaceLanguage, isSurfaceLanguageLoaded } = await import('../src/ui/surface-imagery');
     const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
     const en = surfaceImageryLabels('en');
     expect(surfaceImageryLabels('xx')).toEqual(en);
+    expect(surfaceImageryLabels('__proto__')).toEqual(en);
+    expect(isSurfaceLanguageLoaded('en')).toBe(true);
+    expect(isSurfaceLanguageLoaded('zh')).toBe(true);
+    expect(isSurfaceLanguageLoaded('ja')).toBe(false);
+    // Unloaded non-core locale falls back to en synchronously before fetch completes.
+    expect(surfaceImageryLabels('ja')).toEqual(en);
 
     for (const lang of langs) {
+      expect(await ensureSurfaceLanguage(lang)).toBe(true);
+      expect(isSurfaceLanguageLoaded(lang)).toBe(true);
       const labels = surfaceImageryLabels(lang);
       for (const [key, value] of Object.entries(labels)) {
         expect(value.trim().length, `${lang}.${key}`).toBeGreaterThan(0);
@@ -212,5 +220,44 @@ describe('surface-imagery live localize attribution', () => {
       expect(labels.mPx).toContain('{v}');
       expect(labels.scaleFmt).toContain('{metric}');
     }
+  });
+
+  it('deduplicates concurrent loads and gates retries after failure', async () => {
+    const { ensureSurfaceLanguage, isSurfaceLanguageLoaded, surfaceLanguageFailed, surfaceImageryLabels } = await import('../src/ui/surface-imagery');
+    expect(await ensureSurfaceLanguage('en')).toBe(true);
+    expect(await ensureSurfaceLanguage('zh')).toBe(true);
+    expect(await ensureSurfaceLanguage('xx')).toBe(false);
+
+    let failCalls = 0;
+    const failing = async () => {
+      failCalls += 1;
+      throw new Error('offline');
+    };
+    expect(await ensureSurfaceLanguage('ru', { loader: failing })).toBe(false);
+    expect(failCalls).toBe(1);
+    expect(surfaceLanguageFailed('ru')).toBe(true);
+    expect(isSurfaceLanguageLoaded('ru')).toBe(false);
+    expect(surfaceImageryLabels('ru')).toEqual(surfaceImageryLabels('en'));
+
+    // Subsequent non-retry call is gated (no retry storm).
+    expect(await ensureSurfaceLanguage('ru', { loader: failing })).toBe(false);
+    expect(failCalls).toBe(1);
+
+    // Explicit retry with concurrent calls deduplicates to a single fetch.
+    let okCalls = 0;
+    let release!: (v: { default: string }) => void;
+    const delayed = () => {
+      okCalls += 1;
+      return new Promise<{ default: string }>((resolve) => { release = resolve; });
+    };
+    const p1 = ensureSurfaceLanguage('ru', { retry: true, loader: delayed });
+    const p2 = ensureSurfaceLanguage('ru', { retry: true, loader: delayed });
+    expect(okCalls).toBe(1);
+    const ruPack = (await import('../src/ui/surface-imagery-locales/ru')).default;
+    release({ default: ruPack });
+    expect(await Promise.all([p1, p2])).toEqual([true, true]);
+    expect(surfaceLanguageFailed('ru')).toBe(false);
+    expect(isSurfaceLanguageLoaded('ru')).toBe(true);
+    expect(surfaceImageryLabels('ru').button).not.toBe(surfaceImageryLabels('en').button);
   });
 });

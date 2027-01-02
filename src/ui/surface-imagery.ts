@@ -1,6 +1,7 @@
 import type { Lang } from '../i18n';
 import { imageTileUrl, mercatorPixel, metresPerPixel, pixelLatLon, runTileQueue, tileImage, viewportTiles, TILE_SIZE, type ParentTile } from '../scene/imagery-tiles';
 import { AERIAL, aerialPlan, looksLikeAerialPhoto, regionalAerialAt, type AerialId, type AerialRequest } from '../scene/open-aerial';
+import { createLazyLoader, createRetryGate } from './lazy-modules';
 
 interface Spot { lat: number; lon: number; label: string }
 type ImageryHooks = { language: () => Lang; start: () => Spot | null };
@@ -13,19 +14,78 @@ const EXAMPLES: Record<string, Spot> = {
   madrid: { lat: 40.4169, lon: -3.7035, label: 'Madrid / 马德里' },
 };
 
-const SURFACE_UI: Record<Lang, string> = {
+type ExtraSurfaceLang = Exclude<Lang, 'en' | 'zh'>;
+
+const SURFACE_TABLES: Partial<Record<string, string>> = {
   en: 'Street imagery|Earth · street imagery|Close|Zoom in|Zoom out|Reset view|Roads and places|Drag or use arrow keys to pan; zoom with + / −.|Static 2D imagery; quality varies by location.|Imagery location|Observing site|Singapore|Amsterdam · open aerial|Zürich · open aerial|Madrid · open aerial|Loading imagery at the centre…|No imagery available here. Try zooming out or panning.|{n} tile uses coarser imagery|{n} tiles use coarser imagery|Loading…|Some imagery is still unavailable|{v} cm/px|{v} m/px|map scale ≈ {metric}',
   zh: '街道影像|地球 · 街道影像|关闭|放大|缩小|回到起点|道路和地名|拖动地图或用方向键移动；+ / − 缩放。|非实时平面影像，清晰度因地点而异。|影像地点|观测地点|新加坡|阿姆斯特丹 · 开放航拍|苏黎世 · 开放航拍|马德里 · 开放航拍|正在加载中心影像…|影像暂不可用。可以缩小一级、换位置后再试。|{n} 块使用较低清晰度的底图|{n} 块使用较低清晰度的底图|加载中…|部分影像仍不可用|{v} 厘米/像素|{v} 米/像素|地图标尺约 {metric}',
-  ja: 'ストリート画像|地球 · ストリート画像|閉じる|拡大|縮小|起点へ戻る|道路と地名|ドラッグまたは矢印キーで移動し、+ / − でズーム。|非リアルタイムの平面画像です。場所により解像度が異なります。|画像の場所|観測地点|シンガポール|アムステルダム · 公開航空写真|チューリッヒ · 公開航空写真|マドリード · 公開航空写真|中央の画像を読み込み中…|ここでは画像を利用できません。縮小または移動してください。|{n} 枚が低解像度の下図を使用|{n} 枚が低解像度の下図を使用|読み込み中…|一部の画像はまだ利用できません|{v} cm/px|{v} m/px|地図縮尺 約 {metric}',
-  ko: '거리 영상|지구 · 거리 영상|닫기|확대|축소|초기 위치|도로 및 지명|드래그 또는 화살표 키로 이동하고 + / −로 확대/축소합니다.|실시간이 아닌 2D 영상이며 지역에 따라 선명도가 다릅니다.|영상 위치|관측 위치|싱가포르|암스테르담 · 공개 항공사진|취리히 · 공개 항공사진|마드리드 · 공개 항공사진|중심 영상 불러오는 중…|여기서는 영상을 사용할 수 없습니다. 축소하거나 이동해 보세요.|{n}타일이 저해상도 영상 사용|{n}타일이 저해상도 영상 사용|불러오는 중…|일부 영상을 아직 사용할 수 없습니다|{v} cm/px|{v} m/px|지도 축척 약 {metric}',
-  ru: 'Уличные снимки|Земля · уличные снимки|Закрыть|Увеличить|Уменьшить|К началу|Дороги и места|Перетаскивайте или используйте стрелки; масштаб — + / −.|Статичные 2D-снимки; качество зависит от места.|Место снимка|Пункт наблюдения|Сингапур|Амстердам · открытая съёмка|Цюрих · открытая съёмка|Мадрид · открытая съёмка|Загрузка центрального снимка…|Здесь снимки недоступны. Отдалите или сдвиньте карту.|{n} фрагмент с меньшим разрешением|{n} фрагм. с меньшим разрешением|Загрузка…|Часть снимков пока недоступна|{v} см/пикс|{v} м/пикс|масштаб ≈ {metric}',
-  es: 'Imágenes de calle|Tierra · imágenes de calle|Cerrar|Acercar|Alejar|Volver al inicio|Carreteras y lugares|Arrastra o usa las flechas para moverte; zoom con + / −.|Imagen 2D estática; la calidad varía según el lugar.|Ubicación de imagen|Sitio de observación|Singapur|Ámsterdam · aéreo abierto|Zúrich · aéreo abierto|Madrid · aéreo abierto|Cargando imagen central…|No hay imagen aquí. Prueba a alejar o desplazarte.|{n} mosaico usa menor resolución|{n} mosaicos usan menor resolución|Cargando…|Parte de la imagen sigue sin estar disponible|{v} cm/px|{v} m/px|escala ≈ {metric}',
-  pt: 'Imagens de rua|Terra · imagens de rua|Fechar|Aproximar|Afastar|Voltar ao início|Estradas e locais|Arraste ou use as setas para mover; zoom com + / −.|Imagem 2D estática; a qualidade varia conforme o local.|Local da imagem|Local de observação|Singapura|Amsterdã · aéreo aberto|Zurique · aéreo aberto|Madri · aéreo aberto|Carregando imagem central…|Nenhuma imagem disponível aqui. Afaste ou mova o mapa.|{n} bloco usa menor resolução|{n} blocos usam menor resolução|Carregando…|Parte das imagens ainda indisponível|{v} cm/px|{v} m/px|escala ≈ {metric}',
-  fr: 'Images de rue|Terre · images de rue|Fermer|Zoomer|Dézoomer|Revenir au départ|Routes et lieux|Glissez ou utilisez les flèches pour déplacer ; zoom avec + / −.|Imagerie 2D statique ; qualité variable selon le lieu.|Lieu de l’image|Site d’observation|Singapour|Amsterdam · aérien ouvert|Zurich · aérien ouvert|Madrid · aérien ouvert|Chargement de l’image centrale…|Aucune image ici. Dézoomez ou déplacez la carte.|{n} tuile en résolution réduite|{n} tuiles en résolution réduite|Chargement…|Certaines images restent indisponibles|{v} cm/px|{v} m/px|échelle ≈ {metric}',
 };
 
+const IN_FLIGHT = new Map<string, Promise<boolean>>();
+const RETRY_GATES = new Map<string, ReturnType<typeof createRetryGate>>();
+
+const DEFAULT_LOADERS: Record<ExtraSurfaceLang, () => Promise<{ default: string }>> = {
+  ja: createLazyLoader(() => import('./surface-imagery-locales/ja')),
+  ko: createLazyLoader(() => import('./surface-imagery-locales/ko')),
+  ru: createLazyLoader(() => import('./surface-imagery-locales/ru')),
+  es: createLazyLoader(() => import('./surface-imagery-locales/es')),
+  pt: createLazyLoader(() => import('./surface-imagery-locales/pt')),
+  fr: createLazyLoader(() => import('./surface-imagery-locales/fr')),
+};
+
+function getGate(lang: string) {
+  let gate = RETRY_GATES.get(lang);
+  if (!gate) {
+    gate = createRetryGate();
+    RETRY_GATES.set(lang, gate);
+  }
+  return gate;
+}
+
+export function isSurfaceLanguageLoaded(lang: string): boolean {
+  return Object.prototype.hasOwnProperty.call(SURFACE_TABLES, lang);
+}
+
+export function surfaceLanguageFailed(lang: string): boolean {
+  return RETRY_GATES.get(lang)?.failed ?? false;
+}
+
+/**
+ * Lazily load a non-core surface-imagery locale pack (ja/ko/ru/es/pt/fr).
+ * Built-in en/zh resolve immediately with zero network requests.
+ */
+export function ensureSurfaceLanguage(
+  lang: string,
+  options?: { retry?: boolean; loader?: () => Promise<{ default: string }> },
+): Promise<boolean> {
+  if (isSurfaceLanguageLoaded(lang)) return Promise.resolve(true);
+  const pending = IN_FLIGHT.get(lang);
+  if (pending) return pending;
+  const hasBuiltinLoader = Object.prototype.hasOwnProperty.call(DEFAULT_LOADERS, lang);
+  const loader = options?.loader ?? (hasBuiltinLoader ? DEFAULT_LOADERS[lang as ExtraSurfaceLang] : undefined);
+  if (!loader) return Promise.resolve(false);
+  const gate = getGate(lang);
+  if (gate.skip(options?.retry)) return Promise.resolve(false);
+  const promise = loader()
+    .then((mod) => {
+      SURFACE_TABLES[lang] = mod.default;
+      gate.ok();
+      return true;
+    })
+    .catch(() => {
+      gate.fail();
+      return false;
+    })
+    .finally(() => {
+      IN_FLIGHT.delete(lang);
+    });
+  IN_FLIGHT.set(lang, promise);
+  return promise;
+}
+
 export function surfaceImageryLabels(lang: string) {
-  const p = (SURFACE_UI[lang as Lang] ?? SURFACE_UI.en).split('|');
+  const raw = Object.prototype.hasOwnProperty.call(SURFACE_TABLES, lang) ? SURFACE_TABLES[lang] : undefined;
+  const p = (raw ?? SURFACE_TABLES.en!).split('|');
   return {
     button: p[0], title: p[1], close: p[2], zoomIn: p[3], zoomOut: p[4],
     reset: p[5], labelText: p[6], help: p[7], credit: p[8], examplesAria: p[9],
@@ -84,7 +144,9 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
     return pending;
   }
 
-  function localize() {
+  let localeToken = 0;
+
+  function applyCopy() {
     const s = copy();
     button.textContent = s.button;
     get('title').textContent = s.title;
@@ -106,6 +168,21 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
       readout();
       paintStatus();
     }
+  }
+
+  function syncLocale(retry = false) {
+    const target = hooks.language();
+    const token = ++localeToken;
+    if (isSurfaceLanguageLoaded(target)) return;
+    if (!retry && surfaceLanguageFailed(target)) return;
+    void ensureSurfaceLanguage(target, { retry }).then((loaded) => {
+      if (loaded && token === localeToken && hooks.language() === target) applyCopy();
+    });
+  }
+
+  function localize(retry = false) {
+    applyCopy();
+    syncLocale(retry);
   }
 
   function paintStatus() {

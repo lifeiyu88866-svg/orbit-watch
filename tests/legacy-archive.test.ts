@@ -2,7 +2,20 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { compareLegacySets, formatLegacyArchiveReport, legacyEntry, loadLegacyArchive, parseLegacyTle, summarizeLegacySets, tleEpochMs, yearlyFirstSets, downsampleSets } from '../src/orbit/legacy';
+import {
+  compareLegacySets,
+  ensureLegacyLanguage,
+  formatLegacyArchiveReport,
+  isLegacyLanguageLoaded,
+  legacyEntry,
+  loadLegacyArchive,
+  parseLegacyTle,
+  summarizeLegacySets,
+  tleEpochMs,
+  yearlyFirstSets,
+  downsampleSets,
+  type LegacyLocale,
+} from '../src/orbit/legacy';
 import { legacyTextCached, MAX_LEGACY_ZIP_BYTES, readResponseBytesLimited } from '../server/legacy.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -138,7 +151,7 @@ describe('formatLegacyArchiveReport', () => {
     expect(zh).toContain('当前 live 根数历元 2026-01-01T00:00:00.000Z');
   });
 
-  it('localizes all 11 report blocks across all 8 locales with en fallback', () => {
+  it('localizes all 11 report blocks across all 8 locales with en fallback', async () => {
     const ordered = parseLegacyTle(text).slice(0, 5);
     const load = {
       noradId: 25544,
@@ -162,8 +175,16 @@ describe('formatLegacyArchiveReport', () => {
     };
     const enLines = formatLegacyArchiveReport({ ...base, lang: 'en' }).split('\n');
     expect(formatLegacyArchiveReport({ ...base, lang: 'xx' }).split('\n')).toEqual(enLines);
+    expect(formatLegacyArchiveReport({ ...base, lang: '__proto__' }).split('\n')).toEqual(enLines);
+    expect(isLegacyLanguageLoaded('en')).toBe(true);
+    expect(isLegacyLanguageLoaded('zh')).toBe(true);
+    expect(isLegacyLanguageLoaded('ja')).toBe(false);
+    // Unloaded non-core locale falls back cleanly to en.
+    expect(formatLegacyArchiveReport({ ...base, lang: 'ja' }).split('\n')).toEqual(enLines);
 
     for (const lang of ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const) {
+      expect(await ensureLegacyLanguage(lang)).toBe(true);
+      expect(isLegacyLanguageLoaded(lang)).toBe(true);
       const report = formatLegacyArchiveReport({ ...base, lang });
       const localized = report.split('\n').slice(2);
       expect(localized.length).toBeGreaterThanOrEqual(11);
@@ -182,6 +203,46 @@ describe('formatLegacyArchiveReport', () => {
         expect(localized.at(-1)).not.toBe(enLines.at(-1));
       }
     }
+  });
+
+  it('deduplicates concurrent legacy locale loads and gates retries after failure', async () => {
+    const { vi } = await import('vitest');
+    vi.resetModules();
+    const mod = await import('../src/orbit/legacy');
+    expect(await mod.ensureLegacyLanguage('en')).toBe(true);
+    expect(await mod.ensureLegacyLanguage('zh')).toBe(true);
+    expect(await mod.ensureLegacyLanguage('xx')).toBe(false);
+
+    let failCalls = 0;
+    const failing = async () => {
+      failCalls += 1;
+      throw new Error('offline');
+    };
+    expect(await mod.ensureLegacyLanguage('ru', { loader: failing })).toBe(false);
+    expect(failCalls).toBe(1);
+    expect(mod.legacyLanguageFailed('ru')).toBe(true);
+    expect(mod.isLegacyLanguageLoaded('ru')).toBe(false);
+
+    // Non-retry follow-up is gated (no retry storm).
+    expect(await mod.ensureLegacyLanguage('ru', { loader: failing })).toBe(false);
+    expect(failCalls).toBe(1);
+
+    // Explicit retry deduplicates concurrent calls to a single fetch.
+    let okCalls = 0;
+    let release!: (v: { default: LegacyLocale }) => void;
+    const delayed = () => {
+      okCalls += 1;
+      return new Promise<{ default: LegacyLocale }>((resolve) => { release = resolve; });
+    };
+    const p1 = mod.ensureLegacyLanguage('ru', { retry: true, loader: delayed });
+    const p2 = mod.ensureLegacyLanguage('ru', { retry: true, loader: delayed });
+    expect(okCalls).toBe(1);
+    const ruPack = (await import('../src/orbit/legacy-locales/ru')).default;
+    release({ default: ruPack });
+    expect(await Promise.all([p1, p2])).toEqual([true, true]);
+    expect(mod.legacyLanguageFailed('ru')).toBe(false);
+    expect(mod.isLegacyLanguageLoaded('ru')).toBe(true);
+    vi.resetModules();
   });
 });
 
