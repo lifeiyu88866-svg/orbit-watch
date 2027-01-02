@@ -10,7 +10,7 @@ import {
   fetchGroup,
   fetchGroupResilient,
 } from './celestrak';
-import type { GroupLoadStatus } from './retry';
+import { errorText, type GroupLoadStatus } from './retry';
 
 export interface RawSat {
   group: string;
@@ -260,7 +260,7 @@ export class Catalog {
           if (entry) found.push(entry);
         }
       } catch (error) {
-        errors.push(`${group}: ${error instanceof Error ? error.message : 'fetch failed'}`);
+        errors.push(`${group}: ${errorText(error, 'fetch failed')}`);
       }
     });
     if (!found.some((entry) => entry.noradId === 25544)) {
@@ -270,7 +270,7 @@ export class Catalog {
         if (entry) found.push(entry);
         else errors.push('ISS 25544: empty response');
       } catch (error) {
-        errors.push(`ISS 25544: ${error instanceof Error ? error.message : 'fetch failed'}`);
+        errors.push(`ISS 25544: ${errorText(error, 'fetch failed')}`);
       }
     }
     const hasLive = found.length > 0;

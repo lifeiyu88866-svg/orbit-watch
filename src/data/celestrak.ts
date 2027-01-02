@@ -1,6 +1,6 @@
 import type { Omm } from '../types';
 import { finiteLatLon } from '../orbit/geo';
-import { classifyFailure, retryAsync, type GroupLoadStatus } from './retry';
+import { classifyError, errorText, retryAsync, type GroupLoadStatus } from './retry';
 
 export const CELESTRAK_GP = 'https://celestrak.org/NORAD/elements/gp.php';
 
@@ -128,15 +128,11 @@ export async function fetchGroupResilient(
         await writeCache(list, retrieved);
         return list;
       } catch (error) {
-        const statusMatch = error instanceof Error ? /HTTP (\d+)/.exec(error.message) : null;
+        const msg = errorText(error);
+        const statusMatch = /HTTP (\d+)/.exec(msg);
         const status = statusMatch ? Number(statusMatch[1]) : null;
-        const kind = classifyFailure({
-          status,
-          name: error instanceof Error ? error.name : '',
-          message: error instanceof Error ? error.message : String(error),
-          offline: options.isOnline ? !options.isOnline() : false,
-        });
-        throw Object.assign(error instanceof Error ? error : new Error(String(error)), { status, kind });
+        const kind = classifyError(error, status, options.isOnline ? !options.isOnline() : false);
+        throw Object.assign(error instanceof Error ? error : new Error(msg), { status, kind });
       }
     },
     {

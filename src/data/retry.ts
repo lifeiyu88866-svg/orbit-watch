@@ -54,6 +54,19 @@ function reason(status: GroupLoadStatus): string {
   return 'The request failed.';
 }
 
+export const errorText = (error: unknown, fallback?: string): string => (
+  error instanceof Error ? error.message : (fallback ?? String(error ?? ''))
+);
+
+export function classifyError(error: unknown, status: number | null = null, offline = false): FetchKind {
+  return classifyFailure({
+    status: status !== null && Number.isFinite(status) ? status : null,
+    name: error instanceof Error ? error.name : '',
+    message: errorText(error),
+    offline,
+  });
+}
+
 export async function retryAsync<T>(
   run: (attempt: number) => Promise<T>,
   options: {
@@ -70,17 +83,24 @@ export async function retryAsync<T>(
   const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const isOnline = options.isOnline ?? (() => true);
   let lastError: unknown = new Error('request failed');
+  const emit = (
+    phase: GroupLoadStatus['phase'],
+    attempt: number,
+    waitMs = 0,
+    kind: FetchKind | null = null,
+    status: number | null = null,
+  ) => options.onStatus?.({
+    phase,
+    attempt,
+    tries,
+    waitMs,
+    kind,
+    status: status !== null && Number.isFinite(status) ? status : null,
+    keptPrevious: false,
+  });
   for (let attempt = 0; attempt < tries; attempt += 1) {
     if (!isOnline()) {
-      options.onStatus?.({
-        phase: 'offline',
-        attempt,
-        tries,
-        waitMs: 0,
-        kind: 'offline',
-        status: null,
-        keptPrevious: false,
-      });
+      emit('offline', attempt, 0, 'offline');
       if (options.waitUntilOnline) await options.waitUntilOnline();
       else await sleep(backoffDelayMs(attempt, options.baseMs));
       if (!isOnline()) {
@@ -88,39 +108,19 @@ export async function retryAsync<T>(
         continue;
       }
     }
-    options.onStatus?.({
-      phase: 'loading',
-      attempt,
-      tries,
-      waitMs: 0,
-      kind: null,
-      status: null,
-      keptPrevious: false,
-    });
+    emit('loading', attempt);
     try {
       return await run(attempt);
     } catch (error) {
       lastError = error;
       const status = typeof error === 'object' && error && 'status' in error ? Number((error as { status?: number }).status) : null;
-      const kind = classifyFailure({
-        status: Number.isFinite(status) ? status : null,
-        name: error instanceof Error ? error.name : '',
-        message: error instanceof Error ? error.message : String(error),
-      });
+      const kind = classifyError(error, status);
       if (typeof error === 'object' && error && 'retryable' in error && (error as { retryable?: boolean }).retryable === false) {
         throw error;
       }
       if (attempt >= tries - 1) break;
       const waitMs = backoffDelayMs(attempt, options.baseMs);
-      options.onStatus?.({
-        phase: 'waiting',
-        attempt,
-        tries,
-        waitMs,
-        kind,
-        status: Number.isFinite(status) ? status : null,
-        keptPrevious: false,
-      });
+      emit('waiting', attempt, waitMs, kind, status);
       await sleep(waitMs);
     }
   }

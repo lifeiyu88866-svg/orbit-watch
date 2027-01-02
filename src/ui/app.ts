@@ -24,7 +24,7 @@ import { EXTRA_GROUPS, searchNominatim, type OsmPlace } from '../data/celestrak'
 import { Catalog, filterSatellites, type CatalogSort, type OrbitRegime } from '../data/catalog';
 import type { LibraryStatus, formatOmmFields as FormatOmmFieldsFn, formatSatcatFields as FormatSatcatFieldsFn, formatSatcatStatus as FormatSatcatStatusFn } from '../data/library';
 import type { GroundStation, StationLoad } from '../data/stations';
-import { formatGroupLoadStatus } from '../data/retry';
+import { errorText as errMsg, formatGroupLoadStatus } from '../data/retry';
 import { CONSOLE_KEY, CONSOLE_MODULES, loadConsole, saveConsole, type ConsoleModule, type ConsoleState } from './console';
 import type { drawDensity as DrawDensityFn } from './density-view';
 import type { drawDistribution as DrawDistributionFn, DistroPoint } from './distribution';
@@ -177,7 +177,6 @@ function on(el: EventTarget, ev: string, fn: EventListenerOrEventListenerObject,
 const onClick = (el: EventTarget, fn: (event: MouseEvent) => void) => on(el, 'click', fn as EventListener);
 const onChange = (el: EventTarget, fn: (event: Event) => void) => on(el, 'change', fn);
 const setText = (el: { textContent: string | null }, text: string) => { el.textContent = text; };
-const errMsg = (error: unknown, fallback = 'error') => error instanceof Error ? error.message : fallback;
 
 export async function startApp(): Promise<void> {
   const elPill = must<HTMLButtonElement>('status-pill');
@@ -326,9 +325,11 @@ export async function startApp(): Promise<void> {
   const catalog = new Catalog();
   let cityIndex: CityIndex | null = null;
   let selectedId = 25544;
+  const selectedEntry = () => catalog.byId.get(selectedId);
+  const selectedSatrec = () => catalog.satrecFor(selectedId);
   const modelViewer = createLazyModelViewer({
     language: () => lang,
-    selected: () => spacecraftModelFor(selectedId, catalog.byId.get(selectedId)?.name),
+    selected: () => spacecraftModelFor(selectedId, selectedEntry()?.name),
   });
   let observer: Observer | null = null;
   let pinned: number[] = [];
@@ -338,11 +339,17 @@ export async function startApp(): Promise<void> {
     document.body.classList.toggle('solid', theme === 'solid');
     setText(elThemeToggle, tr(theme === 'glass' ? 'themeGlass' : 'themeSolid'));
   };
-  const savePrefs = () => {
-    const coords = observer?.kind === 'coords'
+  const prefsSnapshot = () => ({
+    coords: observer?.kind === 'coords'
       ? { lat: observer.lat, lon: observer.lon, heightM: observer.heightM }
-      : null;
-    writeStorage(PREFS_KEY, serializePrefs({ coords, visibleOnly: elVisibleOnly.checked, pinned, watchlist, theme }));
+      : null,
+    visibleOnly: elVisibleOnly.checked,
+    pinned,
+    watchlist,
+    theme,
+  });
+  const savePrefs = () => {
+    writeStorage(PREFS_KEY, serializePrefs(prefsSnapshot()));
   };
   try {
     const prefs = parseStoredPrefs(readStorage(PREFS_KEY), sanitizeWatchlist);
@@ -545,11 +552,7 @@ export async function startApp(): Promise<void> {
   };
 
   const paintBanner = () => {
-    const entry = catalog.byId.get(selectedId) ?? null;
-    const facts = elementFacts(entry, Date.now(), {
-      liveError: catalog.groupErrors.length ? catalog.groupErrors.join('; ') : null,
-      pendingLive: catalog.pendingLive,
-    });
+    const facts = currentFacts(selectedEntry() ?? null);
     const banner = formatElementBanner(facts, lang);
     setText(elBanner, banner.text);
     elBanner.className = `banner ${banner.level}`;
@@ -568,7 +571,7 @@ export async function startApp(): Promise<void> {
 
   const drawSkyChart = (pass: Pass | null, view: PlaceView, skyMode: boolean) => {
     const canvas = elSkyChart;
-    const satrec = catalog.satrecFor(selectedId);
+    const satrec = selectedSatrec();
     if (!pass || !skyMode || !satrec || pass.riseMs == null || pass.setMs == null) {
       canvas.hidden = true;
       setText(elSkyLegend, '');
@@ -585,7 +588,7 @@ export async function startApp(): Promise<void> {
 
   // A forecast keeps its displayed reference time as the clock ticks. Explicit jumps reschedule it.
   const currentPrediction = () => {
-    if (!prediction || prediction.entry !== catalog.byId.get(selectedId) || prediction.site !== observer) return null;
+    if (!prediction || prediction.entry !== selectedEntry() || prediction.site !== observer) return null;
     const { options } = prediction;
     return options.mode === (elModeRegion.checked ? 'region' : 'sky')
       && options.minElevationDeg === Number(elMinEl.value) && options.radiusKm === Number(elRadius.value)
@@ -606,6 +609,20 @@ export async function startApp(): Promise<void> {
       : tr('nextPassIn').replace('{time}', formatDuration(inMs / 1000, lang)));
   };
   const passCountdownTimer = window.setInterval(paintPassCountdown, 1000);
+  const currentFacts = (entry: Parameters<typeof elementFacts>[0]) => elementFacts(entry, Date.now(), {
+    liveError: catalog.groupErrors.length ? catalog.groupErrors.join('; ') : null,
+    pendingLive: catalog.pendingLive,
+  });
+  const passOptions = (obs: { latDeg: number; lonDeg: number; heightKm: number }, observerLabel: string | null) => ({
+    observer: obs,
+    observerLabel,
+    startMs: simMs,
+    windowHours: Number(elWindow.value) || 24,
+    mode: elModeRegion.checked ? 'region' as const : 'sky' as const,
+    minElevationDeg: Number(elMinEl.value),
+    radiusKm: Number(elRadius.value),
+    lang,
+  });
   const paintPasses = () => {
     const result = currentPrediction();
     exportPasses.disabled = remindPass.disabled = !result;
@@ -618,10 +635,7 @@ export async function startApp(): Promise<void> {
       return;
     }
     const { entry, view, forecast } = result;
-    const facts = elementFacts(entry, Date.now(), {
-      liveError: catalog.groupErrors.length ? catalog.groupErrors.join('; ') : null,
-      pendingLive: catalog.pendingLive,
-    });
+    const facts = currentFacts(entry);
     const originWord =
       facts.origin === 'live' ? 'LIVE' : facts.origin === 'cached' ? 'CACHED' : facts.origin === 'bundled' ? 'BUNDLED' : 'NO ELEMENTS';
     const head = `${entry.name} · ${originWord} · epoch ${facts.epochMs == null ? '—' : formatUtc(facts.epochMs)} · ${tr('passAfter')} ${formatUtc(forecast.referenceMs)} · ${forecast.windowHours} h · ${tr('geometric')}`;
@@ -687,7 +701,7 @@ export async function startApp(): Promise<void> {
     setText(elCountdown, '');
     const site = observer;
     const view = placeOf();
-    const entry = catalog.byId.get(selectedId);
+    const entry = selectedEntry();
     pendingPasses = !!(site && entry && catalog.satrecFor(entry.noradId));
     paintPasses();
     if (!site || !view || !entry || !pendingPasses || scrubbing) return;
@@ -702,16 +716,7 @@ export async function startApp(): Promise<void> {
         epochMs: entry.epochMs,
         omm: entry.omm,
       };
-      const options = {
-        observer: { latDeg: view.lat, lonDeg: view.lon, heightKm: view.heightKm },
-        observerLabel: view.label,
-        startMs: simMs,
-        windowHours: Number(elWindow.value) || 24,
-        mode: elModeRegion.checked ? 'region' as const : 'sky' as const,
-        minElevationDeg: Number(elMinEl.value),
-        radiusKm: Number(elRadius.value),
-        lang,
-      };
+      const options = passOptions({ latDeg: view.lat, lonDeg: view.lon, heightKm: view.heightKm }, view.label);
       ensureScreeningClient()
         .then((client) => client.forecast(item, options))
         .then((result) => result.forecast)
@@ -858,7 +863,7 @@ export async function startApp(): Promise<void> {
   };
 
   const paintMetrics = (date: Date) => {
-    const entry = catalog.byId.get(selectedId);
+    const entry = selectedEntry();
     const state = states.get(selectedId);
     if (!entry) {
       setText(elSatName, tr('selectPrompt'));
@@ -881,8 +886,8 @@ export async function startApp(): Promise<void> {
     const risk = decayRisk(mean.periKm);
     setText(elPeri, `${formatNumber(mean.periKm, 1)} km${risk === 'low' ? '' : ` · ${tr(risk === 'high' ? 'decayHigh' : 'decayElevated')}`}`);
     setText(elEcc, formatNumber(ecc, 7));
-    const sunSatrec = catalog.satrecFor(selectedId);
-    const sunPv = sunSatrec ? propagate(sunSatrec, date) : null;
+    const satrec = selectedSatrec();
+    const sunPv = satrec ? propagate(satrec, date) : null;
     setText(elSun, sunPv && typeof sunPv.position === 'object'
       ? isSunlit(sunPv.position, sunDirectionEci(date))
         ? tr('sunlitNow')
@@ -892,7 +897,6 @@ export async function startApp(): Promise<void> {
     const ageH = (Date.now() - entry.epochMs) / 3_600_000;
     setText(elAge, formatAge(ageH, lang));
     const view = placeOf();
-    const satrec = catalog.satrecFor(selectedId);
     if (view && satrec) {
       const look = lookAt(satrec, date, { latDeg: view.lat, lonDeg: view.lon, heightKm: view.heightKm });
       if (look) {
@@ -905,8 +909,8 @@ export async function startApp(): Promise<void> {
 
   const updateTracks = (date: Date) => {
     if (!earth) return;
-    const entry = catalog.byId.get(selectedId);
-    const satrec = entry ? catalog.satrecFor(selectedId) : null;
+    const entry = selectedEntry();
+    const satrec = entry ? selectedSatrec() : null;
     if (!entry || !satrec) {
       earth.setTracks(null);
       earth.setGroundProjection([], null);
@@ -953,7 +957,7 @@ export async function startApp(): Promise<void> {
     } else earth.setLabel('iss', null);
     if (selectedId !== 25544) {
       const state = states.get(selectedId);
-      const entry = catalog.byId.get(selectedId);
+      const entry = selectedEntry();
       if (state && entry) {
         earth.setLabel('selected', `${entry.name}\n${entry.noradId}\n${formatUtc(date.getTime())}`, state.latDeg, state.lonDeg, state.altKm);
       } else earth.setLabel('selected', null);
@@ -1152,7 +1156,7 @@ export async function startApp(): Promise<void> {
       setText(elCityNote, tr('ambiguous'));
     } catch (error) {
       if (request !== cityRequest) return;
-      setText(elCityNote, `${tr('onlineFail')}: ${errMsg(error)}. ${tr('unresolved')}`);
+      setText(elCityNote, `${tr('onlineFail')}: ${errMsg(error, 'error')}. ${tr('unresolved')}`);
     }
   };
 
@@ -1536,14 +1540,11 @@ export async function startApp(): Promise<void> {
   });
   applyTheme();
   onClick(elPrefsExport, () => {
-    const coords = observer?.kind === 'coords'
-      ? { lat: observer.lat, lon: observer.lon, heightM: observer.heightM }
-      : null;
     void loadPrefsIoModule()
       .then(({ serializePrefs }) => {
         triggerBlobDownload(
           new Blob(
-            [serializePrefs({ watchlist, pinned, coords, visibleOnly: elVisibleOnly.checked, theme })],
+            [serializePrefs(prefsSnapshot())],
             { type: 'application/json;charset=utf-8' },
           ),
           'orbit-watch-settings.json',
@@ -1605,7 +1606,7 @@ export async function startApp(): Promise<void> {
         schedulePasses();
       }
     } catch (error) {
-      setText(elLoadNote, `${tr('remoteFail')}: ${errMsg(error)}`);
+      setText(elLoadNote, `${tr('remoteFail')}: ${errMsg(error, 'error')}`);
     }
   });
   onClick(elRefresh, () => {
@@ -1621,7 +1622,7 @@ export async function startApp(): Promise<void> {
       await catalog.addGroup(group);
       setText(elLoadNote, group === 'starlink' || group === 'active' ? tr('batching') : '');
     } catch (error) {
-      setText(elLoadNote, `${tr('groupFail')}: ${errMsg(error)}`);
+      setText(elLoadNote, `${tr('groupFail')}: ${errMsg(error, 'error')}`);
     }
   });
   onClick(elFocusSat, () => {
@@ -2121,7 +2122,7 @@ export async function startApp(): Promise<void> {
     siteToggle.hidden = mode !== 'moon' || !earth?.moonReady || mapOn;
     if (siteToggle.hidden) guide.hidden = true;
     if (guide.hidden) landing = undefined;
-    siteToggle.setAttribute('aria-expanded', String(!guide.hidden));
+    setExpanded(siteToggle, !guide.hidden);
     if (copy) {
       setText(siteToggle, guide.hidden ? copy.sites : copy.back);
       setText(lunar.title, guide.hidden ? copy.systemTitle : copy.sites);
@@ -2646,7 +2647,7 @@ export async function startApp(): Promise<void> {
     }
   };
   onClick(elScreenGo, () => {
-    const entry = catalog.byId.get(selectedId);
+    const entry = selectedEntry();
     if (!entry) {
       repaintScreen = repaintScreenChart = null;
       showMsg(elScreenList, () => tr('noSelectedSat'));
@@ -2730,16 +2731,10 @@ export async function startApp(): Promise<void> {
           omm: entry.omm,
         }];
       });
-      const options = {
-        observer: view ? { latDeg: view.lat, lonDeg: view.lon, heightKm: view.heightKm } : { latDeg: 0, lonDeg: 0, heightKm: 0 },
-        observerLabel: view?.label ?? null,
-        startMs: simMs,
-        windowHours: Number(elWindow.value) || 24,
-        mode: elModeRegion.checked ? 'region' as const : 'sky' as const,
-        minElevationDeg: Number(elMinEl.value),
-        radiusKm: Number(elRadius.value),
-        lang,
-      };
+      const options = passOptions(
+        view ? { latDeg: view.lat, lonDeg: view.lon, heightKm: view.heightKm } : { latDeg: 0, lonDeg: 0, heightKm: 0 },
+        view?.label ?? null,
+      );
       let result: Awaited<ReturnType<ScreeningClient['plan']>>;
       try {
         result = await (await ensureScreeningClient()).plan(items, options);
@@ -2837,7 +2832,7 @@ export async function startApp(): Promise<void> {
     schedulePasses();
   });
   onClick(elHistoryCompare, async () => {
-    const entry = catalog.byId.get(selectedId);
+    const entry = selectedEntry();
     if (!entry) {
       showMsg(elHistoryBody, () => tr('noSelectedSat'));
       return;
@@ -3180,7 +3175,7 @@ export async function startApp(): Promise<void> {
   };
 
   const paintLibrary = () => {
-    const entry = catalog.byId.get(selectedId);
+    const entry = selectedEntry();
     elLibraryBody.replaceChildren();
     if (!entry) {
       setText(elLibraryStatus, tr('selectPrompt'));
@@ -3297,8 +3292,8 @@ export async function startApp(): Promise<void> {
     syncChartsLang(mod);
   });
   const drawTrackMap = () => {
-    const entry = catalog.byId.get(selectedId);
-    const satrec = catalog.satrecFor(selectedId);
+    const entry = selectedEntry();
+    const satrec = selectedSatrec();
     if (renderTrackMapFn) {
       renderTrackMapFn(elDistro, entry?.name ?? null, satrec ?? null, simMs, placeOf(), lang);
       return;
@@ -3503,7 +3498,7 @@ export async function startApp(): Promise<void> {
     if (historyKey !== lastHistoryKey && now - lastHistoryAt > 400) {
       lastHistoryKey = historyKey;
       lastHistoryAt = now;
-      const satrec = catalog.satrecFor(selectedId);
+      const satrec = selectedSatrec();
       if (!satrec) earth?.setHistory(null);
       else {
         const start = historyAnchor ?? simMs - historyMinutes * 60_000;

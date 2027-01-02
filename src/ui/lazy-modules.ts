@@ -1,3 +1,5 @@
+import { errorText } from '../data/retry';
+
 export type LazyLoader<T> = () => Promise<T>;
 
 const ASSET_URL_RE = /https?:\/\/[^\s'"]+\/assets\/[^\s'"]+\.js(?:\?[^\s'"]*)?/;
@@ -7,7 +9,7 @@ const ASSET_URL_RE = /https?:\/\/[^\s'"]+\/assets\/[^\s'"]+\.js(?:\?[^\s'"]*)?/;
  * so retries can append a cache-busting query and bypass Chromium's failed ES Module Map entry.
  */
 export function extractRetryAssetUrl(error: unknown, origin: string): string | null {
-  const message = error instanceof Error ? error.message : String(error ?? '');
+  const message = errorText(error);
   const match = ASSET_URL_RE.exec(message);
   if (!match) return null;
   try {

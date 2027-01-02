@@ -34,11 +34,13 @@ function lazyErrorMessage(lang: Lang, key: LazyModalKey): string {
 
 const LAZY_STATUS_ID = 'lazy-modal-status';
 
+const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
+
 function getOrCreateStatusNode(): HTMLElement | null {
   if (typeof document === 'undefined') return null;
-  const existing = document.getElementById(LAZY_STATUS_ID);
+  const existing = byId(LAZY_STATUS_ID);
   if (existing) return existing;
-  const stage = document.getElementById('stage');
+  const stage = byId('stage');
   if (!stage || typeof document.createElement !== 'function' || typeof stage.appendChild !== 'function') {
     return null;
   }
@@ -66,7 +68,7 @@ function makeErrorReporter(
       if (text) btn.setAttribute('title', text);
       else btn.removeAttribute('title');
     }
-    const status = document.getElementById(LAZY_STATUS_ID) ?? (text ? getOrCreateStatusNode() : null);
+    const status = byId(LAZY_STATUS_ID) ?? (text ? getOrCreateStatusNode() : null);
     if (status) {
       if (text) {
         status.textContent = text;
@@ -153,7 +155,7 @@ function createLazyButtonModal<TMod, TApi extends { isOpen: () => boolean }>(con
   mount: (mod: TMod) => TApi;
   options?: LazyModalOptions;
 }) {
-  const button = document.getElementById(config.buttonId) as HTMLButtonElement | null;
+  const button = byId<HTMLButtonElement>(config.buttonId);
   const reporter = makeErrorReporter(config.key, config.language, [button], config.options);
   const loadModule = createLazyLoader(config.load);
   const paintLabel = () => {
@@ -241,7 +243,7 @@ export function createLazySurfaceImagery(hooks: SurfaceImageryHooks, options?: L
 }
 
 export function createLazySolarView(hooks: SolarViewHooks, options?: LazyModalOptions): SolarViewApi {
-  const open = document.getElementById('solar-open') as HTMLButtonElement | null;
+  const open = byId<HTMLButtonElement>('solar-open');
   const reporter = makeErrorReporter('solar-view', hooks.language, [open], options);
   const loadModule = createLazyLoader(() => import('./solar-view'));
   let showToken = 0;
@@ -268,15 +270,16 @@ export function createLazySolarView(hooks: SolarViewHooks, options?: LazyModalOp
       .then((loaded) => {
         if (token !== showToken) return;
         const target = pendingBody;
-        hasPendingShow = false;
-        pendingBody = undefined;
+        resetPending();
         loaded.show(target);
       })
       .catch(() => {
-        if (token !== showToken) return;
-        hasPendingShow = false;
-        pendingBody = undefined;
+        if (token === showToken) resetPending();
       });
+  };
+  const resetPending = () => {
+    hasPendingShow = false;
+    pendingBody = undefined;
   };
 
   const onFirstClick = () => {
@@ -296,8 +299,7 @@ export function createLazySolarView(hooks: SolarViewHooks, options?: LazyModalOp
     },
     close: () => {
       showToken += 1;
-      hasPendingShow = false;
-      pendingBody = undefined;
+      resetPending();
       reporter.clearError();
       loader.getApi()?.close();
     },
@@ -317,9 +319,9 @@ export function createLazySolarView(hooks: SolarViewHooks, options?: LazyModalOp
 }
 
 export function createLazyTonight(hooks: TonightHooks, options?: LazyModalOptions): TonightApi {
-  const open = document.getElementById('tonight-open') as HTMLButtonElement | null;
-  const current = document.getElementById('tonight-current') as HTMLButtonElement | null;
-  const shortcut = document.getElementById('observe-shortcut') as HTMLButtonElement | null;
+  const open = byId<HTMLButtonElement>('tonight-open');
+  const current = byId<HTMLButtonElement>('tonight-current');
+  const shortcut = byId<HTMLButtonElement>('observe-shortcut');
   const triggers = [open, current, shortcut].filter((el): el is HTMLButtonElement => el !== null);
   const reporter = makeErrorReporter('tonight', hooks.language, triggers, options);
   const loadModule = createLazyLoader(() => import('./tonight'));
