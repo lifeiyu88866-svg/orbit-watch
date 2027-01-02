@@ -29,6 +29,8 @@ export const MODELS = [
   { id: 'osirisrex', en: 'OSIRIS-REx', zh: '奥西里斯-雷克斯号', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'perseverance', en: 'Perseverance Mars Rover', zh: '毅力号火星车', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'ingenuity', en: 'Ingenuity Mars Helicopter', zh: '机智号火星直升机', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'rosetta', en: 'Rosetta (Comet 67P)', zh: '罗塞塔号（67P 彗星）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'insight', en: 'InSight Mars Lander', zh: '洞察号火星着陆器', kind: 'deep-space', metresPerUnit: 1 },
 ] as const satisfies readonly ModelInfo[];
 
 export type ModelId = typeof MODELS[number]['id'];

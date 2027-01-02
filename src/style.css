@@ -1398,6 +1398,46 @@ body.solid #city-go, body.solid .step {
   border-color: #6aefff;
   background: rgba(10, 32, 52, 0.94);
 }
+.cosmic-3d-scalebar {
+  position: absolute;
+  left: 8px;
+  bottom: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(106, 239, 255, 0.24);
+  background: rgba(3, 10, 20, 0.72);
+  color: #b7dced;
+  font-size: 9.5px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.cosmic-3d-scalebar-line {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-block;
+  height: 5px;
+  border-bottom: 1.5px solid #6aefff;
+  border-left: 1.5px solid #6aefff;
+  border-right: 1.5px solid #6aefff;
+  box-sizing: border-box;
+}
+.cosmic-3d-scalebar[data-mode="log"] .cosmic-3d-scalebar-line {
+  height: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 1.5px dashed rgba(153, 246, 228, 0.75);
+}
+.cosmic-3d-scalebar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .cosmic-telemetry {
   display: grid;
   gap: 6px;

@@ -501,20 +501,21 @@ export interface CosmicDeepLabels {
     resetView: string;
     selectPrompt: string;
     microScaleNote: string;
+    scaleLogPrefix: string;
   };
   facts: Record<CosmicObjectId, string>;
 }
 
-// 7 fields per locale: distLabel|icrsLabel|galacticLabel|layerLabel|resetView|selectPrompt|microScaleNote
+// 8 fields per locale: distLabel|icrsLabel|galacticLabel|layerLabel|resetView|selectPrompt|microScaleNote|scaleLogPrefix
 const COSMIC_TELEMETRY_UI: Record<Lang, string> = {
-  en: 'Distance|ICRS RA / Dec|Galactic l / b|Scale layer|Reset view|Click any pin in the 3D view to fly in and inspect.|Origin ring marks the compressed <1 Gly inner cosmos (Virgo 53.5 Mly, Laniakea ~250 Mly) inside the 46.5 Gly CMB shell.',
-  zh: '距离|ICRS 赤道坐标|银道坐标 l / b|尺度层级|重置视角|点击 3D 场景中的任意标注即可飞越聚焦并查看实测参数。|原点虚线圈标出被极度压缩的 10 亿光年以内区域（室女座 5,350 万光年、拉尼亚凯亚约 2.5 亿光年）。',
-  ja: '距離|ICRS 赤道座標|銀河座標 l / b|スケール階層|視点リセット|3D 内のラベルをクリックすると接近して詳細を表示します。|原点破線円は 465 億光年 CMB 殻内で圧縮された 10 億光年未満の近傍宇宙を示します。',
-  ko: '거리|ICRS 적도 좌표|은하 좌표 l / b|척도 계층|시점 초기화|3D 화면의 라벨을 클릭하면 비행 이동 후 세부 정보를 표시합니다.|원점 점선 원은 465억 광년 CMB 구껍질 안의 10억 광년 미만 영역을 가리킵니다.',
-  ru: 'Расстояние|ICRS RA / Dec|Гал. l / b|Уровень шкалы|Сброс вида|Нажмите на любую метку в 3D для подлёта и просмотра параметров.|Кольцо в центре отмечает сжатую внутреннюю область <1 млрд св. лет (Дева 53,5 млн, Ланиакея ~250 млн).',
-  es: 'Distancia|ICRS RA / Dec|Galáctica l / b|Capa de escala|Restablecer vista|Pulsa cualquier etiqueta 3D para volar y ver sus datos.|El anillo en el origen marca la región <1 Gal (Virgo 53,5 Mal, Laniakea ~250 Mal) dentro de la esfera CMB.',
-  pt: 'Distância|ICRS RA / Dec|Galáctica l / b|Camada de escala|Redefinir vista|Clique em qualquer marcador 3D para voar e ver detalhes.|O anel na origem marca a região <1 Gal (Virgem 53,5 Mal, Laniakea ~250 Mal) dentro da esfera CMB.',
-  fr: 'Distance|ICRS RA / Dec|Galactique l / b|Niveau d’échelle|Réinitialiser|Cliquez sur un repère 3D pour approcher et voir les données.|L’anneau central signale la zone <1 Gal (Vierge 53,5 Mal, Laniakea ~250 Mal) dans la sphère CMB.',
+  en: 'Distance|ICRS RA / Dec|Galactic l / b|Scale layer|Reset view|Click any pin in the 3D view to fly in and inspect.|Origin ring marks the compressed <1 Gly inner cosmos (Virgo 53.5 Mly, Laniakea ~250 Mly) inside the 46.5 Gly CMB shell.|Log scale',
+  zh: '距离|ICRS 赤道坐标|银道坐标 l / b|尺度层级|重置视角|点击 3D 场景中的任意标注即可飞越聚焦并查看实测参数。|原点虚线圈标出被极度压缩的 10 亿光年以内区域（室女座 5,350 万光年、拉尼亚凯亚约 2.5 亿光年）。|对数示意',
+  ja: '距離|ICRS 赤道座標|銀河座標 l / b|スケール階層|視点リセット|3D 内のラベルをクリックすると接近して詳細を表示します。|原点破線円は 465 億光年 CMB 殻内で圧縮された 10 億光年未満の近傍宇宙を示します。|対数模式',
+  ko: '거리|ICRS 적도 좌표|은하 좌표 l / b|척도 계층|시점 초기화|3D 화면의 라벨을 클릭하면 비행 이동 후 세부 정보를 표시합니다.|원점 점선 원은 465억 광년 CMB 구껍질 안의 10억 광년 미만 영역을 가리킵니다.|로그 축척',
+  ru: 'Расстояние|ICRS RA / Dec|Гал. l / b|Уровень шкалы|Сброс вида|Нажмите на любую метку в 3D для подлёта и просмотра параметров.|Кольцо в центре отмечает сжатую внутреннюю область <1 млрд св. лет (Дева 53,5 млн, Ланиакея ~250 млн).|Лог. шкала',
+  es: 'Distancia|ICRS RA / Dec|Galáctica l / b|Capa de escala|Restablecer vista|Pulsa cualquier etiqueta 3D para volar y ver sus datos.|El anillo en el origen marca la región <1 Gal (Virgo 53,5 Mal, Laniakea ~250 Mal) dentro de la esfera CMB.|Escala log',
+  pt: 'Distância|ICRS RA / Dec|Galáctica l / b|Camada de escala|Redefinir vista|Clique em qualquer marcador 3D para voar e ver detalhes.|O anel na origem marca a região <1 Gal (Virgem 53,5 Mal, Laniakea ~250 Mal) dentro da esfera CMB.|Escala log',
+  fr: 'Distance|ICRS RA / Dec|Galactique l / b|Niveau d’échelle|Réinitialiser|Cliquez sur un repère 3D pour approcher et voir les données.|L’anneau central signale la zone <1 Gal (Vierge 53,5 Mal, Laniakea ~250 Mal) dans la sphère CMB.|Échelle log',
 };
 
 // 18 concise facts in COSMIC_DEEP_OBJECTS order.
@@ -559,6 +560,7 @@ export function cosmicDeepLabels(lang: string): CosmicDeepLabels {
       resetView: t[4],
       selectPrompt: t[5],
       microScaleNote: t[6],
+      scaleLogPrefix: t[7],
     },
     facts,
   };

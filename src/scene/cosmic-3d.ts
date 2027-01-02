@@ -170,7 +170,15 @@ function makeSpiralGalaxy(
   arms: number,
   count: number,
   seed: number,
-  opts: { barFactor?: number; armTwist?: number; bulgeRatio?: number; knotTint?: string } = {},
+  opts: {
+    barFactor?: number;
+    armTwist?: number;
+    bulgeRatio?: number;
+    knotTint?: string;
+    haloOpacity?: number;
+    coreOpacity?: number;
+    innerCoreOpacity?: number;
+  } = {},
 ): THREE.Group {
   const group = new THREE.Group();
   const rng = mulberry32(seed);
@@ -186,9 +194,9 @@ function makeSpiralGalaxy(
   const gauss = () => ((rng() + rng() + rng()) / 3 - 0.5) * 2.2;
 
   // Layer 1: Faint outer halo glow + warm golden core sprite
-  group.add(makeGlowSprite('#4e78c4', radius * 2.05, 0.13));
-  group.add(makeGlowSprite(coreColor, radius * 0.88, 0.52));
-  group.add(makeGlowSprite('#fff4dc', radius * 0.30, 0.78));
+  group.add(makeGlowSprite('#4e78c4', radius * 1.92, opts.haloOpacity ?? 0.12));
+  group.add(makeGlowSprite(coreColor, radius * 0.82, opts.coreOpacity ?? 0.48));
+  group.add(makeGlowSprite('#fff4dc', radius * 0.28, opts.innerCoreOpacity ?? 0.72));
 
   // Layer 2: Diffuse volumetric nebula arm ribbons (continuous cloudy luminosity, zero dotted gaps)
   const cloudCount = Math.max(300, Math.floor(count * 0.13));
@@ -623,14 +631,21 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
           2,
           isM31 ? 3600 : 1600,
           isM31 ? 3100 : 3300,
-          { bulgeRatio: isM31 ? 0.3 : 0.22, armTwist: isM31 ? 2.9 : 2.5, knotTint: '#f9a8d4' },
+          {
+            bulgeRatio: isM31 ? 0.3 : 0.22,
+            armTwist: isM31 ? 2.9 : 2.5,
+            knotTint: '#f9a8d4',
+            haloOpacity: isM31 ? 0.06 : 0.055,
+            coreOpacity: isM31 ? 0.31 : 0.28,
+            innerCoreOpacity: isM31 ? 0.52 : 0.48,
+          },
         );
         gal.position.copy(v);
         // Andromeda M31 inclined ~77° (1.34 rad) relative to our line of sight; M33 ~54° (0.94 rad)
         gal.rotation.set(isM31 ? 1.18 : 0.72, isM31 ? 0.42 : 0.25, isM31 ? 0.52 : -0.35);
         group.add(gal);
         if (isM31) {
-          const core = makeGlowSprite('#ffe4ad', mode === 'true' ? 3.6 : 5.4, 0.75);
+          const core = makeGlowSprite('#ffe4ad', mode === 'true' ? 3.0 : 4.2, 0.40);
           core.position.copy(v);
           group.add(core);
         }
@@ -792,7 +807,16 @@ export function mountCosmic3D(
   const leaderSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   leaderSvg.setAttribute('class', 'cosmic-3d-leaders');
   leaderSvg.setAttribute('aria-hidden', 'true');
-  pinLayer.append(leaderSvg);
+  const scaleBar = document.createElement('div');
+  scaleBar.className = 'cosmic-3d-scalebar';
+  scaleBar.setAttribute('aria-live', 'off');
+  const scaleBarLine = document.createElement('span');
+  scaleBarLine.className = 'cosmic-3d-scalebar-line';
+  scaleBarLine.setAttribute('aria-hidden', 'true');
+  const scaleBarLabel = document.createElement('span');
+  scaleBarLabel.className = 'cosmic-3d-scalebar-label';
+  scaleBar.append(scaleBarLine, scaleBarLabel);
+  pinLayer.append(leaderSvg, scaleBar);
   host.replaceChildren(renderer.domElement, pinLayer);
 
   const scene = new THREE.Scene();
@@ -884,7 +908,46 @@ export function mountCosmic3D(
       });
       return { entry, el };
     });
-    pinLayer.replaceChildren(leaderSvg, ...pinNodes.map((n) => n.el));
+    pinLayer.replaceChildren(leaderSvg, ...pinNodes.map((n) => n.el), scaleBar);
+  }
+
+  function pickNiceScaleLy(targetLy: number): number {
+    if (!Number.isFinite(targetLy) || targetLy <= 0) return 1;
+    const exp = Math.floor(Math.log10(targetLy));
+    const base = 10 ** exp;
+    const norm = targetLy / base;
+    const step = norm >= 7.5 ? 10 : norm >= 3.5 ? 5 : norm >= 1.8 ? 2.5 : norm >= 1.4 ? 2 : 1;
+    return step * base;
+  }
+
+  function updateScaleBar() {
+    const w = host.clientWidth || 300;
+    const h = host.clientHeight || 240;
+    const maxLy = COSMIC_LAYER_MAX_LY[layer];
+    if (mode === 'log') {
+      scaleBar.dataset.mode = 'log';
+      scaleBarLine.style.width = `${Math.min(48, Math.max(28, Math.round(w * 0.12)))}px`;
+      scaleBarLabel.textContent = `${cosmicDeepLabels(lang).telemetry.scaleLogPrefix} · 0–${formatCosmicDistance(maxLy * LY_IN_AU, lang).primary}`;
+      return;
+    }
+    scaleBar.dataset.mode = 'true';
+    const dist = Math.max(controls.minDistance, camera.position.distanceTo(controls.target));
+    const visH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+    const lyPerPx = (visH / Math.max(120, h)) * (maxLy / SPAN);
+    const maxBarPx = Math.min(126, Math.max(62, Math.round(w * 0.34)));
+    const minBarPx = 36;
+    let niceLy = pickNiceScaleLy(maxBarPx * 0.72 * lyPerPx);
+    let barPx = niceLy / Math.max(lyPerPx, 1e-12);
+    if (barPx > maxBarPx) {
+      niceLy = pickNiceScaleLy(maxBarPx * 0.52 * lyPerPx);
+      barPx = niceLy / Math.max(lyPerPx, 1e-12);
+    } else if (barPx < minBarPx) {
+      niceLy = pickNiceScaleLy(minBarPx * 1.4 * lyPerPx);
+      barPx = niceLy / Math.max(lyPerPx, 1e-12);
+    }
+    const clampedPx = Math.max(24, Math.min(maxBarPx, Math.round(barPx)));
+    scaleBarLine.style.width = `${clampedPx}px`;
+    scaleBarLabel.textContent = formatCosmicDistance(niceLy * LY_IN_AU, lang).primary;
   }
 
   function projectPins() {
@@ -935,6 +998,15 @@ export function mountCosmic3D(
         else if (entry.id === 'alphacen') { x += 60; y += 32; }
         else if (entry.id === 'barnard') { x -= 62; y += 4; }
         else if (entry.id === 'epseri') { x += 68; y -= 2; }
+      } else if (layer === 'milky-way') {
+        if (entry.id === 'sgra') { x += ax < w * 0.5 ? -56 : 58; y -= 52; }
+        else if (entry.id === 'sun') { x -= 56; y += 40; }
+        else if (entry.id === 'lmc') { x += ax < w * 0.5 ? -54 : 52; y += 34; }
+      } else if (layer === 'observable') {
+        if (entry.id === 'sun') { x -= 56; y += 46; }
+        else if (entry.id === 'virgo') { x += ax < w * 0.5 ? -58 : 60; y -= 34; }
+        else if (entry.id === 'laniakea') { x += ax < w * 0.5 ? -58 : 62; y += 38; }
+        else if (entry.id === 'cmb') { x -= 26; y -= 30; }
       }
       placed.push({ entry, el, ax, ay, x, y, bw, bh });
     }
@@ -954,13 +1026,30 @@ export function mountCosmic3D(
           const big = p.entry.id === 'sirius' || p.entry.id === 'betelgeuse' || p.entry.id === 'arcturus' || p.entry.id === 'vega' || p.entry.id === 'sun';
           return { cx: p.ax, cy: p.ay, rx: big ? 24 : 15, ry: big ? 22 : 14 };
         })
+      : layer === 'milky-way'
+        ? placed.map((p) => ({
+          cx: p.ax,
+          cy: p.ay,
+          rx: p.entry.id === 'sgra' ? 54 : p.entry.id === 'lmc' ? 28 : 24,
+          ry: p.entry.id === 'sgra' ? 40 : p.entry.id === 'lmc' ? 22 : 20,
+        }))
+      : layer === 'observable'
+        ? placed
+          .filter((p) => p.entry.id !== 'cmb')
+          .map((p) => ({
+            cx: p.ax,
+            cy: p.ay,
+            rx: p.entry.id === 'sun' ? 32 : 28,
+            ry: p.entry.id === 'sun' ? 26 : 24,
+          }))
       : [];
 
     const clamp = (p: (typeof placed)[number]) => {
       const mx = Math.min(w * 0.45, p.bw * 0.5 + 4);
       const my = p.bh * 0.5 + 4;
+      const bottomPad = p.x < w * 0.55 ? 26 : 4;
       p.x = Math.max(mx, Math.min(w - mx, p.x));
-      p.y = Math.max(my, Math.min(h - my, p.y));
+      p.y = Math.max(my, Math.min(h - my - bottomPad, p.y));
     };
 
     for (let iter = 0; iter < 18; iter++) {
@@ -1026,6 +1115,7 @@ export function mountCosmic3D(
       }
     }
     leaderSvg.replaceChildren(...lines);
+    updateScaleBar();
   }
 
   function renderOnce() {

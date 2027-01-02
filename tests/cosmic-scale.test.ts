@@ -257,6 +257,8 @@ describe('cosmic-scale', () => {
     expect(cosmicDeepLabels('zh').objects.betelgeuse).toBe('参宿四');
     expect(cosmicDeepLabels('zh').layerDescs.observable).toContain('465 亿光年');
     expect(cosmicDeepLabels('zh').telemetry.microScaleNote).toContain('室女座');
+    expect(cosmicDeepLabels('zh').telemetry.scaleLogPrefix).toBe('对数示意');
+    expect(cosmicDeepLabels('en').telemetry.scaleLogPrefix).toBe('Log scale');
     expect(cosmicDeepLabels('en').facts.sirius).toContain('9,940 K');
     expect(cosmicDeepLabels('zh').facts.betelgeuse).toContain('3,600 K');
   });
