@@ -58,6 +58,8 @@ export const MODELS = [
   { id: 'dsn70', en: 'DSN 70 m Antenna', zh: '深空网 70 米射电天线', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'mro', en: 'Mars Reconnaissance Orbiter (MRO)', zh: '火星勘测轨道器（MRO）', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'gemini', en: 'Project Gemini Spacecraft', zh: '双子座飞船（Gemini）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'quikscat', en: 'QuikSCAT (Ocean Winds)', zh: '快散卫星（QuikSCAT）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'tess', en: 'TESS (Exoplanet Hunter)', zh: '凌日系外行星巡天卫星（TESS）', kind: 'deep-space', metresPerUnit: 1 },
 ] as const satisfies readonly ModelInfo[];
 
 export type ModelId = typeof MODELS[number]['id'];

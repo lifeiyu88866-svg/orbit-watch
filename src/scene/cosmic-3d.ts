@@ -174,6 +174,89 @@ function makeVolumetricPointMaterial(additive: boolean, sizeAttenuated = true): 
   return mat;
 }
 
+function makeCosmicWebPointMaterial(): THREE.ShaderMaterial {
+  const dpr = Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 2);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uScale: { value: 360.0 * dpr },
+      uTime: { value: 0 },
+    },
+    vertexShader: `
+      attribute vec3 color;
+      attribute float aSize;
+      attribute float aAlpha;
+      attribute float aPhase;
+      varying vec3 vColor;
+      varying float vAlpha;
+      uniform float uScale;
+      uniform float uTime;
+      void main() {
+        float pulse = 0.72 + 0.28 * sin(uTime * 1.15 + aPhase);
+        vColor = mix(color, vec3(0.86, 0.94, 1.0), 0.18 * (pulse - 0.72) / 0.28);
+        vAlpha = aAlpha * (0.68 + 0.54 * (0.5 + 0.5 * sin(uTime * 1.45 + aPhase * 1.3)));
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        float rawSize = aSize * pulse * (uScale / max(-mv.z, 1.5));
+        gl_PointSize = clamp(rawSize, 1.4, 160.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
+        if (d > 1.0) discard;
+        float falloff = exp(-d * d * 2.6) * (1.0 - smoothstep(0.66, 1.0, d));
+        gl_FragColor = vec4(vColor, vAlpha * falloff);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  mat.userData.sizeAttenuated = true;
+  return mat;
+}
+
+function makeCosmicFilamentMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+    },
+    vertexShader: `
+      attribute vec3 color;
+      attribute float aProg;
+      attribute float aPhase;
+      varying vec3 vColor;
+      varying float vProg;
+      varying float vPhase;
+      void main() {
+        vColor = color;
+        vProg = aProg;
+        vPhase = aPhase;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      varying vec3 vColor;
+      varying float vProg;
+      varying float vPhase;
+      void main() {
+        // Traveling luminous wave pulsing along each supercluster filament bridge
+        float wave = 0.5 + 0.5 * sin(vProg * 12.56637 - uTime * 2.0 + vPhase);
+        float crest = pow(wave, 2.4);
+        float alpha = 0.14 + 0.28 * crest;
+        vec3 col = mix(vColor, vec3(0.86, 0.94, 1.0), crest * 0.45);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+}
+
 function makeSpiralGalaxy(
   radius: number,
   coreColor: string,
@@ -552,6 +635,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
   const galaxies: Array<{ obj: THREE.Object3D; speed: number; sunPin?: { entry: PinEntry; localVec: THREE.Vector3; parent: THREE.Object3D } }> = [];
   let cmbGroup: THREE.Group | null = null;
   let webPts: THREE.Points | null = null;
+  let webFilaments: THREE.LineSegments | null = null;
 
   if (layer === 'stars') {
     for (const r of [12, 24, 36, 48]) {
@@ -599,7 +683,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
       }
       pins.push({ id: item.id, pos: v, distLy: item.distLy });
     }
-    return { group, pins, camOffset: new THREE.Vector3(64, 28, 102), focus: new THREE.Vector3(0, 9, 0), twinkleSprites, galaxies, cmbGroup, webPts };
+    return { group, pins, camOffset: new THREE.Vector3(64, 28, 102), focus: new THREE.Vector3(0, 9, 0), twinkleSprites, galaxies, cmbGroup, webPts, webFilaments };
   }
 
   if (layer === 'milky-way') {
@@ -683,7 +767,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     pins.push({ id: 'lmc', pos: lmcVec, distLy: lmcItem.distLy });
 
     const camOffset = mode === 'true' ? new THREE.Vector3(24, 22, 36) : new THREE.Vector3(34, 34, 50);
-    return { group, pins, camOffset, focus: sgraVec.clone(), twinkleSprites, galaxies, cmbGroup, webPts };
+    return { group, pins, camOffset, focus: sgraVec.clone(), twinkleSprites, galaxies, cmbGroup, webPts, webFilaments };
   }
 
   if (layer === 'local-group') {
@@ -751,7 +835,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     }
     const m31Pin = pins.find((p) => p.id === 'm31');
     const lgFocus = m31Pin ? m31Pin.pos.clone().multiplyScalar(0.46) : new THREE.Vector3(0, 6, 0);
-    return { group, pins, camOffset: new THREE.Vector3(70, 34, 74), focus: lgFocus, twinkleSprites, galaxies, cmbGroup, webPts };
+    return { group, pins, camOffset: new THREE.Vector3(70, 34, 74), focus: lgFocus, twinkleSprites, galaxies, cmbGroup, webPts, webFilaments };
   }
 
   // Observable Universe CMB horizon (46.5 Gly / 465 亿光年): Planck-style fluctuation sphere + Fresnel rim (zero wireframe!)
@@ -771,34 +855,96 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
   const wColList: number[] = [];
   const wSizeList: number[] = [];
   const wAlphaList: number[] = [];
+  const wPhaseList: number[] = [];
+  const fPosList: number[] = [];
+  const fColList: number[] = [];
+  const fProgList: number[] = [];
+  const fPhaseList: number[] = [];
   const cA = new THREE.Color('#5da8ff');
   const cB = new THREE.Color('#e09f66');
   const cC = new THREE.Color('#a78bfa');
   const tmp = new THREE.Color();
+  const superclusterAnchors: THREE.Vector3[] = [];
+  for (const item of COSMIC_DEEP_OBJECTS.filter((o) => o.layer === 'observable' && o.id !== 'cmb')) {
+    const p = cosmicLayerPosition(item, layer, mode, SPAN);
+    superclusterAnchors.push(new THREE.Vector3(p.x, p.y, p.z));
+  }
+  const webAllNodes = [...webNodes, ...superclusterAnchors];
   for (let i = 0; i < webNodes.length; i++) {
     const a = webNodes[i];
     wPosList.push(a.x, a.y, a.z);
     tmp.lerpColors(cB, cC, rngWeb());
     wColList.push(tmp.r, tmp.g, tmp.b);
-    wSizeList.push(5.0 + rngWeb() * 5.2);
-    wAlphaList.push(0.16 + rngWeb() * 0.14);
+    wSizeList.push(5.6 + rngWeb() * 5.6);
+    wAlphaList.push(0.22 + rngWeb() * 0.16);
+    wPhaseList.push(rngWeb() * Math.PI * 2);
     for (let j = i + 1; j < webNodes.length; j++) {
       const b = webNodes[j];
       if (a.distanceTo(b) > SPAN * 0.56) continue;
       const steps = 28;
+      const linkPhase = rngWeb() * Math.PI * 2;
       const jitterDir = new THREE.Vector3(rngWeb() - 0.5, rngWeb() - 0.5, rngWeb() - 0.5).normalize().multiplyScalar(2.4);
+      let prevX = a.x;
+      let prevY = a.y;
+      let prevZ = a.z;
+      let prevT = 0;
+      let prevInside = true;
       for (let s = 1; s < steps; s++) {
         const t = s / steps;
         const bulge = Math.sin(t * Math.PI);
         const px = a.x + (b.x - a.x) * t + jitterDir.x * bulge + (rngWeb() - 0.5) * 1.4;
         const py = a.y + (b.y - a.y) * t + jitterDir.y * bulge + (rngWeb() - 0.5) * 1.4;
         const pz = a.z + (b.z - a.z) * t + jitterDir.z * bulge + (rngWeb() - 0.5) * 1.4;
-        if (px * px + py * py + pz * pz > (SPAN * 0.95) ** 2) continue;
+        if (px * px + py * py + pz * pz > (SPAN * 0.95) ** 2) {
+          prevInside = false;
+          continue;
+        }
         wPosList.push(px, py, pz);
         tmp.lerpColors(cA, cB, t * 0.7 + rngWeb() * 0.3);
         wColList.push(tmp.r, tmp.g, tmp.b);
-        wSizeList.push(1.4 + rngWeb() * 2.5);
-        wAlphaList.push(0.08 + rngWeb() * 0.08);
+        wSizeList.push(1.6 + rngWeb() * 2.8);
+        wAlphaList.push(0.11 + rngWeb() * 0.11);
+        wPhaseList.push(linkPhase + t * 5.2);
+        if (prevInside && s % 2 === 1) {
+          fPosList.push(prevX, prevY, prevZ, px, py, pz);
+          fColList.push(tmp.r, tmp.g, tmp.b, tmp.r, tmp.g, tmp.b);
+          fProgList.push(prevT, t);
+          fPhaseList.push(linkPhase, linkPhase);
+        }
+        prevX = px; prevY = py; prevZ = pz; prevT = t; prevInside = true;
+      }
+    }
+  }
+  // Connect Virgo / Laniakea supercluster anchors to nearby cosmic-web knots with luminous pulse filaments
+  for (const anchor of superclusterAnchors) {
+    const nearest = webAllNodes
+      .filter((n) => n.distanceToSquared(anchor) > 4 && n.distanceTo(anchor) < SPAN * 0.62)
+      .sort((u, v) => u.distanceToSquared(anchor) - v.distanceToSquared(anchor))
+      .slice(0, 4);
+    for (const target of nearest) {
+      const phase = rngWeb() * Math.PI * 2;
+      const segs = 14;
+      const bow = new THREE.Vector3(rngWeb() - 0.5, rngWeb() - 0.5, rngWeb() - 0.5).normalize().multiplyScalar(1.8);
+      let px0 = anchor.x; let py0 = anchor.y; let pz0 = anchor.z;
+      for (let s = 1; s <= segs; s++) {
+        const t = s / segs;
+        const bulge = Math.sin(t * Math.PI);
+        const qx = anchor.x + (target.x - anchor.x) * t + bow.x * bulge;
+        const qy = anchor.y + (target.y - anchor.y) * t + bow.y * bulge;
+        const qz = anchor.z + (target.z - anchor.z) * t + bow.z * bulge;
+        if (qx * qx + qy * qy + qz * qz <= (SPAN * 0.95) ** 2) {
+          tmp.lerpColors(cC, cA, t);
+          fPosList.push(px0, py0, pz0, qx, qy, qz);
+          fColList.push(tmp.r, tmp.g, tmp.b, tmp.r, tmp.g, tmp.b);
+          fProgList.push((s - 1) / segs, t);
+          fPhaseList.push(phase, phase);
+          wPosList.push(qx, qy, qz);
+          wColList.push(tmp.r, tmp.g, tmp.b);
+          wSizeList.push(2.0 + rngWeb() * 2.2);
+          wAlphaList.push(0.14 + rngWeb() * 0.12);
+          wPhaseList.push(phase + t * 6.0);
+        }
+        px0 = qx; py0 = qy; pz0 = qz;
       }
     }
   }
@@ -811,14 +957,25 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     wColList.push(tmp.r, tmp.g, tmp.b);
     wSizeList.push(1.1 + rngWeb() * 1.9);
     wAlphaList.push(0.09 + rngWeb() * 0.13);
+    wPhaseList.push(rngWeb() * Math.PI * 2);
   }
   const wGeom = new THREE.BufferGeometry();
   wGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(wPosList), 3));
   wGeom.setAttribute('color', new THREE.BufferAttribute(new Float32Array(wColList), 3));
   wGeom.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(wSizeList), 1));
   wGeom.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(wAlphaList), 1));
-  webPts = new THREE.Points(wGeom, makeVolumetricPointMaterial(true, true));
+  wGeom.setAttribute('aPhase', new THREE.BufferAttribute(new Float32Array(wPhaseList), 1));
+  webPts = new THREE.Points(wGeom, makeCosmicWebPointMaterial());
   group.add(webPts);
+  if (fPosList.length > 0) {
+    const fGeom = new THREE.BufferGeometry();
+    fGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(fPosList), 3));
+    fGeom.setAttribute('color', new THREE.BufferAttribute(new Float32Array(fColList), 3));
+    fGeom.setAttribute('aProg', new THREE.BufferAttribute(new Float32Array(fProgList), 1));
+    fGeom.setAttribute('aPhase', new THREE.BufferAttribute(new Float32Array(fPhaseList), 1));
+    webFilaments = new THREE.LineSegments(fGeom, makeCosmicFilamentMaterial());
+    group.add(webFilaments);
+  }
 
   // Origin marker (Local Group)
   group.add(makeGlowSprite('#99f6e4', 5.0, 0.95));
@@ -849,7 +1006,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     ));
     pins.push({ id: item.id, pos: v, distLy: item.distLy });
   }
-  return { group, pins, camOffset: new THREE.Vector3(62, 42, 128), focus: new THREE.Vector3(0, 0, 0), twinkleSprites, galaxies, cmbGroup, webPts };
+  return { group, pins, camOffset: new THREE.Vector3(62, 42, 128), focus: new THREE.Vector3(0, 0, 0), twinkleSprites, galaxies, cmbGroup, webPts, webFilaments };
 }
 
 export function mountCosmic3D(
@@ -1300,6 +1457,14 @@ export function mountCosmic3D(
     if (current.webPts) {
       current.webPts.rotation.y = simTime * 0.022;
       current.webPts.rotation.x = Math.sin(simTime * 0.11) * 0.03;
+      const wMat = current.webPts.material as THREE.ShaderMaterial;
+      if ('uTime' in wMat.uniforms) wMat.uniforms.uTime.value = simTime;
+    }
+    if (current.webFilaments) {
+      current.webFilaments.rotation.y = simTime * 0.022;
+      current.webFilaments.rotation.x = Math.sin(simTime * 0.11) * 0.03;
+      const fMat = current.webFilaments.material as THREE.ShaderMaterial;
+      if ('uTime' in fMat.uniforms) fMat.uniforms.uTime.value = simTime;
     }
   }
 
