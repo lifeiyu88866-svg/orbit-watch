@@ -1,3 +1,5 @@
+import { finiteLatLon, finiteNum } from '../orbit/geo';
+
 export interface GroundStation {
   id: number;
   name: string;
@@ -81,46 +83,25 @@ export function formatStationRowLabel(station: Pick<GroundStation, 'name' | 'id'
   return `${station.name || 'Unknown'} · ${station.id} · ${station.status || 'Unknown'}`;
 }
 
-function finiteNum(raw: unknown): number | null {
-  if (raw === null || raw === '' || typeof raw === 'boolean') return null;
-  const n = Number(raw);
-  return Number.isFinite(n) ? n : null;
-}
-
 export function stationsFromRows(rows: unknown[]): GroundStation[] {
   const stations: GroundStation[] = [];
   for (const row of rows) {
-    if (Array.isArray(row)) {
-      const [id, name, lat, lon, alt, status] = row;
-      const idN = finiteNum(id);
-      const latN = finiteNum(lat);
-      const lonN = finiteNum(lon);
-      if (idN === null || latN === null || lonN === null) continue;
-      if (latN < -90 || latN > 90 || lonN < -180 || lonN > 180) continue;
-      stations.push({
-        id: idN,
-        name: typeof name === 'string' ? name : '',
-        lat: latN,
-        lon: lonN,
-        altM: typeof alt === 'number' && Number.isFinite(alt) ? alt : null,
-        status: typeof status === 'string' ? status : '',
-      });
-      continue;
-    }
-    if (!row || typeof row !== 'object') continue;
-    const record = row as { id?: unknown; name?: unknown; lat?: unknown; lng?: unknown; altitude?: unknown; status?: unknown };
-    const idN = finiteNum(record.id);
-    const latN = finiteNum(record.lat);
-    const lonN = finiteNum(record.lng);
-    if (idN === null || latN === null || lonN === null) continue;
-    if (latN < -90 || latN > 90 || lonN < -180 || lonN > 180) continue;
+    let id: unknown, name: unknown, lat: unknown, lon: unknown, alt: unknown, status: unknown;
+    if (Array.isArray(row)) [id, name, lat, lon, alt, status] = row;
+    else if (row && typeof row === 'object') {
+      const r = row as { id?: unknown; name?: unknown; lat?: unknown; lng?: unknown; altitude?: unknown; status?: unknown };
+      id = r.id; name = r.name; lat = r.lat; lon = r.lng; alt = r.altitude; status = r.status;
+    } else continue;
+    const idN = finiteNum(id);
+    const coords = finiteLatLon(lat, lon);
+    if (idN === null || !coords) continue;
     stations.push({
       id: idN,
-      name: typeof record.name === 'string' ? record.name : '',
-      lat: latN,
-      lon: lonN,
-      altM: typeof record.altitude === 'number' && Number.isFinite(record.altitude) ? record.altitude : null,
-      status: typeof record.status === 'string' ? record.status : '',
+      name: typeof name === 'string' ? name : '',
+      lat: coords[0],
+      lon: coords[1],
+      altM: typeof alt === 'number' && Number.isFinite(alt) ? alt : null,
+      status: typeof status === 'string' ? status : '',
     });
   }
   return stations;

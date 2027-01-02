@@ -1,5 +1,5 @@
 import type { City } from '../types';
-import { haversineKm } from '../orbit/geo';
+import { finiteLatLon, finiteNum, haversineKm } from '../orbit/geo';
 
 export interface CityIndex {
   cities: City[];
@@ -41,25 +41,16 @@ function cityFromRow(row: unknown): City | null {
   if (!Array.isArray(row) || row.length < 10) return null;
   const [id, name, ascii, country, lat, lon, pop, tz, elev, aliases] = row;
   if (typeof name !== 'string' || typeof country !== 'string' || typeof tz !== 'string') return null;
-  if (
-    id === null || id === '' || typeof id === 'boolean' ||
-    lat === null || lat === '' || typeof lat === 'boolean' ||
-    lon === null || lon === '' || typeof lon === 'boolean'
-  ) return null;
-  const latN = Number(lat);
-  const lonN = Number(lon);
-  if (
-    !Number.isFinite(Number(id)) ||
-    !Number.isFinite(latN) || Math.abs(latN) > 90 ||
-    !Number.isFinite(lonN) || Math.abs(lonN) > 180
-  ) return null;
+  const idN = finiteNum(id);
+  const coords = finiteLatLon(lat, lon);
+  if (idN === null || !coords) return null;
   return {
-    id: Number(id),
+    id: idN,
     name,
     ascii: typeof ascii === 'string' && ascii ? ascii : name,
     country,
-    lat: latN,
-    lon: lonN,
+    lat: coords[0],
+    lon: coords[1],
     pop: Number(pop) || 0,
     tz,
     elev: Number(elev) || 0,

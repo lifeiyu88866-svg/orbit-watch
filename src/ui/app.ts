@@ -1160,14 +1160,19 @@ export async function startApp(): Promise<void> {
   els.watchOnly.addEventListener('change', () => paintList());
   els.sortBy.addEventListener('change', () => paintList());
   els.regime.addEventListener('change', () => paintList());
-  els.catalogCsv.addEventListener('click', async () => {
+  const exportCsv = async (
+    statusEl: HTMLElement,
+    build: (csv: Awaited<ReturnType<typeof loadCsvModule>>) => [string, string],
+  ) => {
     try {
-      const { catalogToCsv, triggerFileDownload } = await loadCsvModule();
-      triggerFileDownload(catalogToCsv(currentFiltered()), 'orbit-watch-catalog.csv', 'text/csv;charset=utf-8');
+      const mod = await loadCsvModule();
+      const [body, name] = build(mod);
+      mod.triggerFileDownload(body, name, 'text/csv;charset=utf-8');
     } catch {
-      els.layerNote.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
+      statusEl.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
     }
-  });
+  };
+  els.catalogCsv.addEventListener('click', () => void exportCsv(els.layerNote, (m) => [m.catalogToCsv(currentFiltered()), 'orbit-watch-catalog.csv']));
   let lastIp: IpLocation | null | undefined;
   let ipPending: Promise<void> | null = null;
   const paintIp = (): Promise<void> => {
@@ -2432,25 +2437,15 @@ export async function startApp(): Promise<void> {
   };
   els.screenExport.addEventListener('click', () => downloadText('screening', els.screenList.textContent ?? ''));
   let lastScreenEvents: ApproachEvent[] = [];
-  els.screenCsv.addEventListener('click', async () => {
+  els.screenCsv.addEventListener('click', () => {
     if (!lastScreenEvents.length) return;
-    try {
-      const { screeningToCsv, formatExportFilename, triggerFileDownload } = await loadCsvModule();
-      triggerFileDownload(screeningToCsv(lastScreenEvents), formatExportFilename('screening', 'csv', selectedId), 'text/csv;charset=utf-8');
-    } catch {
-      els.screenLegend.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
-    }
+    void exportCsv(els.screenLegend, (m) => [m.screeningToCsv(lastScreenEvents), m.formatExportFilename('screening', 'csv', selectedId)]);
   });
   els.planExport.addEventListener('click', () => downloadText('plan', els.planBody.textContent ?? ''));
   let lastPlanRows: ObservationPlan['rows'] = [];
-  els.planCsv.addEventListener('click', async () => {
+  els.planCsv.addEventListener('click', () => {
     if (!lastPlanRows.length) return;
-    try {
-      const { planToCsv, formatExportFilename, triggerFileDownload } = await loadCsvModule();
-      triggerFileDownload(planToCsv(lastPlanRows), formatExportFilename('plan', 'csv', selectedId), 'text/csv;charset=utf-8');
-    } catch {
-      els.planBody.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
-    }
+    void exportCsv(els.planBody, (m) => [m.planToCsv(lastPlanRows), m.formatExportFilename('plan', 'csv', selectedId)]);
   });
   els.historyExport.addEventListener('click', () => downloadText('history', els.historyBody.textContent ?? ''));
   els.comparePin.addEventListener('click', () => {
@@ -2463,15 +2458,10 @@ export async function startApp(): Promise<void> {
     trackKey = '';
     paintCompare();
   });
-  els.compareCsv.addEventListener('click', async () => {
+  els.compareCsv.addEventListener('click', () => {
     const rows = pinned.map((id) => snapshotOf(id)).filter((row): row is OrbitSnapshot => !!row);
     if (!rows.length) return;
-    try {
-      const { compareToCsv, formatExportFilename, triggerFileDownload } = await loadCsvModule();
-      triggerFileDownload(compareToCsv(rows), formatExportFilename('compare', 'csv'), 'text/csv;charset=utf-8');
-    } catch {
-      els.compareBody.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
-    }
+    void exportCsv(els.compareBody, (m) => [m.compareToCsv(rows), m.formatExportFilename('compare', 'csv')]);
   });
   els.compareClear.addEventListener('click', () => {
     pinned = [];

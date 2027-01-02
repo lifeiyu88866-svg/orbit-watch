@@ -3,6 +3,39 @@ import { APP_VERSION } from './http-utils.mjs';
 
 const SLUG = /^[a-z0-9-]{1,40}$/;
 const MAX_LEGACY_UNCOMPRESSED_BYTES = 32 * 1024 * 1024;
+export const MAX_LEGACY_ZIP_BYTES = 16 * 1024 * 1024;
+
+export async function readResponseBytesLimited(response, maxBytes = MAX_LEGACY_ZIP_BYTES) {
+  const contentLength = response.headers?.get?.('content-length')?.trim();
+  if (contentLength && /^\d+$/.test(contentLength) && Number(contentLength) > maxBytes) {
+    await response.body?.cancel?.().catch(() => {});
+    throw new Error(`archive exceeds ${maxBytes} byte limit`);
+  }
+  if (!response.body?.getReader) {
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.length > maxBytes) throw new Error(`archive exceeds ${maxBytes} byte limit`);
+    return buf;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+      total += chunk.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error(`archive exceeds ${maxBytes} byte limit`);
+      }
+      chunks.push(Buffer.from(chunk));
+    }
+  } finally {
+    reader.releaseLock?.();
+  }
+  return Buffer.concat(chunks, total);
+}
 
 /** First file in a CelesTrak legacy zip. Method 0 is stored, method 8 is deflate. */
 export function unzipText(buffer) {
@@ -37,7 +70,7 @@ async function fetchLegacyText(slug) {
     signal: AbortSignal.timeout(60000),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return unzipText(Buffer.from(await response.arrayBuffer()));
+  return unzipText(await readResponseBytesLimited(response, MAX_LEGACY_ZIP_BYTES));
 }
 
 export async function legacyTextCached(slug) {

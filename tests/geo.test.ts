@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adaptivePixelRatio, centralAngleDeg, footprintRing, haversineKm, isVisibleFromCamera, latLonAltToScene, splitTrack } from '../src/orbit/geo';
+import { adaptivePixelRatio, centralAngleDeg, finiteLatLon, finiteNum, footprintRing, haversineKm, isVisibleFromCamera, latLonAltToScene, splitTrack } from '../src/orbit/geo';
 import { solarDeclinationDeg } from '../src/orbit/sun';
 
 describe('scene mapping', () => {
@@ -72,5 +72,21 @@ describe('sun direction', () => {
   it('puts the sun south of the equator in December and north in June', () => {
     expect(solarDeclinationDeg(new Date('2026-12-12T12:00:00Z'))).toBeLessThan(-15);
     expect(solarDeclinationDeg(new Date('2026-06-21T12:00:00Z'))).toBeGreaterThan(15);
+  });
+});
+
+describe('coordinate bounds helpers', () => {
+  it('rejects null, empty, boolean, non-finite, and out-of-range values', () => {
+    expect(finiteNum('42')).toBe(42);
+    expect(finiteNum(0)).toBe(0);
+    expect(finiteNum(null)).toBeNull();
+    expect(finiteNum('')).toBeNull();
+    expect(finiteNum(false)).toBeNull();
+    expect(finiteNum(Number.POSITIVE_INFINITY)).toBeNull();
+    expect(finiteNum(91, 90)).toBeNull();
+    expect(finiteLatLon(90, -180)).toEqual([90, -180]);
+    expect(finiteLatLon(-90.1, 0)).toBeNull();
+    expect(finiteLatLon(0, 180.1)).toBeNull();
+    expect(finiteLatLon('', 10)).toBeNull();
   });
 });

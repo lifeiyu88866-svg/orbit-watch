@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { compareLegacySets, formatLegacyArchiveReport, legacyEntry, loadLegacyArchive, parseLegacyTle, summarizeLegacySets, tleEpochMs, yearlyFirstSets, downsampleSets } from '../src/orbit/legacy';
+import { MAX_LEGACY_ZIP_BYTES, readResponseBytesLimited } from '../server/legacy.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const text = readFileSync(resolve(root, 'public/data/legacy/zarya.txt'), 'utf8');
@@ -135,5 +136,46 @@ describe('formatLegacyArchiveReport', () => {
     expect(zh).toContain('共 5 套根数。');
     expect(zh).toContain('全档案 5 套范围');
     expect(zh).toContain('当前 live 根数历元 2026-01-01T00:00:00.000Z');
+  });
+});
+
+describe('server legacy download byte limit', () => {
+  it('accepts responses within the limit and rejects oversized Content-Length or streamed bodies', async () => {
+    expect(MAX_LEGACY_ZIP_BYTES).toBe(16 * 1024 * 1024);
+
+    const exact = new Response(new Uint8Array([1, 2, 3, 4]), { headers: { 'content-length': '4' } });
+    expect([...await readResponseBytesLimited(exact, 4)]).toEqual([1, 2, 3, 4]);
+
+    let headerCancelled = false;
+    const fakeHeaderOversize = {
+      headers: new Headers({ 'content-length': '10' }),
+      body: { cancel: async () => { headerCancelled = true; }, getReader: () => { throw new Error('should not read'); } },
+    } as unknown as Response;
+    await expect(readResponseBytesLimited(fakeHeaderOversize, 8)).rejects.toThrow('8 byte limit');
+    expect(headerCancelled).toBe(true);
+
+    let streamCancelled = false;
+    let reads = 0;
+    const chunks = [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5, 6])];
+    const fakeSpoofedStream = {
+      headers: new Headers({ 'content-length': '3' }),
+      body: {
+        getReader: () => ({
+          read: async () => (reads < chunks.length ? { done: false, value: chunks[reads++] } : { done: true, value: undefined }),
+          cancel: async () => { streamCancelled = true; },
+          releaseLock: () => {},
+        }),
+      },
+    } as unknown as Response;
+    await expect(readResponseBytesLimited(fakeSpoofedStream, 5)).rejects.toThrow('5 byte limit');
+    expect(streamCancelled).toBe(true);
+
+    const noStream = {
+      headers: new Headers(),
+      body: null,
+      arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+    } as unknown as Response;
+    await expect(readResponseBytesLimited(noStream, 2)).rejects.toThrow('2 byte limit');
+    expect([...await readResponseBytesLimited(noStream, 3)]).toEqual([1, 2, 3]);
   });
 });

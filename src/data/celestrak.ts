@@ -1,4 +1,5 @@
 import type { Omm } from '../types';
+import { finiteLatLon } from '../orbit/geo';
 import { classifyFailure, retryAsync, type GroupLoadStatus } from './retry';
 
 export const CELESTRAK_GP = 'https://celestrak.org/NORAD/elements/gp.php';
@@ -206,21 +207,12 @@ export async function searchNominatim(query: string): Promise<OsmPlace[]> {
       for (const row of data) {
         if (!row || typeof row !== 'object') continue;
         const record = row as { display_name?: unknown; lat?: unknown; lon?: unknown; osm_id?: unknown };
-        if (
-          record.lat === null || record.lat === '' || typeof record.lat === 'boolean' ||
-          record.lon === null || record.lon === '' || typeof record.lon === 'boolean'
-        ) continue;
-        const lat = Number(record.lat);
-        const lon = Number(record.lon);
-        if (
-          typeof record.display_name !== 'string' ||
-          !Number.isFinite(lat) || Math.abs(lat) > 90 ||
-          !Number.isFinite(lon) || Math.abs(lon) > 180
-        ) continue;
+        const coords = finiteLatLon(record.lat, record.lon);
+        if (typeof record.display_name !== 'string' || !coords) continue;
         places.push({
           label: record.display_name,
-          lat,
-          lon,
+          lat: coords[0],
+          lon: coords[1],
           osmId: Number(record.osm_id) || 0,
         });
       }
