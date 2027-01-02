@@ -9,9 +9,9 @@ import { modelViewerLabels } from '../src/ui/model-viewer';
 
 describe('the model library', () => {
   it('lists every asset once and labels named models separately from representative types', () => {
-    expect(new Set(MODELS.map((model) => model.id)).size).toBe(58);
+    expect(new Set(MODELS.map((model) => model.id)).size).toBe(60);
     expect(MODELS.filter((model) => model.kind === 'reference').map((model) => model.id)).toEqual(['iss', 'tiangong', 'hubble']);
-    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1', 'cassini', 'parker', 'juno', 'osirisrex', 'perseverance', 'ingenuity', 'rosetta', 'insight', 'chandra', 'dawn', 'messenger', 'magellan', 'pioneer10', 'kepler', 'lro', 'stardust', 'ds1', 'odyssey', 'ulysses', 'mgs', 'clementine', 'near', 'themis', 'ibex', 'cluster2', 'maven', 'sentinel6', 'cloudsat', 'aquarius', 'gateway', 'icesat2', 'apollo-soyuz', 'dsn70', 'mro', 'gemini', 'quikscat', 'tess', 'aqua', 'aura', 'tdrs', 'landsat45', 'dsn34', 'landsat123']);
+    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1', 'cassini', 'parker', 'juno', 'osirisrex', 'perseverance', 'ingenuity', 'rosetta', 'insight', 'chandra', 'dawn', 'messenger', 'magellan', 'pioneer10', 'kepler', 'lro', 'stardust', 'ds1', 'odyssey', 'ulysses', 'mgs', 'clementine', 'near', 'themis', 'ibex', 'cluster2', 'maven', 'sentinel6', 'cloudsat', 'aquarius', 'gateway', 'icesat2', 'apollo-soyuz', 'dsn70', 'mro', 'gemini', 'quikscat', 'tess', 'aqua', 'aura', 'tdrs', 'landsat45', 'dsn34', 'landsat123', 'sev', 'grace']);
     expect(spacecraftModelFor(25544, 'ISS')).toBe('iss');
     expect(spacecraftModelFor(20580, 'HST')).toBe('hubble');
     expect(spacecraftModelFor(48274, 'CSS (TIANHE)')).toBe('tiangong');
@@ -116,6 +116,8 @@ describe('the model library', () => {
       ['landsat45', 7.2, 8.0, 28_000, 1_350_000, 7],
       ['dsn34', 33.0, 38.0, 30_000, 1_350_000, 5],
       ['landsat123', 4.2, 4.9, 25_000, 950_000, 3, 1],
+      ['sev', 5.5, 6.3, 400_000, 5_500_000, 2, 1],
+      ['grace', 2.9, 3.4, 3_500, 350_000, 2, 3],
     ] as ReadonlyArray<readonly [string, number, number, number, number, number, number?]>) {
       const bytes = await readFile(`public/models/${id}.glb`);
       expect(bytes.byteLength, `${id}.glb Meshopt budget`).toBeLessThan(maxBytes);
@@ -154,7 +156,7 @@ describe('the model library', () => {
     }
   });
 
-  it('localizes model viewer controls and all 58 model names across 8 locales with en fallback', () => {
+  it('localizes model viewer controls and all 60 model names across 8 locales with en fallback', () => {
     const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
     const en = modelViewerLabels('en');
     expect(modelViewerLabels('xx')).toEqual(en);
@@ -231,6 +233,8 @@ describe('the model library', () => {
           expect(labels.names.landsat45, `${lang}.names.landsat45`).not.toBe(en.names.landsat45);
           expect(labels.names.dsn34, `${lang}.names.dsn34`).not.toBe(en.names.dsn34);
           expect(labels.names.landsat123, `${lang}.names.landsat123`).not.toBe(en.names.landsat123);
+          expect(labels.names.sev, `${lang}.names.sev`).not.toBe(en.names.sev);
+          expect(labels.names.grace, `${lang}.names.grace`).not.toBe(en.names.grace);
         }
         if (!['es', 'pt'].includes(lang)) {
           expect(labels.cometLink, `${lang}.cometLink`).not.toBe(en.cometLink);
