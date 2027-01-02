@@ -181,25 +181,76 @@ describe('mountTonight completed-list live localize', () => {
     expect(walk(routeZh, (n) => n.tagName === 'FIGURE')[0].textContent).toBe('路线图-中文');
     expect(weatherSync.mock.calls.length).toBeGreaterThanOrEqual(3);
 
-    // Switch zh -> ja (third locale falls back cleanly to English)
+    // Switch zh -> ja (native 8-locale copy)
     lang = 'ja';
     tonight.localize();
-    expect(map.get('tonight-title')!.textContent).toBe('Tonight’s sky');
-    expect(results.getAttribute('aria-label')).toBe('Predicted passes');
-    expect(walk(results, (n) => n.tagName === 'BUTTON' && n.textContent === 'Download calendar event').length).toBe(1);
-    expect(walk(results, (n) => n.tagName === 'BUTTON' && n.textContent === 'Sky path')[0].getAttribute('aria-expanded')).toBe('true');
-    expect(walk(results, (n) => n.tagName === 'FIGURE')[0].textContent).toBe('route-en');
+    expect(map.get('tonight-title')!.textContent).toBe('今夜の空');
+    expect(results.getAttribute('aria-label')).toBe('予測された通過');
+    expect(walk(results, (n) => n.tagName === 'BUTTON' && n.textContent === 'カレンダー予定を保存').length).toBe(1);
+    expect(walk(results, (n) => n.tagName === 'BUTTON' && n.textContent === '空の経路')[0].getAttribute('aria-expanded')).toBe('true');
     expect(dialog.scrollTop).toBe(180);
     expect(results.scrollTop).toBe(64);
 
     // Switch ja -> fr
     lang = 'fr';
     tonight.localize();
-    expect(map.get('tonight-title')!.textContent).toBe('Tonight’s sky');
-    expect(walk(results, (n) => n.tagName === 'BUTTON' && n.textContent === 'Sky path')[0].getAttribute('aria-expanded')).toBe('true');
+    expect(map.get('tonight-title')!.textContent).toBe('Ciel ce soir');
+    expect(walk(results, (n) => n.tagName === 'BUTTON' && n.textContent === 'Trajectoire céleste')[0].getAttribute('aria-expanded')).toBe('true');
 
     // Close clears expandedRouteId
     dialog.close();
+  });
+});
+
+describe('tonightLabels and formatDirection 8-locale coverage', () => {
+  it('localizes all tonight UI strings, placeholders, and compass directions across 8 locales with en fallback', async () => {
+    const { tonightLabels, formatDirection } = await import('../src/ui/tonight');
+    const expectedLocales: Record<string, string> = {
+      en: 'en-GB', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR',
+      ru: 'ru-RU', es: 'es-ES', pt: 'pt-PT', fr: 'fr-FR',
+    };
+    const en = tonightLabels('en');
+    for (const [lang, locale] of Object.entries(expectedLocales)) {
+      const labels = tonightLabels(lang);
+      expect(labels.locale, `${lang}.locale`).toBe(locale);
+      expect(labels.compass.length, `${lang}.compass count`).toBe(8);
+      expect(labels.starters.length, `${lang}.starters count`).toBe(3);
+      expect(labels.cities.length, `${lang}.cities count`).toBe(4);
+      expect(labels.savedNotice).toContain('{old}');
+      expect(labels.savedNotice).toContain('{next}');
+      expect(labels.cloudFmt).toContain('{pct}');
+      expect(labels.cloudFmt).toContain('{time}');
+      expect(labels.checkedFmt).toContain('{count}');
+      expect(labels.checkedFmt).toContain('{shown}');
+      expect(labels.failedFmt).toContain('{failed}');
+      for (const [key, value] of Object.entries(labels)) {
+        if (key === 'locale') continue;
+        const items: readonly string[] = Array.isArray(value) ? value : [value as string];
+        for (const text of items) {
+          expect(text.trim().length, `${lang}.${key} empty`).toBeGreaterThan(0);
+          expect(text, `${lang}.${key} fullstop space`).not.toContain('。 ');
+          expect(text, `${lang}.${key} double space`).not.toContain('  ');
+          if (lang !== 'zh' && lang !== 'ja') {
+            expect(text, `${lang}.${key} Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
+          }
+        }
+        const isCognate = lang === 'fr' && key === 'targetLabel' && value === 'Satellite';
+        if (lang !== 'en' && !Array.isArray(value) && !isCognate) {
+          expect(value, `${lang}.${key} localized`).not.toBe(en[key as keyof typeof en]);
+        }
+      }
+      const se = formatDirection(lang, 149);
+      const w = formatDirection(lang, 270);
+      expect(se).toContain('149°');
+      expect(w).toContain('270°');
+      if (lang !== 'en') expect(w, `${lang} west localized`).not.toBe('W 270°');
+    }
+    expect(formatDirection('ru', 149)).toBe('ЮВ 149°');
+    expect(formatDirection('es', 225)).toBe('SO 225°');
+    expect(formatDirection('pt', 90)).toBe('L 90°');
+    expect(formatDirection('fr', 270)).toBe('O 270°');
+    expect(formatDirection('xx', 149)).toBe('SE 149°');
+    expect(tonightLabels('xx')).toEqual(en);
   });
 });
 

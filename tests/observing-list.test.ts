@@ -222,3 +222,31 @@ describe('mountObservingList recheck focus preservation', () => {
     expect(resolveObservationOpener({ open: false, querySelectorAll: () => [] }, 'target', closeBtn as unknown as HTMLElement)).toBeNull();
   });
 });
+
+describe('observingListLabels 8-locale coverage', () => {
+  it('localizes all observing-list labels across 8 locales with Intl locale tags and en fallback', async () => {
+    const { observingListLabels } = await import('../src/ui/observing-list');
+    const expectedLocales: Record<string, string> = {
+      en: 'en-GB', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR',
+      ru: 'ru-RU', es: 'es-ES', pt: 'pt-PT', fr: 'fr-FR',
+    };
+    const en = observingListLabels('en');
+    for (const [lang, locale] of Object.entries(expectedLocales)) {
+      const labels = observingListLabels(lang);
+      expect(labels.locale, `${lang}.locale`).toBe(locale);
+      for (const [key, value] of Object.entries(labels)) {
+        if (key === 'locale') continue;
+        expect(value.trim().length, `${lang}.${key} empty`).toBeGreaterThan(0);
+        expect(value, `${lang}.${key} fullstop space`).not.toContain('。 ');
+        expect(value, `${lang}.${key} double space`).not.toContain('  ');
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(value, `${lang}.${key} Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
+        }
+        if (lang !== 'en') {
+          expect(value, `${lang}.${key} localized`).not.toBe(en[key as keyof typeof en]);
+        }
+      }
+    }
+    expect(observingListLabels('xx')).toEqual(en);
+  });
+});

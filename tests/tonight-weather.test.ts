@@ -113,3 +113,32 @@ describe('mountTonightWeather aria-disabled behavior', () => {
     expect(panel.dataset.state).toBe('error');
   });
 });
+
+describe('tonightWeatherLabels 8-locale coverage', () => {
+  it('localizes all weather labels across 8 locales with Intl locale tags and en fallback', async () => {
+    const { tonightWeatherLabels } = await import('../src/ui/tonight-weather');
+    const expectedLocales: Record<string, string> = {
+      en: 'en-GB', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR',
+      ru: 'ru-RU', es: 'es-ES', pt: 'pt-PT', fr: 'fr-FR',
+    };
+    const en = tonightWeatherLabels('en');
+    for (const [lang, locale] of Object.entries(expectedLocales)) {
+      const labels = tonightWeatherLabels(lang);
+      expect(labels.locale, `${lang}.locale`).toBe(locale);
+      expect(labels.checked, `${lang}.checked placeholder`).toContain('{time}');
+      for (const [key, value] of Object.entries(labels)) {
+        if (key === 'locale') continue;
+        expect(value.trim().length, `${lang}.${key} empty`).toBeGreaterThan(0);
+        expect(value, `${lang}.${key} fullstop space`).not.toContain('。 ');
+        expect(value, `${lang}.${key} double space`).not.toContain('  ');
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(value, `${lang}.${key} Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
+        }
+        if (lang !== 'en') {
+          expect(value, `${lang}.${key} localized`).not.toBe(en[key as keyof typeof en]);
+        }
+      }
+    }
+    expect(tonightWeatherLabels('xx')).toEqual(en);
+  });
+});

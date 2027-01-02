@@ -291,15 +291,24 @@ describe('i18n tables', () => {
       return /\.(ts|js|mjs)$/.test(entry) ? [full] : [];
     });
 
-    // Explicit allowlist of non-copy locale tags and CJK separator flags.
+    // Explicit allowlist: 5 non-copy locale/CJK-separator lines plus remaining
+    // Round 75+ lazy-modal language() === 'zh' helpers (shrink-only).
     const allowlist = new Set([
       "src/data/library.ts:return [loc.unavailable, reason, loc.ommNote].filter(Boolean).join(lang === 'zh' || lang === 'ja' ? '' : ' ');",
       "src/data/status.ts:const cjk = lang === 'zh' || lang === 'ja';",
       "src/i18n.ts:document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;",
       "src/ui/app.ts:const locale = lang === 'zh' ? 'zh-CN' : lang;",
       "src/ui/tonight-sky.ts:const sep = lang === 'zh' || lang === 'ja' ? '' : ' ';",
+      // Pending Batch 2 (Round 75+): remove each entry as its module moves to 8 locales.
+      "src/ui/field-guide.ts:const t = (zh: string, en: string) => language() === 'zh' ? zh : en;",
+      "src/ui/lazy-modals.ts:const message = () => (language() === 'zh' ? ERROR_COPY[key].zh : ERROR_COPY[key].en);",
+      "src/ui/lazy-modals.ts:if (button) button.textContent = config.language() === 'zh' ? config.label[0] : config.label[1];",
+      "src/ui/lazy-modals.ts:if (open) open.textContent = hooks.language() === 'zh' ? '太阳系' : 'Solar system';",
+      "src/ui/model-viewer.ts:const t = (zh: string, en: string) => language() === 'zh' ? zh : en;",
+      "src/ui/solar-view.ts:const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;",
+      "src/ui/surface-imagery.ts:const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;",
     ]);
-    const pattern = /lang\s*===?\s*['"]zh['"]|lang\s*!==?\s*['"]zh['"]|(?<![\w$])zh\s*\?(?!\.)|\(\s*zh\s*$/;
+    const pattern = /(?:lang|language\(\))\s*===?\s*['"]zh['"]|(?:lang|language\(\))\s*!==?\s*['"]zh['"]|(?<![\w$])zh\s*\?(?!\.)|\(\s*zh\s*$/;
     const found: string[] = [];
 
     for (const file of walk(srcRoot)) {

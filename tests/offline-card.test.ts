@@ -215,3 +215,28 @@ describe('cardLabels 8-locale coverage', () => {
     expect(cardLabels('xx')).toEqual(en);
   });
 });
+
+describe('offlineCardLabels 8-locale coverage', () => {
+  it('localizes all dialog/status labels across 8 locales with en fallback', async () => {
+    const { offlineCardLabels } = await import('../src/ui/offline-card');
+    const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const;
+    const en = offlineCardLabels('en');
+    for (const lang of langs) {
+      const labels = offlineCardLabels(lang);
+      const entries = Object.entries(labels);
+      expect(entries.length).toBe(13);
+      for (const [key, value] of entries) {
+        expect(value.trim().length, `${lang}.${key} empty`).toBeGreaterThan(0);
+        expect(value, `${lang}.${key} fullstop space`).not.toContain('。 ');
+        expect(value, `${lang}.${key} double space`).not.toContain('  ');
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(value, `${lang}.${key} Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
+        }
+        if (lang !== 'en') {
+          expect(value, `${lang}.${key} localized`).not.toBe(en[key as keyof typeof en]);
+        }
+      }
+    }
+    expect(offlineCardLabels('xx')).toEqual(en);
+  });
+});
