@@ -48,3 +48,41 @@ export function parsePrefs(text: string, onError?: (reason: 'file' | 'version') 
     theme: doc.theme === 'solid' ? 'solid' : 'glass',
   };
 }
+
+const PREFS_ERRORS: Record<'file' | 'version' | 'read', Record<string, string>> = {
+  version: {
+    en: 'Import failed: invalid or unsupported settings version.',
+    zh: '导入失败：设置文件版本无效或不受支持。',
+    ja: 'インポートに失敗しました：設定ファイルのバージョンが無効か未対応です。',
+    ko: '가져오기 실패: 설정 파일 버전이 잘못되었거나 지원되지 않습니다.',
+    ru: 'Ошибка импорта: неверная или неподдерживаемая версия файла настроек.',
+    es: 'Error de importación: versión del archivo de ajustes no válida o no compatible.',
+    pt: 'Falha na importação: versão do arquivo de configurações inválida ou incompatível.',
+    fr: 'Échec de l’importation : version du fichier de paramètres invalide ou non prise en charge.',
+  },
+  read: {
+    en: 'Import failed: could not read the settings file.',
+    zh: '导入失败：无法读取设置文件。',
+    ja: 'インポートに失敗しました：設定ファイルを読み込めませんでした。',
+    ko: '가져오기 실패: 설정 파일을 읽을 수 없습니다.',
+    ru: 'Ошибка импорта: не удалось прочитать файл настроек.',
+    es: 'Error de importación: no se pudo leer el archivo de ajustes.',
+    pt: 'Falha na importação: não foi possível ler o arquivo de configurações.',
+    fr: 'Échec de l’importation : impossible de lire le fichier de paramètres.',
+  },
+  file: {
+    en: 'Import failed: not an ORBIT WATCH settings file.',
+    zh: '导入失败：不是 ORBIT WATCH 设置文件。',
+    ja: 'インポートに失敗しました：ORBIT WATCH の設定ファイルではありません。',
+    ko: '가져오기 실패: ORBIT WATCH 설정 파일이 아닙니다.',
+    ru: 'Ошибка импорта: это не файл настроек ORBIT WATCH.',
+    es: 'Error de importación: no es un archivo de ajustes de ORBIT WATCH.',
+    pt: 'Falha na importação: não é um arquivo de configurações do ORBIT WATCH.',
+    fr: 'Échec de l’importation : ce n’est pas un fichier de paramètres ORBIT WATCH.',
+  },
+};
+
+export function formatPrefsError(reason: 'file' | 'version' | 'read', lang: string): string {
+  const table = PREFS_ERRORS[reason];
+  return table[lang] ?? table.en;
+}

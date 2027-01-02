@@ -5,19 +5,27 @@ export function formatNumber(value: number, digits: number): string {
   return value.toFixed(digits);
 }
 
+type FmtUnits = readonly [string, string, string, string, string];
+const FMT_UNITS: Partial<Record<Lang, FmtUnits>> = { en: ['h', 'm', 's', ' ', 'SIM'] };
+const pad2 = (value: number) => String(value).padStart(2, '0');
+const splitHms = (total: number): [number, number, number] => [
+  Math.floor(total / 3600),
+  Math.floor((total % 3600) / 60),
+  total % 60,
+];
+
+/** Register packed `h|m|s|sep|SIM` units when a locale pack initializes or loads. */
+export function setFormatUnits(lang: Lang, packed: string): void {
+  const parts = packed.split('|');
+  if (parts.length === 5) FMT_UNITS[lang] = parts as unknown as FmtUnits;
+}
+
 export function formatDuration(seconds: number, lang: Lang): string {
-  const total = Math.max(0, Math.round(seconds));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const secs = total % 60;
-  if (lang === 'zh') {
-    if (hours > 0) return `${hours}小时${minutes}分${secs}秒`;
-    if (minutes > 0) return `${minutes}分${secs}秒`;
-    return `${secs}秒`;
-  }
-  if (hours > 0) return `${hours}h ${minutes}m ${secs}s`;
-  if (minutes > 0) return `${minutes}m ${secs}s`;
-  return `${secs}s`;
+  const [hours, minutes, secs] = splitHms(Math.max(0, Math.round(seconds)));
+  const [hu, mu, su, sep] = FMT_UNITS[lang] ?? FMT_UNITS.en!;
+  if (hours > 0) return `${hours}${hu}${sep}${minutes}${mu}${sep}${secs}${su}`;
+  if (minutes > 0) return `${minutes}${mu}${sep}${secs}${su}`;
+  return `${secs}${su}`;
 }
 
 export function formatInstant(ms: number, timeZone: string | null): { utc: string; local: string | null } {
@@ -49,14 +57,9 @@ export function formatInstant(ms: number, timeZone: string | null): { utc: strin
 
 export function formatOffset(deltaMs: number, lang: Lang): string {
   const sign = deltaMs >= 0 ? '+' : '−';
-  const abs = Math.abs(deltaMs);
-  const totalSec = Math.round(abs / 1000);
-  const hours = Math.floor(totalSec / 3600);
-  const minutes = Math.floor((totalSec % 3600) / 60);
-  const seconds = totalSec % 60;
-  const p = (value: number) => String(value).padStart(2, '0');
-  const clock = `${sign}${p(hours)}:${p(minutes)}:${p(seconds)}`;
-  return lang === 'zh' ? `模拟 ${clock}` : `SIM ${clock}`;
+  const [hours, minutes, seconds] = splitHms(Math.round(Math.abs(deltaMs) / 1000));
+  const clock = `${sign}${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}`;
+  return `${(FMT_UNITS[lang] ?? FMT_UNITS.en!)[4]} ${clock}`;
 }
 
 /** Milliseconds until the next pass event (rise, or culmination if already up). */
@@ -84,4 +87,129 @@ export function reminderDelayMs(
     return Math.max(0, pass.riseMs - leadMin * 60_000 - nowMs);
   }
   return null;
+}
+
+export function formatClockLine(now: Date, dateText: string): string {
+  return `${dateText} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())} · UTC ${pad2(now.getUTCHours())}:${pad2(now.getUTCMinutes())}:${pad2(now.getUTCSeconds())}`;
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string, revokeDelayMs = 1000): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), revokeDelayMs);
+}
+
+export function readStorage(key: string): string | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function writeStorage(key: string, value: string): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function readJsonStorage<T>(key: string): T | null {
+  const raw = readStorage(key);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+export interface TogglePrefSpec<K extends string> {
+  id: K;
+  key: string;
+  apply: (on: boolean) => void;
+  defaultOn?: boolean;
+  restore?: boolean;
+}
+
+export function createTogglePrefs<K extends string>(specs: ReadonlyArray<TogglePrefSpec<K>>) {
+  const state = {} as Record<K, boolean>;
+  const byId = new Map<K, TogglePrefSpec<K>>();
+  for (const spec of specs) {
+    const defaultOn = spec.defaultOn ?? true;
+    const stored = spec.restore === false ? null : readStorage(spec.key);
+    const on = stored == null ? defaultOn : (defaultOn ? stored !== 'off' : stored === 'on');
+    state[spec.id] = on;
+    byId.set(spec.id, spec);
+    if (on !== defaultOn) spec.apply(on);
+  }
+  return {
+    get: (id: K): boolean => state[id],
+    toggle: (id: K, persist = true): boolean => {
+      const spec = byId.get(id);
+      if (!spec) return false;
+      const next = !state[id];
+      state[id] = next;
+      spec.apply(next);
+      if (persist) writeStorage(spec.key, next ? 'on' : 'off');
+      return next;
+    },
+  };
+}
+
+export function setPressed(el: Pick<Element, 'setAttribute'>, active: boolean): void {
+  el.setAttribute('aria-pressed', String(active));
+}
+
+export function setExpanded(el: Pick<Element, 'setAttribute'>, expanded: boolean): void {
+  el.setAttribute('aria-expanded', String(expanded));
+}
+
+export function syncToggleState(
+  el: Pick<Element, 'setAttribute' | 'classList'>,
+  active: boolean,
+  className = 'on',
+): void {
+  el.classList.toggle(className, active);
+  setPressed(el, active);
+}
+
+export type EscapeTarget = 'help' | 'console' | 'more' | 'station' | 'lunar' | null;
+
+export function resolveEscapePanel(state: {
+  helpOpen: boolean;
+  consoleOpen: boolean;
+  modalOpen?: boolean;
+  moreOpen?: boolean;
+  stationOpen?: boolean;
+  lunarOpen?: boolean;
+}): EscapeTarget {
+  if (state.modalOpen) return null;
+  if (state.helpOpen) return 'help';
+  if (state.consoleOpen) return 'console';
+  if (state.moreOpen) return 'more';
+  if (state.stationOpen) return 'station';
+  if (state.lunarOpen) return 'lunar';
+  return null;
+}
+
+export function resolveFocusTarget<T extends { isConnected: boolean }>(
+  opener: T | null | undefined,
+  hiddenContainer: { contains(node: unknown): boolean },
+  fallback: T,
+): T {
+  return opener && opener.isConnected && !hiddenContainer.contains(opener) ? opener : fallback;
+}
+
+export function runKeyAction(key: string, table: Readonly<Record<string, () => void>>): boolean {
+  const fn = table[key.toLowerCase()];
+  if (!fn) return false;
+  fn();
+  return true;
 }

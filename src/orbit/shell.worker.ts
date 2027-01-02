@@ -1,7 +1,7 @@
 import type { Omm } from '../types';
 import { latLonAltToScene } from './geo';
 import { satrecFromOmm, propagateState } from './propagate';
-import type { SatRec } from './sgp4';
+import { gstime, type SatRec } from './sgp4';
 
 let records: SatRec[] = [];
 
@@ -16,13 +16,14 @@ self.onmessage = (event: MessageEvent<{ type: string; omms?: Omm[]; timeMs?: num
   if (message.type === 'propagate') {
     const started = performance.now();
     const date = new Date(message.timeMs ?? Date.now());
+    const gmst = gstime(date);
     const count = records.length;
     const lat = new Float32Array(count);
     const lon = new Float32Array(count);
     const alt = new Float32Array(count);
     const xyz = new Float32Array(count * 3);
     for (let i = 0; i < count; i += 1) {
-      const state = propagateState(records[i], date);
+      const state = propagateState(records[i], date, gmst);
       if (!state) {
         lat[i] = Number.NaN;
         lon[i] = Number.NaN;

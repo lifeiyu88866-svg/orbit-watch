@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { catalogToCsv, compareToCsv, planToCsv, screeningToCsv } from '../src/orbit/csv';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { catalogToCsv, compareToCsv, formatExportFilename, planToCsv, screeningToCsv, triggerFileDownload } from '../src/orbit/csv';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('plan CSV export', () => {
   it('writes header, ISO UTC times and escaped names', () => {
@@ -50,5 +55,44 @@ describe('catalog CSV export', () => {
     expect(lines[0]).toContain('regime');
     expect(lines[1]).toContain(',25544,');
     expect(lines[1].endsWith(',leo')).toBe(true);
+  });
+});
+
+describe('formatExportFilename', () => {
+  it('formats stamped text and csv filenames cleanly', () => {
+    expect(formatExportFilename('screening', 'txt', 25544, Date.parse('2027-01-02T03:04:05Z')))
+      .toBe('orbit-watch-screening-25544-2027-01-02-03-04-05.txt');
+    expect(formatExportFilename('plan', 'csv', 48274)).toBe('orbit-watch-plan-48274.csv');
+    expect(formatExportFilename('compare', 'csv')).toBe('orbit-watch-compare.csv');
+  });
+});
+
+describe('triggerFileDownload', () => {
+  it('delegates to blob download with exact MIME type, content, filename, and delayed revoke', async () => {
+    vi.useFakeTimers();
+    const created: Blob[] = [];
+    const revoked: string[] = [];
+    const anchor = { href: '', download: '', click: vi.fn() };
+    vi.stubGlobal('URL', {
+      createObjectURL: (blob: Blob) => {
+        created.push(blob);
+        return 'blob:csv-test';
+      },
+      revokeObjectURL: (url: string) => {
+        revoked.push(url);
+      },
+    });
+    vi.stubGlobal('document', { createElement: vi.fn(() => anchor) });
+    vi.stubGlobal('window', { setTimeout: globalThis.setTimeout.bind(globalThis) });
+
+    triggerFileDownload('a,b\n1,2\n', 'orbit-watch-catalog.csv', 'text/csv;charset=utf-8');
+
+    expect(created).toHaveLength(1);
+    expect(created[0].type).toBe('text/csv;charset=utf-8');
+    expect(await created[0].text()).toBe('a,b\n1,2\n');
+    expect(anchor.download).toBe('orbit-watch-catalog.csv');
+    expect(anchor.click).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
+    expect(revoked).toEqual(['blob:csv-test']);
   });
 });

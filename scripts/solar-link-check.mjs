@@ -31,7 +31,11 @@ async function open(url, locale, width, blocked = false) {
   }, blocked);
   await p.clock.setFixedTime(new Date('2026-12-14T09:02:00Z'));
   await p.goto(url, { waitUntil: 'domcontentloaded' });
-  await p.waitForFunction(() => document.querySelector('#solar-bodies button'));
+  if (new URL(url).hash.startsWith('#solar=')) {
+    await p.waitForFunction(() => document.querySelector('#solar-bodies button'));
+  } else {
+    await p.waitForSelector('#solar-open', { state: 'visible' });
+  }
   assert.deepEqual(await p.evaluate(() => window.writes), []);
   return p;
 }
@@ -86,6 +90,7 @@ async function check(root, local) {
   await p.locator('#share').tap();
   assert.deepEqual(await p.evaluate(() => window.writes), [root + legacy]);
   await p.locator('#solar-open').tap();
+  await p.waitForFunction(() => document.querySelector('#solar-bodies button'));
   assert(await p.locator('#solar-copy').isHidden());
   assert(await p.locator('#solar-png').isHidden());
   await p.locator('#solar-bodies [data-body="mars"]').tap();

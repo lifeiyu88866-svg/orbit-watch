@@ -91,4 +91,13 @@ export class ShellClient {
     this.busy = true;
     this.worker.postMessage({ type: 'propagate', timeMs });
   }
+
+  dispose(): void {
+    this.cancel();
+    this.worker?.terminate();
+    this.worker = null;
+    this.ready = false;
+    this.busy = false;
+    this.failed = true;
+  }
 }

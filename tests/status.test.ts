@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { elementFacts, formatElementBanner } from '../src/data/status';
+import { elementFacts, formatAge, formatElementBanner, headerPill } from '../src/data/status';
+import { ensureLanguage, translate, type Lang } from '../src/i18n';
 import { chooseFallback, classifyRegime, filterSatellites } from '../src/data/catalog';
 import type { SatEntry } from '../src/types';
 
@@ -60,6 +61,60 @@ describe('element status', () => {
     const banner = formatElementBanner(facts, 'en');
     expect(banner.level).toBe('warn');
     expect(banner.text).toContain('stale');
+  });
+
+  it('localizes status banner, headerPill, and ahead-of-clock age across all 8 locales with en fallback', async () => {
+    const langs: Lang[] = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
+    await Promise.all(langs.map((l) => ensureLanguage(l)));
+    const cached = elementFacts(
+      entry({ noradId: 25544, origin: 'cached', epochMs: now - 90 * 3_600_000 }),
+      now,
+      { liveError: 'HTTP 503', pendingLive: true },
+    );
+    const bundled = elementFacts(
+      entry({ noradId: 25544, origin: 'bundled', epochMs: now + 6 * 3_600_000 }),
+      now,
+      { pendingLive: false },
+    );
+    const live = elementFacts(
+      entry({ noradId: 25544, origin: 'live', epochMs: now - 2 * 3_600_000 }),
+      now,
+    );
+    const missing = elementFacts(null, now);
+    const enAge = formatAge(-6, 'en');
+    const enCached = formatElementBanner(cached, 'en').text;
+    const enPill = headerPill(cached, 'en', false).text;
+    const enMissing = headerPill(missing, 'en', false).text;
+    expect(formatAge(-6, 'xx' as Lang)).toBe(enAge);
+    expect(formatElementBanner(cached, 'xx' as Lang).text).toBe(enCached);
+    expect(headerPill(cached, 'xx' as Lang, false).text).toBe(enPill);
+    expect(headerPill(missing, 'xx' as Lang, false).text).toBe(enMissing);
+    for (const l of langs) {
+      expect(translate(l, 'elStatus').split('|').length, `${l}.elStatus slots`).toBe(16);
+      const outputs = [
+        formatAge(-6, l),
+        formatElementBanner(cached, l).text,
+        formatElementBanner(bundled, l).text,
+        formatElementBanner(live, l).text,
+        formatElementBanner(missing, l).text,
+        headerPill(cached, l, false).text,
+        headerPill(bundled, l, false).text,
+        headerPill(live, l, true).text,
+        headerPill(missing, l, false).text,
+      ];
+      for (const txt of outputs) {
+        expect(txt.trim().length).toBeGreaterThan(0);
+        expect(txt).not.toContain('。 ');
+        expect(txt).not.toMatch(/ {2}/);
+        if (l !== 'zh' && l !== 'ja') expect(txt).not.toMatch(/\p{Script=Han}/u);
+      }
+      if (l !== 'en') {
+        expect(outputs[0]).not.toBe(enAge);
+        expect(outputs[1]).not.toBe(enCached);
+        expect(outputs[5]).not.toBe(enPill);
+        expect(outputs[8]).not.toBe(enMissing);
+      }
+    }
   });
 
   it('prefers the fallback with the newer ISS epoch', () => {

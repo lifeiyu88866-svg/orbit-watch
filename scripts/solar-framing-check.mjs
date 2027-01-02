@@ -62,7 +62,7 @@ async function open(viewport, mobile, noContext = false, locale = 'en-US') {
   }, noContext);
   await p.goto(base.href, { waitUntil: 'domcontentloaded' });
   const wait = fn => p.waitForFunction(fn, null, { polling: 40 });
-  await wait(() => document.querySelector('#solar-bodies button'));
+  await wait(() => document.querySelector('#solar-open'));
   async function press(selector) {
     const el = p.locator(selector);
     if (!mobile) return el.evaluate(e => e.click());
@@ -80,6 +80,7 @@ async function open(viewport, mobile, noContext = false, locale = 'en-US') {
   }
   if (mobile) await press('#solar-open');
   else await p.locator('#solar-open').press('Enter');
+  await wait(() => document.querySelector('#solar-bodies button'));
   return { p, wait, press, frame, maps };
 }
 

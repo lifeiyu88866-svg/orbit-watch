@@ -1,3 +1,6 @@
+import type { Lang } from '../i18n';
+import { finiteLatLon, finiteNum } from '../orbit/geo';
+
 export interface GroundStation {
   id: number;
   name: string;
@@ -25,11 +28,9 @@ interface StationFile {
 
 const SOURCE = 'SatNOGS Network';
 const URL = 'https://network.satnogs.org/api/stations/?format=json';
+export const STATION_FETCH_TIMEOUT_MS = 12_000;
 
-export function describeStation(
-  station: GroundStation,
-  meta: { source: string; url: string; retrieved: string | null },
-): {
+export interface StationDetail {
   name: string;
   id: number;
   lat: number;
@@ -39,7 +40,12 @@ export function describeStation(
   source: string;
   url: string;
   retrieved: string | null;
-} {
+}
+
+export function describeStation(
+  station: GroundStation,
+  meta: { source: string; url: string; retrieved: string | null },
+): StationDetail {
   return {
     name: station.name || 'Unknown',
     id: station.id,
@@ -53,38 +59,63 @@ export function describeStation(
   };
 }
 
+const STATION_LABELS: Record<Lang, readonly [name: string, id: string, lat: string, lon: string, status: string]> = {
+  en: ['Name', 'ID', 'Latitude', 'Longitude', 'Status'],
+  zh: ['名称', 'ID', '纬度', '经度', '状态'],
+  ja: ['名前', 'ID', '緯度', '経度', '状態'],
+  ko: ['이름', 'ID', '위도', '경도', '상태'],
+  ru: ['Название', 'ID', 'Широта', 'Долгота', 'Статус'],
+  es: ['Nombre', 'ID', 'Latitud', 'Longitud', 'Estado'],
+  pt: ['Nome', 'ID', 'Latitude', 'Longitude', 'Estado'],
+  fr: ['Nom', 'ID', 'Latitude', 'Longitude', 'Statut'],
+};
+
+export function formatStationDetailFields(
+  detail: StationDetail,
+  formatUtc: (ms: number) => string,
+  lang: Lang = 'en',
+): {
+  title: string;
+  fields: ReadonlyArray<readonly [string, string]>;
+  sourceLine: string;
+} {
+  const [name, id, lat, lon, status] = STATION_LABELS[lang] ?? STATION_LABELS.en;
+  return {
+    title: detail.name,
+    fields: [
+      [name, detail.name],
+      [id, String(detail.id)],
+      [lat, detail.lat.toFixed(5)],
+      [lon, detail.lon.toFixed(5)],
+      [status, detail.status],
+    ],
+    sourceLine: `${detail.source} · ${detail.retrieved ? formatUtc(Date.parse(detail.retrieved)) : '—'} · ${detail.url}`,
+  };
+}
+
+export function formatStationRowLabel(station: Pick<GroundStation, 'name' | 'id' | 'status'>): string {
+  return `${station.name || 'Unknown'} · ${station.id} · ${station.status || 'Unknown'}`;
+}
+
 export function stationsFromRows(rows: unknown[]): GroundStation[] {
   const stations: GroundStation[] = [];
   for (const row of rows) {
-    if (Array.isArray(row)) {
-      const [id, name, lat, lon, alt, status] = row;
-      const latN = Number(lat);
-      const lonN = Number(lon);
-      if (!Number.isFinite(Number(id)) || !Number.isFinite(latN) || !Number.isFinite(lonN)) continue;
-      if (latN < -90 || latN > 90 || lonN < -180 || lonN > 180) continue;
-      stations.push({
-        id: Number(id),
-        name: typeof name === 'string' ? name : '',
-        lat: latN,
-        lon: lonN,
-        altM: typeof alt === 'number' ? alt : null,
-        status: typeof status === 'string' ? status : '',
-      });
-      continue;
-    }
-    if (!row || typeof row !== 'object') continue;
-    const record = row as { id?: unknown; name?: unknown; lat?: unknown; lng?: unknown; altitude?: unknown; status?: unknown };
-    const latN = Number(record.lat);
-    const lonN = Number(record.lng);
-    if (!Number.isFinite(Number(record.id)) || !Number.isFinite(latN) || !Number.isFinite(lonN)) continue;
-    if (latN < -90 || latN > 90 || lonN < -180 || lonN > 180) continue;
+    let id: unknown, name: unknown, lat: unknown, lon: unknown, alt: unknown, status: unknown;
+    if (Array.isArray(row)) [id, name, lat, lon, alt, status] = row;
+    else if (row && typeof row === 'object') {
+      const r = row as { id?: unknown; name?: unknown; lat?: unknown; lng?: unknown; altitude?: unknown; status?: unknown };
+      id = r.id; name = r.name; lat = r.lat; lon = r.lng; alt = r.altitude; status = r.status;
+    } else continue;
+    const idN = finiteNum(id);
+    const coords = finiteLatLon(lat, lon);
+    if (idN === null || !coords) continue;
     stations.push({
-      id: Number(record.id),
-      name: typeof record.name === 'string' ? record.name : '',
-      lat: latN,
-      lon: lonN,
-      altM: typeof record.altitude === 'number' ? record.altitude : null,
-      status: typeof record.status === 'string' ? record.status : '',
+      id: idN,
+      name: typeof name === 'string' ? name : '',
+      lat: coords[0],
+      lon: coords[1],
+      altM: typeof alt === 'number' && Number.isFinite(alt) ? alt : null,
+      status: typeof status === 'string' ? status : '',
     });
   }
   return stations;
@@ -97,7 +128,7 @@ async function readBundled(): Promise<StationLoad> {
   }
   const doc = (await response.json()) as StationFile;
   return {
-    stations: stationsFromRows(doc.stations ?? []),
+    stations: stationsFromRows(Array.isArray(doc.stations) ? doc.stations : []),
     origin: 'bundled',
     retrieved: doc.retrieved ?? null,
     source: doc.source ?? SOURCE,
@@ -106,9 +137,9 @@ async function readBundled(): Promise<StationLoad> {
   };
 }
 
-export async function loadStations(): Promise<StationLoad> {
+export async function loadStations(timeoutMs = STATION_FETCH_TIMEOUT_MS): Promise<StationLoad> {
   try {
-    const response = await fetch('/api/satnogs/api/stations/?format=json', { signal: AbortSignal.timeout(30000) });
+    const response = await fetch('/api/satnogs/api/stations/?format=json', { signal: AbortSignal.timeout(timeoutMs) });
     const contentType = response.headers.get('content-type') ?? '';
     if (response.ok && contentType.includes('json')) {
       const data: unknown = await response.json();

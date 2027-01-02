@@ -1,5 +1,6 @@
 import type { Lang } from '../i18n';
 import { skyPointXY, skySegments, type SkyTrack, type SkyTrackPoint } from '../orbit/sky';
+import { tonightLocalePack } from './tonight-i18n';
 
 export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1440;
@@ -19,6 +20,27 @@ const THEMES = {
   night:{ bg:'#160b09', panel:'#241412', edge:'#744539', ink:'#f6c1ac', sub:'#d3a08e', accent:'#ffa982', warn:'#f8c08c', dim:'#b98170' },
 } as const;
 
+export function cardLabels(lang: string) {
+  const { pack } = tonightLocalePack(lang);
+  const parts = pack.cardImageUi.split('|');
+  return {
+    locale: pack.locale,
+    title: parts[0],
+    cardinals: parts[1].split(' '),
+    lookUp: parts[2],
+    pathStart: parts[3],
+    highest: parts[4],
+    ends: parts[5],
+    pathEnd: parts[6],
+    elevation: parts[7],
+    legend: parts[8],
+    elements: parts[9],
+    stale: parts[10],
+    local: parts[11],
+    disclaimer: parts[12],
+  };
+}
+
 function ellipse(ctx: CanvasRenderingContext2D,x:number,y:number,r:number) {
   ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
 }
@@ -35,8 +57,7 @@ export function drawOfflineCard(canvas: HTMLCanvasElement, details: CardDetails,
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Card canvas is unavailable');
   const c=night?THEMES.night:THEMES.day;
-  const zh=details.lang==='zh';
-  const t=(cn:string,en:string)=>zh?cn:en;
+  const s=cardLabels(details.lang);
   const font='system-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif';
   const text=(s:string,x:number,y:number,size:number,color:string,max?:number,weight=550,align:CanvasTextAlign='left')=>{
     ctx.font=`${weight} ${size}px ${font}`;ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='alphabetic';
@@ -57,7 +78,7 @@ export function drawOfflineCard(canvas: HTMLCanvasElement, details: CardDetails,
   ctx.fillStyle=c.bg;ctx.fillRect(0,0,CARD_WIDTH,CARD_HEIGHT);
   ctx.fillStyle=c.accent;ctx.fillRect(58,56,61,5);
   text('ORBIT WATCH  /  OFFLINE CARD',137,67,25,c.accent);
-  text(t('卫星观测卡','Satellite field card'),58,153,68,c.ink,964,730);
+  text(s.title,58,153,68,c.ink,964,730);
   text(details.title,60,220,44,c.ink,957,670);
   text(`${details.publicSite}  ·  ${details.timeZone}`,60,271,30,c.sub,960);
 
@@ -71,7 +92,7 @@ export function drawOfflineCard(canvas: HTMLCanvasElement, details: CardDetails,
     ctx.setLineDash(alt===10?[3,6]:[]);ctx.stroke();ctx.setLineDash([]);
     if(alt===30||alt===60)text(`${alt}°`,cx+10,cy-r*(1-alt/90)-8,26,c.sub);
   }
-  const letters=t('北 东 南 西','N E S W').split(' ');
+  const letters=s.cardinals;
   for(let i=0;i<4;i++){
     const edge=skyPointXY(i*90,0,cx,cy,r);
     line(cx,cy,edge.x,edge.y,c.edge);
@@ -119,17 +140,17 @@ export function drawOfflineCard(canvas: HTMLCanvasElement, details: CardDetails,
   };
   stage.forEach((p,i)=>marker(i,p.x,p.y));
 
-  const date = new Intl.DateTimeFormat(zh?'zh-CN':'en-GB', {
+  const date = new Intl.DateTimeFormat(s.locale, {
     timeZone:details.timeZone,month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',
   });
-  const utc = new Intl.DateTimeFormat(zh?'zh-CN':'en-GB', {
+  const utc = new Intl.DateTimeFormat(s.locale, {
     timeZone:'UTC',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',
   });
   const markers = [details.track.start,details.track.peak,details.track.end];
   const labels = [
-    details.track.startsAtThreshold?t('开始找','Look up'):t('图示开始','Path start'),
-    t('最高点','Highest'),
-    details.track.endsAtThreshold?t('结束','Ends'):t('图示结束','Path end'),
+    details.track.startsAtThreshold?s.lookUp:s.pathStart,
+    s.highest,
+    details.track.endsAtThreshold?s.ends:s.pathEnd,
   ];
   for (const [i,p] of markers.entries()) {
     const y=1023+i*80;
@@ -138,10 +159,10 @@ export function drawOfflineCard(canvas: HTMLCanvasElement, details: CardDetails,
     text(labels[i],115,y+44,32,c.ink,163,720);
     text(date.format(p.tMs),288,y+44,30,c.ink,301,660);
     text(details.direction(p.azDeg),604,y+44,30,c.sub,223,620);
-    text(t('仰角','el.')+` ${Math.round(p.elDeg)}°`,1000,y+44,30,c.ink,169,660,'right');
+    text(`${s.elevation} ${Math.round(p.elDeg)}°`,1000,y+44,30,c.ink,169,660,'right');
   }
-  text(t('北上东右 · 圆心是头顶 · 实线表示卫星受光且当地较暗。','North up, east right, center overhead. Solid = favorable lighting.'),56,1303,25,c.sub,968);
+  text(s.legend,56,1303,25,c.sub,968);
   const stale = details.exportedMs - details.epochMs > 72 * 3_600_000;
-  text(`${t('轨道根数：','Elements: ')}${utc.format(details.epochMs)} UTC  ·  ${stale?t('数据较旧，仅供参考','Older data · approximate'):t('按观测地点的当地时间','Times local to the observing site')}`,56,1344,23,stale?c.warn:c.sub,968);
-  text(t('这张图是预测快照，不会自动更新；云层和遮挡会影响观测。','Prediction snapshot; this image does not update. Clouds and obstacles matter.'),56,1385,24,c.warn,968,620);
+  text(`${s.elements}${utc.format(details.epochMs)} UTC  ·  ${stale?s.stale:s.local}`,56,1344,23,stale?c.warn:c.sub,968);
+  text(s.disclaimer,56,1385,24,c.warn,968,620);
 }

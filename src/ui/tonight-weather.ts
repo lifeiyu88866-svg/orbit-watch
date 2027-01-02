@@ -3,6 +3,16 @@ import {
   type CloudCity, type CloudForecast,
 } from '../data/cloud-forecast';
 import type { Lang } from '../i18n';
+import { tonightLocalePack } from './tonight-i18n';
+
+export function tonightWeatherLabels(lang: string) {
+  const { pack } = tonightLocalePack(lang);
+  const p = pack.weatherUi.split('|');
+  return {
+    locale: pack.locale,
+    checking: p[0], check: p[1], noCity: p[2], loading: p[3], unavailable: p[4], checked: p[5], privacy: p[6],
+  };
+}
 
 export interface ForecastCity extends CloudCity { tz: string }
 interface Hooks {
@@ -18,7 +28,6 @@ export function mountTonightWeather(hooks: Hooks) {
   const source = document.getElementById('tonight-cloud-source') as HTMLAnchorElement;
   source.href = CLOUD_SOURCE;
   const cache = new Map<string, CloudForecast>();
-  const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;
   let active: AbortController | null = null;
   let pendingKey: string | null = null;
   let failureKey: string | null = null;
@@ -38,21 +47,23 @@ export function mountTonightWeather(hooks: Hooks) {
     const city = hooks.city();
     const key = city ? cloudCityKey(city) : null;
     if (pendingKey && pendingKey !== key) cancel();
+    const s = tonightWeatherLabels(hooks.language());
     const forecast = forecastFor(city);
-    button.disabled = !city || !!active;
-    button.textContent = active ? t('正在查询…', 'Checking…') : t('查云量预报', 'Check cloud forecast');
+    button.disabled = !city;
+    button.setAttribute('aria-disabled', String(!!active));
+    button.textContent = active ? s.checking : s.check;
     source.textContent = 'Open-Meteo';
     panel.dataset.state = active ? 'loading' : key && failureKey === key ? 'error' : forecast ? 'ready' : 'idle';
     panel.setAttribute('aria-busy', String(!!active));
-    if (!city) status.textContent = t('选一座城市后可查。不会使用设备定位。', 'Choose a city to check clouds. Device location is not used.');
-    else if (active) status.textContent = t('正在获取所选城市的逐小时预报。', 'Fetching hourly cloud estimates for the selected city.');
-    else if (failureKey === key) status.textContent = t('云量预报暂不可用，仍可看过境。', 'Cloud estimates are unavailable. Pass predictions still work.');
+    if (!city) status.textContent = s.noCity;
+    else if (active) status.textContent = s.loading;
+    else if (failureKey === key) status.textContent = s.unavailable;
     else if (forecast) {
-      const time = new Intl.DateTimeFormat(t('zh-CN','en-GB'), {
+      const time = new Intl.DateTimeFormat(s.locale, {
         timeZone: city.tz, hourCycle:'h23', hour:'2-digit', minute:'2-digit',
       }).format(forecast.receivedMs);
-      status.textContent = t(`当地时间 ${time} 查询 · 逐小时预报，非实况。`, `Checked at ${time} local · hourly estimate, not live conditions.`);
-    } else status.textContent = t('只发送所选城市的约略坐标，不发送设备定位。', 'Sends only the selected city’s approximate coordinates, not device location.');
+      status.textContent = s.checked.replace('{time}', time);
+    } else status.textContent = s.privacy;
   }
 
   button.addEventListener('click', async () => {

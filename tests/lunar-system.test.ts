@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { EARTH_RADIUS_KM, type SceneVec } from '../src/orbit/geo';
-import { lunarFrameRotation, lunarOrbitAt, lunarSystemAt } from '../src/orbit/lunar-system';
+import { ensureLanguage, LANGS } from '../src/i18n';
+import type { Lang } from '../src/i18n';
+import {
+  formatApolloLocationCopy,
+  formatApolloSiteLabel,
+  formatLunarNoteCopy,
+  formatLunarReadoutCopy,
+  getLunarCopy,
+  lunarFrameRotation,
+  lunarOrbitAt,
+  lunarPhaseIndex,
+  lunarSystemAt,
+} from '../src/orbit/lunar-system';
 
 const length = (v: SceneVec) => Math.hypot(v.x, v.y, v.z);
 const dot = (a: SceneVec, b: SceneVec) => a.x * b.x + a.y * b.y + a.z * b.z;
@@ -74,5 +86,59 @@ describe('Earth–Moon ephemeris', () => {
   it('rejects unusable dates and bad orbit sample counts', () => {
     expect(() => lunarSystemAt(new Date(NaN))).toThrow(RangeError);
     expect(() => lunarOrbitAt(date, 0)).toThrow(RangeError);
+  });
+
+  it('formats lunar UI copy across all 8 locales with no leaks, double spaces, or Chinese residue', async () => {
+    await Promise.all(LANGS.map((code) => ensureLanguage(code)));
+    const sample = { elongationDeg: 180, moonDistanceKm: 384400.4, illumination: 0.996 };
+    const han = /[\u4e00-\u9fff]/;
+    expect(lunarPhaseIndex(0)).toBe(0);
+    expect(lunarPhaseIndex(180)).toBe(4);
+    expect(lunarPhaseIndex(359)).toBe(0);
+    expect(lunarPhaseIndex(-90)).toBe(6);
+    const unknown = 'xx' as unknown as Lang;
+    expect(getLunarCopy(unknown)).toEqual(getLunarCopy('en'));
+    expect(formatApolloLocationCopy(undefined, unknown)).toBe(formatApolloLocationCopy(undefined, 'en'));
+    expect(formatLunarNoteCopy('pair', false, unknown)).toBe(formatLunarNoteCopy('pair', false, 'en'));
+    expect(formatLunarReadoutCopy(sample, unknown)).toEqual(formatLunarReadoutCopy(sample, 'en'));
+    for (const lang of LANGS) {
+      const copy = getLunarCopy(lang);
+      expect(copy.phases).toHaveLength(8);
+      const texts = [
+        copy.systemTitle, copy.sites, copy.back, copy.source, copy.exit,
+        copy.pair, copy.orbit, copy.moon, copy.earlier, copy.later,
+        formatApolloSiteLabel(11, lang),
+        formatApolloLocationCopy(undefined, lang),
+        formatApolloLocationCopy([11, 0.67416, 23.47314], lang),
+        formatLunarNoteCopy('pair', false, lang),
+        formatLunarNoteCopy('moon', false, lang),
+        formatLunarReadoutCopy(sample, lang).readout,
+        formatLunarReadoutCopy(sample, lang).compact,
+      ];
+      for (const value of texts) {
+        expect(value.trim().length, `${lang} non-empty`).toBeGreaterThan(0);
+        expect(value, `${lang} double space`).not.toMatch(/ {2}/);
+        expect(value, `${lang} leak`).not.toMatch(/undefined|NaN|\[object |\{[a-z]+\}/);
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(value, `${lang} unexpected Han`).not.toMatch(han);
+        }
+      }
+      if (lang !== 'en') {
+        expect(copy.systemTitle, `${lang}.systemTitle`).not.toBe(getLunarCopy('en').systemTitle);
+        expect(copy.pair, `${lang}.pair`).not.toBe(getLunarCopy('en').pair);
+        expect(copy.moon, `${lang}.moon`).not.toBe(getLunarCopy('en').moon);
+        expect(copy.earlier, `${lang}.earlier`).not.toBe(getLunarCopy('en').earlier);
+        expect(copy.later, `${lang}.later`).not.toBe(getLunarCopy('en').later);
+        expect(copy.source, `${lang}.source`).not.toBe(getLunarCopy('en').source);
+        if (lang !== 'fr') expect(copy.exit, `${lang}.exit`).not.toBe(getLunarCopy('en').exit);
+      }
+    }
+    expect(formatLunarNoteCopy('pair', false, 'zh')).toContain('。切换至「月球近景」');
+    expect(formatLunarNoteCopy('pair', false, 'zh')).not.toContain('。 切换至');
+    expect(formatLunarNoteCopy('moon', false, 'zh')).not.toContain('阿波罗着陆点');
+    expect(formatLunarNoteCopy('pair', true, 'en')).not.toContain('Apollo sites');
+    expect(formatApolloLocationCopy([12, -3.0128, -23.4219], 'en')).toBe('Apollo 12 · 3.0128°S 23.4219°W');
+    expect(formatApolloLocationCopy([11, 0.67416, 23.47314], 'zh')).toBe('阿波罗11 · 0.67416°N 23.47314°E');
+    expect(formatLunarReadoutCopy(sample, 'zh').readout).toContain('满月');
   });
 });

@@ -1,3 +1,6 @@
+import { formatUtc } from '../data/status';
+import { formatNumber } from '../ui/format';
+
 export interface OrbitSnapshot {
   id: number;
   name: string;
@@ -38,4 +41,19 @@ export function compareOrbits(rows: OrbitSnapshot[]): { rows: OrbitSnapshot[]; p
     }
   }
   return { rows, pairs };
+}
+
+export function formatCompareReport(
+  rows: readonly OrbitSnapshot[],
+  pairs: readonly OrbitPair[],
+): string {
+  const lines = rows.map(
+    (row) =>
+      `${row.name} · ${row.id} · ${row.origin} · epoch ${formatUtc(row.epochMs)} · inc ${formatNumber(row.inclinationDeg, 2)}° · period ${formatNumber(row.periodMin, 2)} min · alt ${row.altKm == null ? '—' : `${formatNumber(row.altKm, 1)} km`}`,
+  );
+  const diffs = pairs.map(
+    (pair) =>
+      `${pair.aId} − ${pair.bId}: Δinc ${formatNumber(pair.dInclinationDeg, 2)}° · Δperiod ${formatNumber(pair.dPeriodMin, 2)} min · Δalt ${pair.dAltKm == null ? '—' : `${formatNumber(pair.dAltKm, 1)} km`}`,
+  );
+  return [...lines, ...diffs].join('\n');
 }

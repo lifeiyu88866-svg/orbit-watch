@@ -57,3 +57,21 @@ it('ignores a late result after reopening and runs only the newest visible reque
   w.finish(400);
   expect(w.received).toEqual([400]);
 });
+
+it('terminates the worker and ignores further work on dispose()', () => {
+  const terminate = vi.fn();
+  const postMessage = vi.fn();
+  vi.stubGlobal('Worker', class {
+    onmessage!: (event: { data: object }) => void;
+    terminate = terminate;
+    postMessage = postMessage;
+  });
+  const client = new ShellClient();
+  expect(client.available).toBe(true);
+  client.dispose();
+  expect(terminate).toHaveBeenCalledTimes(1);
+  expect(client.available).toBe(false);
+  client.init([]);
+  client.request(500);
+  expect(postMessage).not.toHaveBeenCalled();
+});

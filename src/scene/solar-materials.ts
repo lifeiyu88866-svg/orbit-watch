@@ -76,23 +76,30 @@ export function makeEarthClouds(map: THREE.Texture, sun: THREE.Vector3): THREE.S
 
 export function makeSolarPhotosphere(map: THREE.Texture | null): THREE.MeshBasicMaterial {
   const material = new THREE.MeshBasicMaterial({ map, color: map ? 0xffffff : 0xffbb45 });
+  const solarTime = { value: 0 };
+  material.userData.solarTime = solarTime;
   material.onBeforeCompile = (shader) => {
-    shader.vertexShader = 'varying float solarMu;\n' + shader.vertexShader.replace('#include <project_vertex>', /* glsl */ `
+    shader.uniforms.solarTime = solarTime;
+    shader.vertexShader = 'varying float solarMu;\nvarying vec3 solarDir;\n' + shader.vertexShader.replace('#include <project_vertex>', /* glsl */ `
       #include <project_vertex>
       solarMu = dot(normalize(normalMatrix * normal), normalize(-mvPosition.xyz));
+      solarDir = normalize(position);
     `);
-    shader.fragmentShader = 'varying float solarMu;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
+    shader.fragmentShader = 'uniform float solarTime;\nvarying float solarMu;\nvarying vec3 solarDir;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
       float mu = clamp(solarMu, 0.0, 1.0);
       // The archive below shows measured intensity; this palette is only
       // for the rotatable, illustrative photosphere.
       float radiance = dot(outgoingLight, vec3(.40, .53, .07));
+      float cell = sin(solarDir.x * 26.0 + solarTime * 0.85) * cos(solarDir.y * 23.0 - solarTime * 0.65)
+                 + 0.5 * sin(solarDir.z * 38.0 - solarTime * 1.1 + solarDir.x * 14.0);
+      radiance *= 0.96 + 0.045 * cell;
       vec3 thermal = mix(vec3(.80, .42, .17), vec3(1.22, .99, .68), smoothstep(.12, .72, radiance));
       float limb = .43 + .57 * pow(mu, .63);
       outgoingLight = thermal * radiance * 1.48 * limb;
       #include <opaque_fragment>
     `);
   };
-  material.customProgramCacheKey = () => 'solar-photosphere-v1';
+  material.customProgramCacheKey = () => 'solar-photosphere-v2';
   return material;
 }
 

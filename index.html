@@ -4,12 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>全球太空态势中心 · ORBIT WATCH 2.5</title>
+    <meta name="description" content="3D satellite tracking with SGP4 propagation of CelesTrak orbital elements, solar system atlas, and tonight's sky guide." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#041018" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="apple-touch-icon" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
   </head>
   <body>
     <div id="app">
@@ -31,12 +32,12 @@
         <button id="status-pill" class="pill warn" type="button">LOADING</button>
         <div class="top-actions">
           <button id="refresh" class="ghost" type="button"><span data-i18n="refresh">Refresh elements</span><span data-i18n="refreshShort"></span></button>
-          <button id="console-btn" class="ghost" type="button" data-i18n="console">Console</button>
+          <button id="console-btn" class="ghost" type="button" data-i18n="console" aria-expanded="false" aria-controls="console-panel">Console</button>
           <details id="top-more">
             <summary class="ghost" data-i18n="more">More</summary>
             <div id="top-panel">
               <div id="display-actions">
-                <button id="quality-toggle" class="ghost" type="button">4K</button>
+                <button id="quality-toggle" class="ghost" type="button" aria-pressed="false">4K</button>
                 <button id="theme-toggle" class="ghost" type="button" data-i18n="themeGlass">Glass</button>
                 <button id="fullscreen" class="ghost" type="button" data-i18n="fullscreen">Fullscreen</button>
               </div>
@@ -77,12 +78,12 @@
 
       <aside id="left">
         <div class="search-row">
-          <input id="search" type="search" data-i18n-placeholder="searchPh" placeholder="Search name or NORAD" autocomplete="off" />
+          <input id="search" type="search" data-i18n-placeholder="searchPh" placeholder="Search name or NORAD" aria-label="Search name or NORAD" autocomplete="off" />
           <button id="search-remote" class="ghost" type="button" data-i18n="searchRemote">Search CelesTrak</button>
         </div>
         <div class="range-row">
-          <label><span data-i18n="altRange">Alt km</span> <input id="alt-min" type="number" min="0" placeholder="min" />–<input id="alt-max" type="number" min="0" placeholder="max" /></label>
-          <label><span data-i18n="incRange">Inc °</span> <input id="inc-min" type="number" min="0" max="180" placeholder="min" />–<input id="inc-max" type="number" min="0" max="180" placeholder="max" /></label>
+          <label><span data-i18n="altRange">Alt km</span> <input id="alt-min" type="number" min="0" placeholder="min" aria-label="Alt km min" />–<input id="alt-max" type="number" min="0" placeholder="max" aria-label="Alt km max" /></label>
+          <label><span data-i18n="incRange">Inc °</span> <input id="inc-min" type="number" min="0" max="180" placeholder="min" aria-label="Inc ° min" />–<input id="inc-max" type="number" min="0" max="180" placeholder="max" aria-label="Inc ° max" /></label>
         </div>
         <div id="groups" class="groups"></div>
         <label class="watch-row"><span data-i18n="sortBy">Sort</span>
@@ -117,7 +118,7 @@
           </div>
         </div>
         <div class="load-row">
-          <select id="add-group">
+          <select id="add-group" aria-label="Load group">
             <option value="">Load group…</option>
           </select>
         </div>
@@ -133,14 +134,14 @@
           <div id="view-bar">
             <button id="tonight-open" class="ghost tonight-open" type="button" aria-haspopup="dialog" aria-controls="tonight-dialog">Tonight’s sky</button>
             <button id="observe-shortcut" class="ghost" type="button" aria-haspopup="dialog" aria-controls="observe-dialog">Observing list</button>
-            <button id="view-globe" class="ghost on" type="button" data-i18n="viewGlobe">Globe</button>
+            <button id="view-globe" class="ghost on" type="button" data-i18n="viewGlobe" aria-pressed="true">Globe</button>
             <button id="surface-open" class="ghost surface-open" type="button" aria-haspopup="dialog" aria-controls="surface-dialog">Street imagery</button>
             <button id="solar-open" class="ghost solar-open" type="button" aria-haspopup="dialog" aria-controls="solar-dialog">Solar system</button>
-            <button id="view-distro" class="ghost" type="button" data-i18n="viewDistro">Distribution</button>
-            <button id="view-density" class="ghost" type="button" data-i18n="density">Density</button>
-            <button id="view-track" class="ghost" type="button" data-i18n="groundTrack">Ground track</button>
-            <button id="toggle-starlink" class="ghost" type="button" data-i18n="starlink">Starlink</button>
-            <button id="toggle-stations" class="ghost" type="button" data-i18n="stations">Stations</button>
+            <button id="view-distro" class="ghost" type="button" data-i18n="viewDistro" aria-pressed="false">Distribution</button>
+            <button id="view-density" class="ghost" type="button" data-i18n="density" aria-pressed="false">Density</button>
+            <button id="view-track" class="ghost" type="button" data-i18n="groundTrack" aria-pressed="false">Ground track</button>
+            <button id="toggle-starlink" class="ghost" type="button" data-i18n="starlink" aria-pressed="false">Starlink</button>
+            <button id="toggle-stations" class="ghost" type="button" data-i18n="stations" aria-pressed="false">Stations</button>
           </div>
           <button id="view-next" type="button" aria-controls="view-bar" hidden></button>
         </div>
@@ -171,18 +172,18 @@
         <div id="console-panel" class="console-panel" hidden>
           <div class="station-card-head">
             <h3 data-i18n="console">Console</h3>
-            <button id="console-close" type="button">Close</button>
+            <button id="console-close" type="button" data-i18n="close">Close</button>
           </div>
           <div id="console-options"></div>
         </div>
         <div id="station-card" class="station-card" hidden>
           <div class="station-card-head">
             <h3 id="station-title">Station</h3>
-            <button id="station-close" type="button">Close</button>
+            <button id="station-close" type="button" aria-label="Close">Close</button>
           </div>
           <dl id="station-body"></dl>
           <p id="station-source" class="note"></p>
-          <input id="station-filter" type="search" placeholder="Find a station" />
+          <input id="station-filter" type="search" placeholder="Find a station" aria-label="Find a station" />
           <div id="station-results"></div>
         </div>
         <div id="hud">
@@ -231,7 +232,7 @@
           <h2 data-i18n="passTitle">Pass prediction</h2>
           <button id="tonight-current" class="ghost tonight-open" type="button" aria-haspopup="dialog" aria-controls="tonight-dialog">Tonight for this satellite</button>
           <div class="city-box">
-            <input id="city-input" type="text" data-i18n-placeholder="cityPh" placeholder="City, e.g. 北京 / Shanghai / Singapore" autocomplete="off" />
+            <input id="city-input" type="text" data-i18n-placeholder="cityPh" placeholder="City, e.g. 北京 / Shanghai / Singapore" aria-label="City, e.g. 北京 / Shanghai / Singapore" autocomplete="off" />
             <button id="city-go" type="button" data-i18n="resolve">Resolve</button>
             <ul id="city-suggest" hidden></ul>
           </div>
@@ -264,7 +265,7 @@
           <div class="coord-row">
             <input id="coord-lat" type="number" required min="-90" max="90" step="0.0001" placeholder="lat" />
             <input id="coord-lon" type="number" required min="-180" max="180" step="0.0001" placeholder="lon" />
-            <input id="coord-h" type="number" step="1" value="0" placeholder="m" />
+            <input id="coord-h" type="number" step="1" value="0" placeholder="m" aria-label="Height m" />
             <button id="coord-go" class="ghost" type="button" data-i18n="useCoords">Use coordinates</button>
             <button id="geo-go" class="ghost" type="button" data-i18n="useLocation">Use my location</button>
           </div>
@@ -361,7 +362,7 @@
         <button id="now" type="button" data-i18n="now">Now</button>
         <button id="share" type="button" data-i18n="share">Copy link</button>
         <button id="snapshot" type="button" data-i18n="snapshot">Save PNG</button>
-        <button id="help-btn" type="button" aria-label="keyboard shortcuts">?</button>
+        <button id="help-btn" type="button" aria-label="keyboard shortcuts" aria-expanded="false" aria-controls="help-overlay">?</button>
         <label class="spin"><input id="auto-rotate" type="checkbox" autocomplete="off" aria-keyshortcuts="O" /> <span data-i18n="autoRotate">Auto-rotate view</span></label>
         <div class="clock">
           <div id="clock" class="num">—</div>
@@ -428,7 +429,7 @@
         </div>
         <div id="tonight-weather" class="tonight-weather">
           <button id="tonight-cloud-go" class="ghost" type="button" disabled>Check cloud forecast</button>
-          <div><p id="tonight-cloud-status" role="status"></p><a id="tonight-cloud-source" target="_blank" rel="noopener">Open-Meteo</a></div>
+          <div><p id="tonight-cloud-status" role="status"></p><a id="tonight-cloud-source" target="_blank" rel="noopener noreferrer">Open-Meteo</a></div>
         </div>
         <p id="tonight-place"></p>
         <p id="tonight-status" role="status"></p>
@@ -522,6 +523,7 @@
           </select></label>
           <button id="solar-top-view" class="ghost" type="button">Top view</button>
           <button id="solar-reset-view" class="ghost" type="button">Reset view</button>
+          <button id="solar-cosmic" class="ghost" type="button" aria-pressed="false" aria-controls="solar-cosmic-panel">Cosmic scale</button>
           <label id="solar-stars-control" hidden><input id="solar-stars" type="checkbox" checked /><span id="solar-stars-label"></span></label>
           <div id="solar-filter">
             <input id="solar-query" type="text" role="searchbox" inputmode="search" autocomplete="off" spellcheck="false">
@@ -536,6 +538,7 @@
         <div id="solar-copy-status" role="status"></div>
         <input id="solar-link" type="text" readonly hidden aria-describedby="solar-copy-status" />
         <div id="solar-empty" role="status"></div>
+        <section id="solar-cosmic-panel" hidden></section>
         <div id="solar-bodies" class="solar-bodies" role="group" aria-label="Solar system bodies"></div>
         <div id="solar-belt" role="group" hidden>
           <label><input id="solar-dust" type="checkbox" checked /><span id="solar-belt-label"></span></label>
@@ -605,7 +608,7 @@
             <div id="solar-observation-details" class="solar-observation-details" hidden>
               <strong id="solar-observation-instrument"></strong>
               <span id="solar-observation-date"></span>
-              <a id="solar-observation-credit" target="_blank" rel="noopener">NASA/SDO</a>
+              <a id="solar-observation-credit" target="_blank" rel="noopener noreferrer">NASA/SDO</a>
             </div>
             <dl id="solar-metrics" class="solar-metrics">
               <div><dt id="solar-diameter-title">Equatorial diameter</dt><dd id="solar-diameter"></dd></div>
@@ -734,21 +737,21 @@
           </form>
         </div>
         <footer id="solar-credit">
-          <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope / INOVE</a> ·
-          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> ·
-          <a href="https://ssd.jpl.nasa.gov/planets/phys_par.html" target="_blank" rel="noopener">NASA/JPL</a> ·
-          <a href="https://github.com/cosinekitty/astronomy" target="_blank" rel="noopener">Astronomy Engine</a>
-          <span id="solar-ceres-credit" hidden> · <a href="https://sbn.psi.edu/pds/resource/dawn/dwncfcmosaics.html" target="_blank" rel="noopener">Ceres · NASA PDS / Dawn FC2 · DLR · Roatsch et al.</a></span>
-          <span id="solar-europa-credit" hidden> · <a href="https://planetarynames.wr.usgs.gov/Page/Images" target="_blank" rel="noopener">Europa · USGS Astrogeology / IAU Gazetteer</a></span>
-          <span id="solar-io-credit" hidden> · <a href="https://planetarynames.wr.usgs.gov/Page/Images" target="_blank" rel="noopener">Io · USGS Astrogeology / IAU Gazetteer</a></span>
-          <span id="solar-callisto-credit" hidden> · <a href="https://planetarynames.wr.usgs.gov/Page/Images" target="_blank" rel="noopener">Callisto · USGS Astrogeology / IAU Gazetteer</a></span>
-          <span id="solar-ganymede-credit" hidden> · <a href="https://planetarynames.wr.usgs.gov/Page/Images" target="_blank" rel="noopener">Ganymede · USGS Astrogeology / IAU Gazetteer</a></span>
-          <span id="solar-miranda-credit" hidden> · <a href="https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/miranda_I-1920_300dpi.pdf" target="_blank" rel="noopener">Miranda · Voyager 2 · NASA/JPL · USGS I-1920</a></span>
-          <span id="solar-triton-credit" hidden> · <a href="https://science.nasa.gov/photojournal/map-of-triton/" target="_blank" rel="noopener">Triton · NASA/JPL-Caltech/Lunar &amp; Planetary Institute · PIA18668</a></span>
-          <span id="solar-charon-credit" hidden> · <a href="https://science.nasa.gov/photojournal/charons-surface-in-detail/" target="_blank" rel="noopener">Charon · NASA / JHUAPL / SwRI · PIA21860</a></span>
-          <span id="solar-pluto-credit" hidden> · <a href="https://science.nasa.gov/photojournal/plutos-surface-in-detail/" target="_blank" rel="noopener">Pluto · New Horizons · NASA / JHUAPL / SwRI / LPI · PIA21861</a></span>
-          <span id="solar-vesta-credit" hidden> · <a href="https://sbn.psi.edu/pds/resource/dawn/dwnvfcmosaics.html" target="_blank" rel="noopener">Vesta · NASA PDS / Dawn FC2 · DLR · Roatsch et al.</a></span>
-          <span id="solar-ring-credit" hidden> · <a href="https://pds-rings.seti.org/voyager/pps/profiles.html" target="_blank" rel="noopener">NASA PDS / Voyager 2 PPS</a></span>
+          <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener noreferrer">Solar System Scope / INOVE</a> ·
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> ·
+          <a href="https://ssd.jpl.nasa.gov/planets/phys_par.html" target="_blank" rel="noopener noreferrer">NASA/JPL</a> ·
+          <a href="https://github.com/cosinekitty/astronomy" target="_blank" rel="noopener noreferrer">Astronomy Engine</a>
+          <span id="solar-ceres-credit" hidden> · <a href="https://sbn.psi.edu/pds/resource/dawn/dwncfcmosaics.html" target="_blank" rel="noopener noreferrer">Ceres · NASA PDS / Dawn FC2 · DLR · Roatsch et al.</a></span>
+          <span id="solar-europa-credit" hidden> · <a href="https://planetarynames.wr.usgs.gov/Page/Images" target="_blank" rel="noopener noreferrer">Europa · USGS Astrogeology / IAU Gazetteer</a></span>
+          <span id="solar-io-credit" hidden> · <a href="https://planetarynames.wr.usgs.gov/Page/Images" target="_blank" rel="noopener noreferrer">Io · USGS Astrogeology / IAU Gazetteer</a></span>
+          <span id="solar-callisto-credit" hidden> · <a href="https://planetarynames.wr.usgs.gov/Page/Images" target="_blank" rel="noopener noreferrer">Callisto · USGS Astrogeology / IAU Gazetteer</a></span>
+          <span id="solar-ganymede-credit" hidden> · <a href="https://planetarynames.wr.usgs.gov/Page/Images" target="_blank" rel="noopener noreferrer">Ganymede · USGS Astrogeology / IAU Gazetteer</a></span>
+          <span id="solar-miranda-credit" hidden> · <a href="https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/miranda_I-1920_300dpi.pdf" target="_blank" rel="noopener noreferrer">Miranda · Voyager 2 · NASA/JPL · USGS I-1920</a></span>
+          <span id="solar-triton-credit" hidden> · <a href="https://science.nasa.gov/photojournal/map-of-triton/" target="_blank" rel="noopener noreferrer">Triton · NASA/JPL-Caltech/Lunar &amp; Planetary Institute · PIA18668</a></span>
+          <span id="solar-charon-credit" hidden> · <a href="https://science.nasa.gov/photojournal/charons-surface-in-detail/" target="_blank" rel="noopener noreferrer">Charon · NASA / JHUAPL / SwRI · PIA21860</a></span>
+          <span id="solar-pluto-credit" hidden> · <a href="https://science.nasa.gov/photojournal/plutos-surface-in-detail/" target="_blank" rel="noopener noreferrer">Pluto · New Horizons · NASA / JHUAPL / SwRI / LPI · PIA21861</a></span>
+          <span id="solar-vesta-credit" hidden> · <a href="https://sbn.psi.edu/pds/resource/dawn/dwnvfcmosaics.html" target="_blank" rel="noopener noreferrer">Vesta · NASA PDS / Dawn FC2 · DLR · Roatsch et al.</a></span>
+          <span id="solar-ring-credit" hidden> · <a href="https://pds-rings.seti.org/voyager/pps/profiles.html" target="_blank" rel="noopener noreferrer">NASA PDS / Voyager 2 PPS</a></span>
         </footer>
       </dialog>
       <dialog id="surface-dialog" aria-labelledby="surface-title" aria-describedby="surface-credit">
@@ -791,6 +794,7 @@
             <button class="ghost" id="models-front" type="button">Front</button>
             <button class="ghost" id="models-top" type="button">Top</button>
             <button class="ghost" id="models-side" type="button">Side</button>
+            <button class="ghost" id="models-closeup" type="button">Close-up</button>
             <button class="ghost" id="models-reset" type="button">Reset view</button>
           </div>
           <p id="models-help"></p>

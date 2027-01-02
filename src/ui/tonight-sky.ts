@@ -1,9 +1,29 @@
 import type { Lang } from '../i18n';
 import { skyPointXY, skySegments, type SkyTrack, type SkyTrackPoint } from '../orbit/sky';
+import { tonightLocalePack } from './tonight-i18n';
 
 type Coordinates = { x: number; y: number };
 const ns = 'http://www.w3.org/2000/svg';
 const centre = 140, radius = 113;
+
+export function skyFigureLabels(lang: string) {
+  const { lang: resolved, pack } = tonightLocalePack(lang);
+  const p = pack.skyUi.split('|');
+  const sep = resolved === 'zh' || resolved === 'ja' ? '' : ' ';
+  return {
+    ariaLabel: p[0],
+    cardinals: p[1].split(' '),
+    arrowKey: `${p[2]}${sep}${p[4]}`,
+    circleKey: `${p[3]}${sep}${p[4]}`,
+    elevation: p[5],
+    rises: p[6],
+    chartStart: p[7],
+    highest: p[8],
+    drops: p[9],
+    chartEnd: p[10],
+    legend: p[11],
+  };
+}
 
 function node<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}) {
   const item = document.createElementNS(ns, tag);
@@ -28,11 +48,11 @@ export function skyRoutePointer(figure: HTMLElement, point: SkyTrackPoint | null
 }
 
 export function skyRouteFigure(track: SkyTrack, lang: Lang, clock: (ms: number) => string, direction: (deg: number) => string) {
-  const t = (zh: string, en: string) => lang === 'zh' ? zh : en;
+  const s = skyFigureLabels(lang);
   const figure = document.createElement('figure');
   figure.className = 'tonight-route-figure';
   const svg = node('svg', { viewBox: '0 0 280 280', role: 'img',
-    'aria-label': t('卫星天空路线图，北上东右，中心是头顶', 'Satellite path: north up, east right, zenith at the center') });
+    'aria-label': s.ariaLabel });
   for (const altitude of [0, 10, 30, 60]) {
     svg.append(node('circle',{ cx:centre, cy:centre, r:radius*(1-altitude/90),
       class: altitude === 0 ? 'sky-horizon' : altitude === 10 ? 'sky-threshold' : 'sky-gridline' }));
@@ -42,7 +62,7 @@ export function skyRouteFigure(track: SkyTrack, lang: Lang, clock: (ms: number) 
       svg.append(tag);
     }
   }
-  const marks = t('北 东 南 西', 'N E S W').split(' ');
+  const marks = s.cardinals;
   for (let i = 0; i < 4; i++) {
     const az = i * 90, rim = loc(az,0);
     svg.append(node('line',{x1:centre,y1:centre,x2:rim.x,y2:rim.y,class:'sky-gridline'}));
@@ -96,8 +116,7 @@ export function skyRouteFigure(track: SkyTrack, lang: Lang, clock: (ms: number) 
   const body = document.createElement('figcaption');
   const key = document.createElement('p');
   key.className = 'sky-key';
-  key.textContent = (showArrow ? t('沿箭头追踪。', 'Follow the arrow. ') : t('沿圆点到方块的方向追踪。', 'Follow the route from the circle to the square. '))
-    + t('北上东右，外圈是地平线，圆心是头顶。', 'North is up, east is right, the rim is the horizon, and the center is overhead.');
+  key.textContent = showArrow ? s.arrowKey : s.circleKey;
   const timings = document.createElement('ol');
   const row = (p: SkyTrackPoint, label: string, kind: string) => {
     const item = document.createElement('li');
@@ -105,18 +124,18 @@ export function skyRouteFigure(track: SkyTrack, lang: Lang, clock: (ms: number) 
     const strong = document.createElement('strong');
     strong.textContent = label;
     const detail = document.createElement('span');
-    detail.textContent = `${clock(p.tMs)} · ${direction(p.azDeg)} · ${t('仰角', 'el.')} ${Math.round(p.elDeg)}°`;
+    detail.textContent = `${clock(p.tMs)} · ${direction(p.azDeg)} · ${s.elevation} ${Math.round(p.elDeg)}°`;
     item.append(strong,detail);
     return item;
   };
   timings.append(
-    row(track.start, track.startsAtThreshold ? t('升到 10°', 'Rises above 10°') : t('图示起点', 'Chart start'), 'sky-start-label'),
-    row(track.peak, t('最高点', 'Highest point'), 'sky-peak-label'),
-    row(track.end, track.endsAtThreshold ? t('降到 10°', 'Drops below 10°') : t('图示结束', 'Chart end'), 'sky-end-label'),
+    row(track.start, track.startsAtThreshold ? s.rises : s.chartStart, 'sky-start-label'),
+    row(track.peak, s.highest, 'sky-peak-label'),
+    row(track.end, track.endsAtThreshold ? s.drops : s.chartEnd, 'sky-end-label'),
   );
   const legend = document.createElement('p');
   legend.className = 'sky-key';
-  legend.textContent = t('实线：卫星受日照且当地较暗。虚线：光照不合适；不代表有无云层。', 'Solid: sunlit satellite while the site is dark. Dashed: unfavorable lighting, not a cloud report.');
+  legend.textContent = s.legend;
   body.append(key,timings,legend);
   figure.append(body);
   return figure;

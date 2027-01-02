@@ -22,7 +22,7 @@ async function run(locale, timezoneId, width) {
     await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
     await page.clock.setFixedTime(new Date(initial));
     await page.goto(url, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('#solar-bodies button', { state: 'attached' });
+    await page.waitForSelector('#solar-open', { state: 'visible' });
     assert.notEqual(await page.evaluate(() => new Date().getTimezoneOffset()), 0);
     return page;
   }
@@ -34,6 +34,7 @@ async function run(locale, timezoneId, width) {
   const date = p.getByLabel(zh ? 'UTC 日期' : 'UTC date');
   const time = p.getByLabel(zh ? 'UTC 时间' : 'UTC time');
   await solar('open').tap();
+  await p.waitForSelector('#solar-bodies button', { state: 'attached' });
   await jump.tap();
   assert(await date.evaluate(el => el === document.activeElement));
   assert.equal(await date.inputValue(), '2026-12-14');

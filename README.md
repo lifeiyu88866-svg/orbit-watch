@@ -66,7 +66,7 @@ Open the gallery to rotate any of the 13 assets, choose front/top/side views, an
 - Filter the catalog by mean altitude and inclination ranges; observer, pins, and the visible-only filter persist across reloads. Share links carry satellite and simulation time.
 - Load CelesTrak legacy element archives (through 2004) for 196 satellites, compare first/middle/last sets with an ECI separation, and see inclination/mean-motion evolution charted over the archive.
 - Switch to a ground-region search and set a radius in kilometres.
-- Fullscreen. Eight languages: 中文， English, 日本語， 한국어, Русский, Español, Português, Français.
+- Fullscreen. Eight languages: 中文, English, 日本語, 한국어, Русский, Español, Português, Français.
 - Liquid-glass or solid theme (T), 4K quality mode (Q, remembered), realtime FPS, local/UTC clock, and current exit IP with approximate location (click to use it as the observer). Shortcuts T/Q/M/C/G/S/A/N/R/O toggle theme, quality, model, clouds, graticule, stars, atmosphere, moon, view reset, and auto-rotate; toggles persist.
 - Procedural clouds, ocean sun glint, Moon and sun glow, and a detailed 3D model for the selected satellite. Adaptive quality protects frame rate on weaker GPUs.
 - **Starlink:** the Starlink button loads CelesTrak `GROUP=starlink` and draws the shells by inclination. Positions update in batches.
@@ -109,7 +109,7 @@ A browser run on 12 December 2026 loaded live ISS elements with epoch `2026-12-1
 
 ## Tests
 
-```bat
+```sh
 npm test
 ```
 
@@ -148,9 +148,21 @@ Vitest checks:
 
 ## 开发说明 / Development notes
 
-- `npm start` 会构建并启动本地服务，也会转发 Nominatim 城市查询。请通过本地地址访问，勿直接打开 `index.html`。
-- `npm start` builds and serves the app locally and proxies Nominatim city lookups. Open the local URL instead of double-clicking `index.html`.
+- `npm start` 会构建并启动本地服务（默认 `http://127.0.0.1:4173`），并转发 Nominatim 城市查询、SatNOGS 地面站与历史根数归档接口。请通过本地地址访问，勿直接打开 `index.html`。
+- `npm start` builds and serves the app locally (`http://127.0.0.1:4173` by default) and proxies Nominatim city lookups, SatNOGS ground stations, and legacy TLE archive requests. Open the local URL instead of double-clicking `index.html`.
 - `npm run dev` — 开发时自动刷新 / Hot reload at `http://127.0.0.1:5173` by default.
+- `npm run typecheck` · `npm test` · `npm run build` — 类型检查、单元测试与生产构建 / Type-check, unit tests, and production build.
 - `npm run dist:win` — 本地构建 Windows 便携版 / Build the portable Windows app locally.
+
+### 运维与发版提示 / Operations & release notes
+
+- **多语言与回退（`src/i18n.ts`）**：`en`/`zh` 内置首屏包，`ja`/`ko`/`ru`/`es`/`pt`/`fr` 按需懒加载（`src/i18n-locales/`，共 186 个 key）；次级弹窗（今晚观测、实地指南、离线卡、太阳系、模型图鉴、街道影像）目前提供中英双语文案，其余 6 个语种统一回退为英文。
+- **离线壳缓存（`src/sw.js`）**：生产构建预缓存 42 个核心静态资源（`dist/sw.js` `ASSETS`）以及 `/index.html`、`/data/fallback-omm.json` 和 `/data/cities.json`；带 `?retry=` 参数的重试请求绕过缓存，避免污染离线缓存。
+- **CSP 开关（`server/http-utils.mjs`）**：默认下发 `content-security-policy-report-only`；启动服务时设置 `CSP_ENFORCE=1`（或 `true` / `yes` / `on`）切换为强制 `content-security-policy`，设置 `CSP_ENFORCE=0`、`false`、`off` 或取消该环境变量即可即时回滚至 `Report-Only`。
+- **Android 发版核对**：当前 `android/app/build.gradle` 为 `versionCode 1` / `versionName "1.0"`，与 `package.json`（`2.5.0`）不一致；正式发版前需同步版本号，并复核 `android/app/src/main/AndroidManifest.xml` 中的 `android:allowBackup="true"` 是否符合目标发布策略。
+- **Localization & fallback (`src/i18n.ts`)**: `en` and `zh` are built into the boot bundle, while `ja`/`ko`/`ru`/`es`/`pt`/`fr` lazy-load on demand from `src/i18n-locales/` (186 keys each). Secondary dialogs (tonight’s sky, field guide, offline card, solar system, model gallery, and street imagery) currently ship Chinese/English copy and fall back cleanly to English for those 6 locales.
+- **Offline shell (`src/sw.js`)**: Production builds precache 42 generated build assets (`dist/sw.js` `ASSETS`) plus `/index.html`, `/data/fallback-omm.json`, and `/data/cities.json`. Asset retry requests with `?retry=` bypass the cache so failed lazy chunks can recover without polluting cached entries.
+- **CSP toggle (`server/http-utils.mjs`)**: The server defaults to `content-security-policy-report-only`. Set `CSP_ENFORCE=1` (`true` / `yes` / `on`) to enforce `content-security-policy`, and set `CSP_ENFORCE=0`, `false`, `off`, or unset it to roll back immediately to `Report-Only`.
+- **Android release checklist**: `android/app/build.gradle` currently declares `versionCode 1` / `versionName "1.0"` while `package.json` is `2.5.0`; sync the version before releasing and review `android:allowBackup="true"` in `android/app/src/main/AndroidManifest.xml`.
 
 [Design notes](docs/TECHNICAL_PLAN.md) · [Earlier run notes](docs/RUN_3.0.md) · [Changelog](CHANGELOG.md)

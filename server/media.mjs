@@ -16,10 +16,11 @@ export function parseMediaRange(header, size) {
   return { start: first, end: last === undefined ? size - 1 : Math.min(last, size - 1) };
 }
 
-export function serveMp4(req, res, file) {
+export function serveMp4(req, res, file, baseHeaders = {}) {
   fs.stat(file, (error, info) => {
-    if (error || !info.isFile()) { res.writeHead(404).end('not found'); return; }
+    if (error || !info.isFile()) { res.writeHead(404, baseHeaders).end('not found'); return; }
     const headers = {
+      ...baseHeaders,
       'content-type': 'video/mp4',
       'accept-ranges': 'bytes',
       'cache-control': 'public, max-age=3600',
@@ -38,7 +39,7 @@ export function serveMp4(req, res, file) {
     if (req.method === 'HEAD') { res.writeHead(200, headers).end(); return; }
     const source = fs.createReadStream(file, range);
     source.once('error', () => {
-      if (!res.headersSent) res.writeHead(500).end('media unavailable');
+      if (!res.headersSent) res.writeHead(500, baseHeaders).end('media unavailable');
       else res.destroy();
     });
     res.once('close', () => source.destroy());

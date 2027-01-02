@@ -9,6 +9,17 @@ describe('ip location', () => {
       .toBe('Zhaoqing');
     expect(parseIpWho({ success: false })).toBeNull();
     expect(parseIpApi({ error: true })).toBeNull();
+    for (const bad of [
+      { latitude: null, longitude: 10 },
+      { latitude: '', longitude: 10 },
+      { latitude: true, longitude: 10 },
+      { latitude: 91, longitude: 10 },
+      { latitude: 10, longitude: -181 },
+      { latitude: Number.POSITIVE_INFINITY, longitude: 10 },
+    ]) {
+      expect(parseIpWho({ success: true, ip: '1.2.3.4', ...bad })).toBeNull();
+      expect(parseIpApi({ ip: '5.6.7.8', ...bad })).toBeNull();
+    }
   });
 
   it('falls back to the second provider', async () => {

@@ -1,5 +1,19 @@
 import type { DensityCell } from '../orbit/density';
 
+export function formatDensityUnit(latStep: number, lonStep: number, lang: string): string {
+  const grid = `${latStep}°×${lonStep}°`;
+  switch (lang) {
+    case 'zh': return `每 ${grid} 格卫星数`;
+    case 'ja': return `${grid} セルあたりの衛星数`;
+    case 'ko': return `${grid} 셀당 위성 수`;
+    case 'ru': return `спутников в ячейке ${grid}`;
+    case 'es': return `satélites por celda de ${grid}`;
+    case 'pt': return `satélites por célula de ${grid}`;
+    case 'fr': return `satellites par cellule de ${grid}`;
+    default: return `satellites per ${grid} cell`;
+  }
+}
+
 /** Equirectangular heatmap of density bins. The title is the caller’s data status. */
 export function drawDensity(
   canvas: HTMLCanvasElement,
@@ -53,7 +67,7 @@ export function drawDensity(
     ctx.fillText('1', barX, barY - 3);
     const maxLabel = String(max);
     ctx.fillText(maxLabel, barX + barW - ctx.measureText(maxLabel).width, barY - 3);
-    const unit = lang === 'zh' ? `每 ${latStep}°×${lonStep}° 格卫星数` : `satellites per ${latStep}°×${lonStep}° cell`;
+    const unit = formatDensityUnit(latStep, lonStep, lang);
     ctx.fillText(unit, barX + barW + 10, barY + 8);
   }
 }

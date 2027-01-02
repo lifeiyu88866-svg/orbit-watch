@@ -1,10 +1,12 @@
-import { es, fr, ja, ko, pt, ru } from './i18n-extra';
+import { readStorage, setFormatUnits, writeStorage } from './ui/format';
+import { createLazyLoader, createRetryGate } from './ui/lazy-modules';
 
 export type Lang = 'en' | 'zh' | 'ja' | 'ko' | 'ru' | 'es' | 'pt' | 'fr';
 
 export const LANGS: Lang[] = ['zh', 'en', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
 
 const en = {
+  appTitle: 'ORBIT WATCH 2.5 · Satellite Tracker',
   subtitle: 'ORBIT WATCH 2.5 · SGP4 · CELESTRAK',
   searchPh: 'Search name or NORAD',
   searchRemote: 'Search CelesTrak',
@@ -42,7 +44,6 @@ const en = {
   now: 'Now',
   autoRotate: 'Auto-rotate view',
   fullscreen: 'Fullscreen',
-  ipLoading: 'IP …',
   ipFailed: 'IP unavailable',
   themeGlass: 'Glass',
   themeSolid: 'Solid',
@@ -113,8 +114,14 @@ const en = {
   minRange: 'Minimum range',
   inProgress: 'In progress',
   continuous: 'Above the mask for the whole window. Rise and set are not invented.',
+  continuousRegion: 'Inside the region for the whole window. Entry and exit are not invented.',
   noRise: 'Already above the mask at the window start. Rise time was not found.',
   noSet: 'Still above the mask at the window end. Set time is outside this window.',
+  noEnter: 'Already inside the region at the window start. Entry time was not found.',
+  noLeave: 'Still inside the region at the window end. Exit time is outside this window.',
+  nextPassIn: 'Next pass in {time}',
+  visibleFilter: 'Likely visible only: {shown} of {total} passes.',
+  sunEl: 'sun',
   passAfter: 'Passes after',
   local: 'Local',
   utc: 'UTC',
@@ -161,8 +168,6 @@ const en = {
   countdownSet: 'In view · sets',
   countdownOpen: 'In view for the whole window. No set time.',
   unknown: 'Unknown',
-  starlinkLoading: 'Loading Starlink elements from CelesTrak…',
-  starlinkFail: 'Starlink elements could not be loaded. No constellation is drawn.',
   stationsFail: 'Ground stations could not be loaded. No station is drawn.',
   console: 'Console',
   density: 'Density',
@@ -191,9 +196,39 @@ const en = {
   decayHigh: 'decay risk high (rough)',
   decayElevated: 'decay risk elevated (rough)',
   loadHistory: 'Load historical elements',
+  watchToggle: 'Watch/unwatch',
+  ipInfoTip: 'Current exit IP and approximate location (proxy/VPN node when active, not GPS); click to set as observer and refresh',
+  consoleLeft: 'Satellite list',
+  consoleTimebar: 'Timeline',
+  compareEmpty: 'No satellites are pinned.',
+  densitySummary: '{loaded}/{total} loaded catalog satellites at {time}\n{starlink}. Stations are not included.',
+  densityStarlinkReady: 'Starlink {ready}/{total} positioned',
+  densityStarlinkOff: 'Starlink not loaded',
+  remindNoPass: 'No future pass to remind about.',
+  remindUnsupported: 'Notifications are not supported here.',
+  remindDenied: 'Notification permission not granted.',
+  remindBody: 'Pass in about 5 minutes. Look up.',
+  remindSet: 'Reminder set for 5 minutes before the {time} pass. Keep this page open.',
+  lunarOpen: 'Earth–Moon',
+  lunarLoadError: 'Failed to load lunar ephemeris. Reopen or reload the page.',
+  noSelectedSat: 'No satellite is selected.',
+  screeningBusy: 'Screening…',
+  planBusy: 'Building the plan…',
+  watchlistEmpty: 'Watchlist is empty; star satellites in the catalog first.',
+  historyBusy: 'Loading historical elements…',
+  moduleLoadFail: 'Failed to load: {name}. Click again to retry.',
+  tonightOpen: 'Tonight’s sky',
+  tonightCurrent: 'Tonight for this satellite',
+  observeList: 'Observing list',
+  elStatus: '{body} ahead of this clock|No orbital elements for this satellite. Pass times are not shown.|Live CelesTrak GP. Fetched {fetched}. TLE epoch {epoch} (age {age}). {url}|Cached elements from the last successful fetch at {fetched}, not a new live download. TLE epoch {epoch} (age {age}).|Bundled snapshot shipped with ORBIT WATCH (retrieved {fetched}). Not a live download. TLE epoch {epoch} (age {age}).|Live fetch failed: {err}.|Refreshing from CelesTrak.|These elements are stale. Times below are still computed from them, but the orbit may have drifted.|The epoch is ahead of this clock.|LIVE|CACHED|BUNDLED|NO ELEMENTS|REFRESHING|epoch|some groups fell back',
+  layerUi: ' min| max|Layers|Labels B|Radar V|Quakes E|Flights J|Aurora U|Clouds C|Stars S|Grid G',
+  ariaUi: 'Scroll views left|Scroll views right|Local / UTC|Planetary K index (NOAA)|Find a station|Return to passes|Language|Load group|Simulation time|Data layers|speed|keyboard shortcuts|Back one day|Forward one day|Predicted passes|Rehearsal timeline|Return|Close solar system|Zoom out|Zoom in|Imagery location',
+  lazyUi: 'Failed to load {name}. Click again to retry or reload the page.|3D model gallery|Street imagery|Solar system|Solar system view',
+  fmtUnits: 'h|m|s| |SIM',
 } as const;
 
 const zh = {
+  appTitle: '全球太空态势中心 · ORBIT WATCH 2.5',
   subtitle: 'ORBIT WATCH 2.5 · SGP4 · CELESTRAK',
   searchPh: '搜索名称或 NORAD 编号',
   searchRemote: '在 CelesTrak 搜索',
@@ -231,7 +266,6 @@ const zh = {
   now: '回到现在',
   autoRotate: '自动旋转视角',
   fullscreen: '全屏',
-  ipLoading: 'IP …',
   ipFailed: 'IP 不可用',
   themeGlass: '玻璃',
   themeSolid: '实色',
@@ -302,8 +336,14 @@ const zh = {
   minRange: '最近距离',
   inProgress: '正在过境',
   continuous: '整个时间窗都高于仰角门限。没有编造升起或落下时间。',
+  continuousRegion: '整个时间窗都在区域内。没有编造进入或离开时间。',
   noRise: '时间窗开始时已经高于门限，没有找到升起时间。',
   noSet: '时间窗结束时仍高于门限，落下时间在窗口之外。',
+  noEnter: '时间窗开始时已经在区域内，没有找到进入时间。',
+  noLeave: '时间窗结束时仍在区域内，离开时间在窗口之外。',
+  nextPassIn: '下一次过境倒计时：{time}',
+  visibleFilter: '只显示可能可见：{shown}/{total} 次。',
+  sunEl: '太阳高度',
   passAfter: '过境起点',
   local: '当地时间',
   utc: 'UTC',
@@ -350,8 +390,6 @@ const zh = {
   countdownSet: '正在过境 · 距落下',
   countdownOpen: '整个时间窗都可见，没有落下时间。',
   unknown: '未知',
-  starlinkLoading: '正在从 CelesTrak 加载星链根数…',
-  starlinkFail: '星链根数没有加载成功，不绘制星座。',
   stationsFail: '地面站数据没有加载成功，不绘制站点。',
   console: '控制台',
   density: '密度',
@@ -380,21 +418,132 @@ const zh = {
   decayHigh: '衰减风险高（粗略）',
   decayElevated: '衰减风险较高（粗略）',
   loadHistory: '加载历史根数',
+  watchToggle: '收藏/取消收藏',
+  ipInfoTip: '当前出口 IP 及其大致位置（开代理/VPN 时为节点位置，非 GPS）；点击设为观测点并刷新',
+  consoleLeft: '卫星列表',
+  consoleTimebar: '时间轴',
+  compareEmpty: '还没有钉住的卫星。',
+  densitySummary: '{loaded}/{total} 颗已加载目录卫星 · {time}\n{starlink}。观测站不计入。',
+  densityStarlinkReady: 'Starlink 已定位 {ready}/{total}',
+  densityStarlinkOff: 'Starlink 未加载',
+  remindNoPass: '没有未来的过境可提醒。',
+  remindUnsupported: '此浏览器不支持通知。',
+  remindDenied: '通知权限未授予。',
+  remindBody: '约 5 分钟后过境，抬头看。',
+  remindSet: '已设置提醒：{time} 过境前 5 分钟。页面需保持打开。',
+  lunarOpen: '地月系统',
+  lunarLoadError: '地月星历加载失败，请再次打开或刷新页面。',
+  noSelectedSat: '没有选中的卫星。',
+  screeningBusy: '正在筛选…',
+  planBusy: '正在计算计划…',
+  watchlistEmpty: '收藏名单是空的，先在目录里点星标收藏卫星。',
+  historyBusy: '正在读取历史根数…',
+  moduleLoadFail: '加载失败：{name}。请重试。',
+  tonightOpen: '今晚观测',
+  tonightCurrent: '今晚看当前目标',
+  observeList: '观测清单',
+  elStatus: '超前 {body}|没有这个卫星的轨道根数。不显示过境时间。|实时 CelesTrak GP。抓取于 {fetched}。TLE 历元 {epoch}（数据年龄 {age}）。{url}|浏览器缓存的根数，来自上次成功抓取 {fetched}，不是这次的实时下载。TLE 历元 {epoch}（数据年龄 {age}）。|随应用提供的快照（获取于 {fetched}），不是实时下载。TLE 历元 {epoch}（数据年龄 {age}）。|实时抓取失败：{err}。|正在从 CelesTrak 刷新。|根数已过期。下面的时间仍由这些根数计算，但轨道可能已经漂移。|历元时间超前于本机时钟。|实时|缓存|内置快照|无根数|正在刷新|历元|部分分组回退',
+  layerUi: ' 最小| 最大|图层|地名标注 B|天气雷达 V|地震 E|航班 J|极光 U|云层 C|星空 S|经纬网 G',
+  ariaUi: '向左查看更多视图|向右查看更多视图|本地 / UTC|地磁 Kp 指数（NOAA）|筛选地面站|返回过境列表|语言|加载分组|模拟时间|图层|倍速|键盘快捷键|后退一天|前进一天|过境预报|演练时间轴|返回|关闭太阳系|缩小|放大|影像地点',
+  lazyUi: '{name}加载失败，请重试或刷新页面。|3D 模型图鉴|街道影像|太阳系|太阳系视图',
+  fmtUnits: '小时|分|秒||模拟',
 } as const satisfies Record<keyof typeof en, string>;
 
 export type I18nKey = keyof typeof en;
 
-const TABLES: Record<Lang, Record<I18nKey, string>> = { en, zh, ja, ko, ru, es, pt, fr };
+type LocaleTable = Record<I18nKey, string>;
+type ExtraLang = Exclude<Lang, 'en' | 'zh'>;
+type LocaleLoader = () => Promise<{ default: LocaleTable; lunarUi?: string }>;
+
+const DEFAULT_LOADERS: Record<ExtraLang, LocaleLoader> = {
+  ja: createLazyLoader(() => import('./i18n-locales/ja')),
+  ko: createLazyLoader(() => import('./i18n-locales/ko')),
+  ru: createLazyLoader(() => import('./i18n-locales/ru')),
+  es: createLazyLoader(() => import('./i18n-locales/es')),
+  pt: createLazyLoader(() => import('./i18n-locales/pt')),
+  fr: createLazyLoader(() => import('./i18n-locales/fr')),
+};
+
+const TABLES: Partial<Record<Lang, LocaleTable>> = { en, zh };
+const EXTRA_LUNAR: Partial<Record<Lang, string>> = {};
+const IN_FLIGHT = new Map<Lang, Promise<boolean>>();
+const RETRY_GATES = new Map<Lang, ReturnType<typeof createRetryGate>>();
+
+setFormatUnits('en', en.fmtUnits);
+setFormatUnits('zh', zh.fmtUnits);
+
+function getGate(lang: Lang) {
+  let gate = RETRY_GATES.get(lang);
+  if (!gate) {
+    gate = createRetryGate();
+    RETRY_GATES.set(lang, gate);
+  }
+  return gate;
+}
+
+export function languageFailed(lang: Lang): boolean {
+  return RETRY_GATES.get(lang)?.failed ?? false;
+}
+
+export function localeFallbackNotice(lang: string): { text: string; retry: string } {
+  return {
+    text: `Language pack unavailable offline (${(lang || 'en').toUpperCase()}) — showing English.`,
+    retry: 'Retry',
+  };
+}
+
+/**
+ * Lazily load a non-default locale table (ja/ko/ru/es/pt/fr) and cache it.
+ * Built-in `en` and `zh` resolve immediately without network requests.
+ * Failures trip a retry gate so background calls never loop; explicit retries pass `{ retry: true }`.
+ */
+export function ensureLanguage(
+  lang: Lang,
+  loaderOrOpts?: LocaleLoader | { retry?: boolean; loader?: LocaleLoader },
+): Promise<boolean> {
+  if (TABLES[lang]) return Promise.resolve(true);
+  const pending = IN_FLIGHT.get(lang);
+  if (pending) return pending;
+  const explicitLoader = typeof loaderOrOpts === 'function' ? loaderOrOpts : loaderOrOpts?.loader;
+  const retry = typeof loaderOrOpts === 'function' ? true : loaderOrOpts?.retry;
+  const run = explicitLoader ?? DEFAULT_LOADERS[lang as ExtraLang];
+  if (!run) return Promise.resolve(false);
+  const gate = getGate(lang);
+  if (gate.skip(retry)) return Promise.resolve(false);
+  const promise = run()
+    .then((mod) => {
+      TABLES[lang] = mod.default;
+      if (mod.lunarUi) EXTRA_LUNAR[lang] = mod.lunarUi;
+      if (mod.default?.fmtUnits) setFormatUnits(lang, mod.default.fmtUnits);
+      gate.ok();
+      return true;
+    })
+    .catch(() => {
+      gate.fail();
+      return false;
+    })
+    .finally(() => {
+      IN_FLIGHT.delete(lang);
+    });
+  IN_FLIGHT.set(lang, promise);
+  return promise;
+}
+
+export function isLanguageLoaded(lang: Lang): boolean {
+  return Boolean(TABLES[lang]);
+}
+
+export function getLunarLocalePacked(lang: string): string | undefined {
+  return EXTRA_LUNAR[lang as Lang];
+}
 
 export function translate(lang: Lang, key: I18nKey): string {
-  return TABLES[lang][key] ?? en[key];
+  return TABLES[lang]?.[key] ?? en[key];
 }
 
 export function detectLanguage(): Lang {
-  try {
-    const saved = localStorage.getItem('orbit-watch-lang');
-    if (saved && (LANGS as string[]).includes(saved)) return saved as Lang;
-  } catch { /* use the browser language when site storage is blocked */ }
+  const saved = readStorage('orbit-watch-lang');
+  if (saved && (LANGS as string[]).includes(saved)) return saved as Lang;
   const nav = typeof navigator !== 'undefined' ? navigator.language.toLowerCase() : '';
   const match = LANGS.find((code) => nav.startsWith(code));
   return match ?? 'en';
@@ -402,38 +551,48 @@ export function detectLanguage(): Lang {
 
 export function applyLanguage(lang: Lang): void {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
-  const zh = lang === 'zh';
-  const [prev, next] = {
-    zh: ['向左查看更多视图', '向右查看更多视图'], en: ['Scroll views left', 'Scroll views right'],
-    ja: ['表示を左へ', '表示を右へ'], ko: ['보기 왼쪽으로', '보기 오른쪽으로'],
-    ru: ['Прокрутить виды влево', 'Прокрутить виды вправо'], es: ['Ver vistas anteriores', 'Ver más vistas'],
-    pt: ['Ver vistas anteriores', 'Ver mais vistas'], fr: ['Vues précédentes', 'Vues suivantes'],
-  }[lang];
-  document.getElementById('view-prev')?.setAttribute('aria-label', prev);
-  document.getElementById('view-next')?.setAttribute('aria-label', next);
-  const refresh = document.getElementById('refresh');
-  if (refresh) refresh.title = translate(lang, 'refresh');
-  document.getElementById('coord-lat')?.setAttribute('aria-label', translate(lang, 'latitude'));
-  document.getElementById('coord-lon')?.setAttribute('aria-label', translate(lang, 'longitude'));
-  document.getElementById('scrub')?.setAttribute('aria-label', zh ? '模拟时间' : 'Simulation time');
-  document.getElementById('layers')?.setAttribute('aria-label', zh ? '图层' : 'Data layers');
+  const byId = (id: string) => document.getElementById(id);
+  const tr = (k: I18nKey) => translate(lang, k);
+  document.title = tr('appTitle');
+  const [prev, next, wallTitle, kpTitle, filterLabel, backPasses, ...aria] = tr('ariaUi').split('|');
+  const setTitle = (id: string, text: string) => { const el = byId(id); if (el) el.title = text; };
+  setTitle('refresh', tr('refresh'));
+  setTitle('wall-clock', wallTitle);
+  setTitle('kp-info', kpTitle);
+  const alt = tr('altRange');
+  const inc = tr('incRange');
+  const [minSuffix, maxSuffix, layersTitle, ...layerLabels] = tr('layerUi').split('|');
+  const closeLabel = tr('close');
+  const setAria = (id: string, label: string) => byId(id)?.setAttribute('aria-label', label);
+  const ids = 'lang-select|add-group|scrub|layers|speed|help-btn|lunar-earlier|lunar-later|tonight-results|field-seek|offline-card-close|solar-close|surface-wider|surface-closer|surface-examples'.split('|');
+  ids.forEach((id, i) => setAria(id, aria[i]));
+  for (const id of ['station-close', 'tonight-close', 'surface-close', 'models-close']) setAria(id, closeLabel);
+  for (const [id, label] of [
+    ['view-prev', prev], ['view-next', next], ['search', tr('searchPh')],
+    ['alt-min', alt + minSuffix], ['alt-max', alt + maxSuffix],
+    ['inc-min', inc + minSuffix], ['inc-max', inc + maxSuffix],
+    ['station-filter', filterLabel], ['city-input', tr('cityPh')],
+    ['coord-lat', tr('latitude')], ['coord-lon', tr('longitude')],
+    ['coord-h', tr('height')], ['observe-close', backPasses], ['field-close', backPasses],
+  ] as const) setAria(id, label);
+  const stationFilter = byId('station-filter') as HTMLInputElement | null;
+  if (stationFilter) stationFilter.placeholder = filterLabel;
+  const stationClose = byId('station-close');
+  if (stationClose) stationClose.textContent = closeLabel;
   const title = document.querySelector('.layers-title');
-  if (title) title.textContent = zh ? '图层' : 'Layers';
+  if (title) title.textContent = layersTitle;
+  const layerKeys = 'labels|radar|quakes|flights|aurora|clouds|stars|graticule'.split('|');
   document.querySelectorAll<HTMLButtonElement>('[data-layer]').forEach(button => {
-    button.dataset.zh ??= button.textContent ?? '';
-    button.textContent = zh ? button.dataset.zh : button.dataset.en ?? button.dataset.zh;
+    const idx = layerKeys.indexOf(button.dataset.layer ?? '');
+    if (idx >= 0) button.textContent = layerLabels[idx];
   });
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
     const key = el.dataset.i18n as I18nKey | undefined;
-    if (key && key in en) el.textContent = translate(lang, key);
+    if (key && key in en) el.textContent = tr(key);
   });
   document.querySelectorAll<HTMLInputElement>('[data-i18n-placeholder]').forEach((el) => {
     const key = el.dataset.i18nPlaceholder as I18nKey | undefined;
-    if (key && key in en) el.placeholder = translate(lang, key);
+    if (key && key in en) el.placeholder = tr(key);
   });
-  try {
-    localStorage.setItem('orbit-watch-lang', lang);
-  } catch {
-    /* private mode */
-  }
+  writeStorage('orbit-watch-lang', lang);
 }

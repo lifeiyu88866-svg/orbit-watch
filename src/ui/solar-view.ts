@@ -12,17 +12,28 @@ import { europaPath, europaPosition, projectEuropa } from '../orbit/europa';
 import { COMET, cometAvailable, cometPath, cometPosition } from '../orbit/comet67p';
 import { MAIN_BELT, beltPosition, type BeltBody } from '../orbit/main-belt';
 import { makeSolarSky } from '../scene/solar-sky';
-import { buildSolarLimb } from '../scene/solar-atmosphere';
+import { buildSolarCorona, buildSolarLimb, type SolarCorona } from '../scene/solar-atmosphere';
 import {
   addEarthNight, addSaturnRingShadow, makeEarthClouds, makeSaturnRingMaterial,
   makeSolarPhotosphere, solarStudioDirection, SOLAR_DEFAULT_PHASE,
 } from '../scene/solar-materials';
 import {
   applyPlanetTerrain, DEFAULT_TERRAIN_FACTOR, setTerrainFactor, SOLAR_TERRAIN, terrainLocation,
-  type TerrainFactor,
 } from '../scene/solar-terrain';
-import { mountSolarObservation } from './solar-observation';
+import type { mountSolarObservation, solarObsNote as solarObsNoteFn } from './solar-observation';
+import type { CosmicViewApi, CosmicViewOptions } from './cosmic-view';
+import { createLazyLoader, createLocaleNotice, createRetryGate, resolveModuleExport } from './lazy-modules';
+import {
+  ensureSolarLanguage,
+  fillSolarTemplate,
+  isSolarLanguageLoaded,
+  solarLanguageFailed,
+  solarLocaleFallbackNotice,
+  solarViewLabels,
+  type SolarLandmarkKey,
+} from './solar-view-i18n';
 import { formatSolarHash, isLocalViewHost, parseSolarUtc } from './url-state';
+import { triggerBlobDownload } from './format';
 
 interface Hooks {
   dayPreview?: Promise<HTMLImageElement | null>;
@@ -51,14 +62,14 @@ type Moon = typeof EUROPA | typeof GANYMEDE | typeof IO | typeof CALLISTO | type
 type MoonView = { body: Moon; from: Mode; opener: HTMLButtonElement };
 const planetTexture = (body: SolarId | BeltBody['id'] | typeof PLUTO.id | Moon['id']) => `/textures/solar/${body}.webp`;
 const LANDMARKS = {
-  mars: [[18.65, -133.8, '奥林帕斯山', 'Olympus Mons'], [-14, -64, '水手谷', 'Valles Marineris']],
+  mars: [[18.65, -133.8, 'marsOlympus'], [-14, -64, 'marsValles']],
   // IAU Gazetteer centers, degrees north and west (Europa's map starts at 0°).
-  europa: [[-25.2, 271.4, 'Pwyll\n明亮射纹', 'Pwyll\nBright rays'], [2.6, 181.9, 'Cilix\n明亮中心', 'Cilix\nBright center']],
+  europa: [[-25.2, 271.4, 'europaPwyll'], [2.6, 181.9, 'europaCilix']],
   // Dawn: IAU planetocentric north/east. Fit the broad south polar basin to the viewport.
-  ceres: [[19.82, 239.33, 'Occator\n亮斑', 'Occator\nBright spots'], [5.8, 10.77, 'Haulani\n亮色喷出物', 'Haulani\nBright ejecta']],
-  vesta: [[8.98, 339.55, 'Marcia\n大型撞击坑', 'Marcia\nLarge crater'], [-71.95, 86.3, 'Rheasilvia\n南极盆地', 'Rheasilvia\nPolar basin', true]],
-  mercury: [[30.5, 162.7, '卡洛里斯盆地', 'Caloris Basin']],
-} as const;
+  ceres: [[19.82, 239.33, 'ceresOccator'], [5.8, 10.77, 'ceresHaulani']],
+  vesta: [[8.98, 339.55, 'vestaMarcia'], [-71.95, 86.3, 'vestaRheasilvia', true]],
+  mercury: [[30.5, 162.7, 'mercuryCaloris']],
+} as const satisfies Record<string, readonly (readonly [number, number, SolarLandmarkKey, boolean?])[]>;
 
 function vector(p: SolarVec) { return new THREE.Vector3(p.x, p.y, p.z); }
 
@@ -95,15 +106,155 @@ export function mountSolarView(hooks: Hooks) {
     paintText();
     retryFailed();
   });
-  const observation = mountSolarObservation(viewport, get('spectrum'), () => { paintText(); render(); });
+  type SolarObsMod = {
+    mountSolarObservation: typeof mountSolarObservation;
+    solarObsNote: typeof solarObsNoteFn;
+  };
+  type SolarObsApi = ReturnType<typeof mountSolarObservation>;
+  const loadObservation = createLazyLoader<SolarObsMod>(() => import('./solar-observation'));
+  const obsGate = createRetryGate();
+  let obsMod: SolarObsMod | null = null;
+  let obsApi: SolarObsApi | null = null;
+  let obsLoading = false;
+  let obsToken = 0;
+  let obsTarget: 'sun' | 'ceres' | 'vesta' | 'mercury' | 'venus' | 'mars' | false = false;
+  let obsNoModel = false;
+  const observation = {
+    isArchive: () => obsApi?.isArchive() ?? false,
+    isReplay: () => obsApi?.isReplay() ?? false,
+    frame: () => obsApi?.frame() ?? null,
+    connect: () => obsApi?.connect(),
+    dispose: () => obsApi?.dispose(),
+    reset: () => obsApi?.reset(),
+    zoom: (factor: number) => obsApi?.zoom(factor),
+    sync: (active: 'sun' | 'ceres' | 'vesta' | 'mercury' | 'venus' | 'mars' | false, lang: Lang, withoutModel = false) => {
+      obsApi?.sync(active, lang, withoutModel);
+    },
+  };
   const labelLayer = get('labels');
   const orbitButton = get<HTMLButtonElement>('orbit');
   const inspectButton = get<HTMLButtonElement>('inspect');
+  const cosmicButton = get<HTMLButtonElement>('cosmic');
+  const cosmicPanel = get('cosmic-panel');
   const earthMoon = get<HTMLButtonElement>('earth-moon');
+  const rosettaLink = document.createElement('button');
+  rosettaLink.id = 'solar-rosetta';
+  rosettaLink.type = 'button';
+  rosettaLink.className = 'ghost';
+  rosettaLink.hidden = true;
+  const probeLink = document.createElement('button');
+  probeLink.id = 'solar-probe-link';
+  probeLink.type = 'button';
+  probeLink.className = 'ghost';
+  probeLink.hidden = true;
+  const sheetHeading = dialog.querySelector('.solar-heading')!;
+  const probeLinksRow = document.createElement('div');
+  probeLinksRow.className = 'solar-probe-links';
+  probeLinksRow.append(rosettaLink, probeLink);
+  sheetHeading.after(probeLinksRow);
+  const ROSETTA_LINK_LABEL: Record<Lang, string> = {
+    en: 'Rosetta 3D ↗',
+    zh: '罗塞塔号 3D ↗',
+    ja: 'ロゼッタ 3D ↗',
+    ko: '로제타 3D ↗',
+    ru: 'Розетта 3D ↗',
+    es: 'Rosetta 3D ↗',
+    pt: 'Rosetta 3D ↗',
+    fr: 'Rosetta 3D ↗',
+  };
+  type BodyProbeId = 'messenger' | 'magellan' | 'perseverance' | 'dawn';
+  const BODY_PROBE_MAP: Partial<Record<Id, BodyProbeId>> = {
+    mercury: 'messenger',
+    venus: 'magellan',
+    mars: 'perseverance',
+    ceres: 'dawn',
+    vesta: 'dawn',
+  };
+  const PROBE_LINK_LABELS: Record<BodyProbeId, Record<Lang, string>> = {
+    messenger: {
+      en: 'MESSENGER 3D ↗', zh: '信使号 3D ↗', ja: 'メッセンジャー 3D ↗', ko: '메신저 3D ↗',
+      ru: 'MESSENGER 3D ↗', es: 'MESSENGER 3D ↗', pt: 'MESSENGER 3D ↗', fr: 'MESSENGER 3D ↗',
+    },
+    magellan: {
+      en: 'Magellan 3D ↗', zh: '麦哲伦号 3D ↗', ja: 'マゼラン 3D ↗', ko: '마젤란 3D ↗',
+      ru: 'Магеллан 3D ↗', es: 'Magallanes 3D ↗', pt: 'Magalhães 3D ↗', fr: 'Magellan 3D ↗',
+    },
+    perseverance: {
+      en: 'Perseverance 3D ↗', zh: '毅力号 3D ↗', ja: 'パーサヴィアランス 3D ↗', ko: '퍼서비어런스 3D ↗',
+      ru: 'Персеверанс 3D ↗', es: 'Perseverance 3D ↗', pt: 'Perseverance 3D ↗', fr: 'Perseverance 3D ↗',
+    },
+    dawn: {
+      en: 'Dawn 3D ↗', zh: '黎明号 3D ↗', ja: 'ドーン 3D ↗', ko: '돈 3D ↗',
+      ru: 'Dawn 3D ↗', es: 'Dawn 3D ↗', pt: 'Dawn 3D ↗', fr: 'Dawn 3D ↗',
+    },
+  };
   const scaleControl = get<HTMLSelectElement>('scale');
   const credits = get('credit');
   const belt = get('belt');
   const dust = get<HTMLInputElement>('dust');
+  const SUN_PLAY_LABELS: Record<Lang, readonly [string, string]> = {
+    en: ['Play', 'Pause'], zh: ['播放', '暂停'], ja: ['再生', '一時停止'], ko: ['재생', '일시정지'],
+    ru: ['Пуск', 'Пауза'], es: ['Reproducir', 'Pausa'], pt: ['Reproduzir', 'Pausar'], fr: ['Lecture', 'Pause'],
+  };
+  const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const sunControls = document.createElement('div');
+  sunControls.id = 'solar-corona-controls';
+  sunControls.className = 'cosmic-3d-controls';
+  sunControls.hidden = true;
+  const sunPlayBtn = document.createElement('button');
+  sunPlayBtn.id = 'solar-corona-play';
+  sunPlayBtn.type = 'button';
+  sunPlayBtn.className = 'cosmic-3d-play';
+  sunControls.append(sunPlayBtn);
+  viewport.append(sunControls);
+  let sunCorona: SolarCorona | null = null;
+  let sunPhotosphereTime: { value: number } | null = null;
+  let sunPlaying = !reducedMotion();
+  let sunRaf = 0;
+  let sunLastMs = 0;
+  let sunElapsed = 0;
+  function stopSunLoop() {
+    if (sunRaf) {
+      cancelAnimationFrame(sunRaf);
+      sunRaf = 0;
+    }
+    sunLastMs = 0;
+  }
+  function syncSunControls() {
+    const active = dialog.open && mode === 'inspect' && !minor && selected.id === 'sun' && !observation.isArchive() && !viewError && !!sunCorona;
+    sunControls.hidden = !active;
+    if (!active) return;
+    const pair = SUN_PLAY_LABELS[hooks.language()] ?? SUN_PLAY_LABELS.en;
+    sunPlayBtn.textContent = sunPlaying ? pair[1] : pair[0];
+    sunPlayBtn.setAttribute('aria-pressed', String(sunPlaying));
+    sunPlayBtn.setAttribute('aria-label', sunPlayBtn.textContent);
+  }
+  function sunLoop(now: number) {
+    sunRaf = 0;
+    if (!dialog.open || mode !== 'inspect' || minor || selected.id !== 'sun' || observation.isArchive() || !sunPlaying || !sunCorona) {
+      sunLastMs = 0;
+      return;
+    }
+    const dt = sunLastMs ? Math.min(0.05, (now - sunLastMs) / 1000) : 0.016;
+    sunLastMs = now;
+    sunElapsed += dt;
+    sunCorona.update(sunElapsed);
+    if (sunPhotosphereTime) sunPhotosphereTime.value = sunElapsed;
+    render();
+    sunRaf = requestAnimationFrame(sunLoop);
+  }
+  function startSunLoop() {
+    stopSunLoop();
+    if (dialog.open && mode === 'inspect' && !minor && selected.id === 'sun' && !observation.isArchive() && sunPlaying && sunCorona) {
+      sunRaf = requestAnimationFrame(sunLoop);
+    }
+  }
+  sunPlayBtn.addEventListener('click', () => {
+    sunPlaying = !sunPlaying;
+    syncSunControls();
+    if (sunPlaying) startSunLoop();
+    else stopSunLoop();
+  });
   let minor: BeltBody | typeof PLUTO | typeof COMET | undefined;
   const planetNav = get('bodies');
   let lastPickerId: Id | undefined;
@@ -150,8 +301,186 @@ export function mountSolarView(hooks: Hooks) {
   let preview: THREE.Texture | null = null;
   let viewError = false;
   let handingOff = false;
-  const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;
-  const label = (b: Overview | Moon) => t(b.zh, b.en);
+  const loc = () => solarViewLabels(hooks.language());
+  const fill = fillSolarTemplate;
+  const label = (b: Overview | Moon) => loc().names[b.id];
+  let localeToken = 0;
+  let localeLoadingLang: Lang | null = null;
+
+  const localeNotice = createLocaleNotice('solar-locale-notice', () => syncSolarLocale(true));
+  dialog.querySelector('.solar-head')!.after(localeNotice.el);
+
+  const obsNotice = createLocaleNotice('solar-obs-notice', () => {
+    if (obsTarget) ensureObservation(obsTarget, obsNoModel, true);
+  });
+  localeNotice.el.after(obsNotice.el);
+  function paintObsNotice() {
+    const { ui } = loc();
+    obsNotice.text.textContent = ui.obsOffline;
+    obsNotice.button.textContent = ui.obsRetry;
+  }
+  paintObsNotice();
+
+  const loadCosmic = createLazyLoader<{
+    mountCosmicView: (host: HTMLElement, lang: Lang, opts?: CosmicViewOptions) => CosmicViewApi;
+  }>(
+    () => import('./cosmic-view'),
+  );
+  const cosmicGate = createRetryGate();
+  let cosmicApi: CosmicViewApi | null = null;
+  let cosmicLoading = false;
+  let cosmicOpen = false;
+  let cosmicToken = 0;
+  const cosmicNotice = createLocaleNotice('solar-cosmic-notice', () => ensureCosmic(true));
+  cosmicPanel.before(cosmicNotice.el);
+  function openModelGallery(id: 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex' | 'perseverance' | 'ingenuity' | 'rosetta' | 'dawn' | 'messenger' | 'magellan' | 'pioneer10' | 'kepler') {
+    const trigger = document.getElementById('models-open') as HTMLButtonElement | null;
+    if (!trigger) return;
+    handingOff = true;
+    dialog.close();
+    handingOff = false;
+    trigger.click();
+    const deadline = performance.now() + 8_000;
+    const trySelect = () => {
+      const sel = document.getElementById('models-select') as HTMLSelectElement | null;
+      if (sel?.querySelector(`option[value="${id}"]`)) {
+        sel.value = id;
+        sel.dispatchEvent(new Event('change'));
+        return;
+      }
+      if (performance.now() < deadline) requestAnimationFrame(trySelect);
+    };
+    requestAnimationFrame(trySelect);
+  }
+  function syncCosmicState() {
+    cosmicButton.setAttribute('aria-pressed', String(cosmicOpen));
+    cosmicPanel.hidden = !cosmicOpen || !dialog.open;
+    if (cosmicOpen && cosmicApi) cosmicApi.localize(hooks.language());
+  }
+  function ensureCosmic(retry = false) {
+    if (cosmicApi) {
+      cosmicNotice.hide();
+      syncCosmicState();
+      return;
+    }
+    if (cosmicLoading) return;
+    if (cosmicGate.skip(retry)) {
+      cosmicNotice.show(loc().ui.cosmicOffline, loc().ui.obsRetry);
+      return;
+    }
+    cosmicLoading = true;
+    const token = ++cosmicToken;
+    cosmicNotice.setBusy(true);
+    void loadCosmic()
+      .then((mod) => {
+        const mountCosmic = resolveModuleExport<
+          (host: HTMLElement, lang: Lang, opts?: CosmicViewOptions) => CosmicViewApi
+        >(mod, 'mountCosmicView');
+        if (!mountCosmic) throw new Error('mountCosmicView export missing');
+        cosmicGate.ok();
+        cosmicLoading = false;
+        cosmicNotice.setBusy(false);
+        if (token !== cosmicToken) return;
+        cosmicNotice.hide();
+        cosmicApi = mountCosmic(cosmicPanel, hooks.language(), {
+          onInspectModel: openModelGallery,
+          retryLabel: () => loc().ui.obsRetry,
+        });
+        syncCosmicState();
+      })
+      .catch(() => {
+        cosmicGate.fail();
+        cosmicLoading = false;
+        cosmicNotice.setBusy(false);
+        if (token !== cosmicToken || !cosmicOpen || !dialog.open) return;
+        cosmicNotice.show(loc().ui.cosmicOffline, loc().ui.obsRetry);
+      });
+  }
+
+  function ensureObservation(
+    active: 'sun' | 'ceres' | 'vesta' | 'mercury' | 'venus' | 'mars',
+    withoutModel: boolean,
+    retry: boolean,
+  ) {
+    obsTarget = active;
+    obsNoModel = withoutModel;
+    if (obsApi) {
+      obsNotice.hide();
+      obsApi.sync(active, hooks.language(), withoutModel);
+      return;
+    }
+    if (obsLoading) return;
+    if (obsGate.skip(retry)) {
+      paintObsNotice();
+      obsNotice.el.hidden = false;
+      return;
+    }
+    obsLoading = true;
+    const token = ++obsToken;
+    obsNotice.setBusy(true);
+    void loadObservation()
+      .then((mod) => {
+        obsMod = mod;
+        obsGate.ok();
+        obsLoading = false;
+        obsNotice.setBusy(false);
+        if (!dialog.open || token !== obsToken) return;
+        if (!obsApi) {
+          obsApi = mod.mountSolarObservation(viewport, get('spectrum'), () => { paintText(); render(); });
+        }
+        obsApi.connect();
+        obsNotice.hide();
+        if (obsTarget) obsApi.sync(obsTarget, hooks.language(), obsNoModel);
+        paintText();
+        render();
+      })
+      .catch(() => {
+        obsGate.fail();
+        obsLoading = false;
+        obsNotice.setBusy(false);
+        if (!dialog.open || token !== obsToken || !obsTarget) return;
+        paintObsNotice();
+        obsNotice.el.hidden = false;
+      });
+  }
+
+  function paintLocaleNotice() {
+    const target = hooks.language();
+    if (isSolarLanguageLoaded(target) || !solarLanguageFailed(target)) {
+      localeNotice.hide();
+      return;
+    }
+    const msg = solarLocaleFallbackNotice(target);
+    localeNotice.show(msg.text, msg.retry);
+  }
+
+  function syncSolarLocale(retry = false) {
+    if (!dialog.open) return;
+    const target = hooks.language();
+    if (isSolarLanguageLoaded(target)) {
+      localeToken += 1;
+      localeLoadingLang = null;
+      localeNotice.setBusy(false);
+      paintLocaleNotice();
+      return;
+    }
+    paintLocaleNotice();
+    if (!retry && (solarLanguageFailed(target) || localeLoadingLang === target)) return;
+    const token = ++localeToken;
+    localeLoadingLang = target;
+    localeNotice.setBusy(true);
+    void ensureSolarLanguage(target, { retry }).then((ok) => {
+      if (token !== localeToken) return;
+      localeLoadingLang = null;
+      localeNotice.setBusy(false);
+      if (hooks.language() !== target || !dialog.open) return;
+      paintLocaleNotice();
+      if (ok) {
+        paintText();
+        render();
+      }
+    });
+  }
 
   function closeJump() {
     form.hidden = true;
@@ -178,7 +507,8 @@ export function mountSolarView(hooks: Hooks) {
   let savedScroll = 0;
   function setFocusView(active: boolean) {
     coverageKey.hidden = !active;
-    focusView.textContent = active ? t('退出专注', 'Exit focus') : t('专注近景', 'Focus view');
+    const { ui } = loc();
+    focusView.textContent = active ? ui.exitFocus : ui.focusView;
     if (active === dialog.hasAttribute('data-focus')) return;
     if (active) savedScroll = dialog.scrollTop;
     dialog.toggleAttribute('data-focus', active);
@@ -218,7 +548,7 @@ export function mountSolarView(hooks: Hooks) {
     event.preventDefault();
     const ms = parseSolarUtc(dateInput.value, timeInput.value);
     if (ms === null) {
-      error.textContent = t('请输入 1957 至 2100 年内有效的 UTC 日期和时间。', 'Enter a valid UTC date and time from 1957 through 2100.');
+      error.textContent = loc().ui.jumpError;
       (dateInput.validity.valid ? timeInput : dateInput).focus();
       form.scrollIntoView({ block: 'nearest' });
       return;
@@ -244,46 +574,37 @@ export function mountSolarView(hooks: Hooks) {
 
   function imageCredit(body: Moon) {
     const url = get(body.id + '-credit').querySelector('a')!.href;
-    const utc = t('PNG 文件名中的 UTC 为模拟时间。', ' The PNG filename uses simulated UTC.');
+    const { ui, names } = loc();
+    const utc = ui.creditUtc;
     if (body.id === 'charon') return [
-      t('卡戎（冥卫一）· 新视野号 New Horizons LORRI/MVIC · 2015 年 7 月观测',
-        'Charon · New Horizons LORRI/MVIC observations from July 2015'),
-      t('2017 年发布的灰度底图 · PIA21860 图 1', 'Grayscale basemap released in 2017 · PIA21860 Fig. 1') + ' · NASA/JHUAPL/SwRI',
-      t('蓝灰色表示该拼图无可用影像。', 'Blue-gray marks areas with no usable imagery in this mosaic.') + utc,
+      ui.creditCharon1,
+      ui.creditCharon2 + ' · NASA/JHUAPL/SwRI',
+      ui.creditCharon3 + utc,
       url,
     ].join('\n');
     if (body.id === 'miranda') return [
       label(body) + ' · USGS I-1920 · The Southern Hemisphere of Miranda',
-      t('左幅摄影拼图 · NASA/JPL 旅行者 2 号窄角相机，1986 年 1 月 24 日拍摄',
-        'Left photomosaic · NASA/JPL Voyager 2 narrow-angle camera, 24 January 1986'),
-      t('南半球影像，清晰度不一。蓝灰色表示影像缺口或已遮罩的地图标注。',
-        'Southern mosaic with variable detail. Blue-gray marks gaps or masked map markings.') + utc,
+      ui.creditMiranda2,
+      ui.creditMiranda3 + utc,
       url,
     ].join('\n');
     if (body.id === 'triton') return [
       label(body) + ' · Map of Triton · PIA18668 (2014) · Paul Schenk · NASA/JPL-Caltech/Lunar & Planetary Institute',
-      t('旅行者 2 号窄角相机，1989 年拍摄。色彩对比度经增强，清晰度不一。',
-        'Voyager 2 narrow-angle camera, 1989. Enhanced color contrast, variable detail.'),
-      t('拼图未覆盖北极。蓝灰色表示影像缺口或已遮罩的近黑像素。',
-        'The north pole is outside the mosaic. Blue-gray marks gaps or masked near-black pixels.') + utc,
+      ui.creditTriton2,
+      ui.creditTriton3 + utc,
       url,
     ].join('\n');
 
     // Credit the actual Gazetteer sheets, not similarly named mission products.
     const [title, file, coverage] = {
-      io: ['Controlled Photomosaic Map of Io', 'io_comp_color.pdf',
-        t('保留原图配色，不保证为自然色。', 'Original mosaic colors, not necessarily natural color.')],
-      europa: ['Europa', 'europa_comp.pdf',
-        t('灰度拼图，极区平滑灰斑为影像缺口。', 'Grayscale mosaic. Flat gray polar patches mark gaps.')],
-      ganymede: ['Ganymede', 'gany_15ppi.pdf',
-        t('灰度拼图，极区黑块为影像缺口。', 'Grayscale mosaic. Black polar patches mark gaps.')],
-      callisto: ['Controlled Photomosaic Map of Callisto', 'callisto_comp.pdf',
-        t('灰度拼图，极区平滑灰斑为影像缺口，南极区尤为明显。',
-          'Grayscale mosaic. Smooth gray polar patches mark gaps, especially in the south.')],
+      io: ['Controlled Photomosaic Map of Io', 'io_comp_color.pdf', ui.creditIoCov],
+      europa: ['Europa', 'europa_comp.pdf', ui.creditEuropaCov],
+      ganymede: ['Ganymede', 'gany_15ppi.pdf', ui.creditGanymedeCov],
+      callisto: ['Controlled Photomosaic Map of Callisto', 'callisto_comp.pdf', ui.creditCallistoCov],
     }[body.id];
     return [
-      t(body.zh + ' · ', '') + title + ' · USGS Astrogeology / IAU Gazetteer of Planetary Nomenclature',
-      t('图幅未注明供图任务或相机。各区清晰度不一。', 'The sheet does not identify contributing missions or cameras. Detail varies by region.'),
+      names[body.id] + ' · ' + title + ' · USGS Astrogeology / IAU Gazetteer of Planetary Nomenclature',
+      ui.creditGazNote,
       coverage + utc,
       'https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/' + file,
     ].join('\n');
@@ -298,10 +619,10 @@ export function mountSolarView(hooks: Hooks) {
     const credit = imageCredit(view.body);
     try {
       await navigator.clipboard.writeText(credit);
-      if (current()) imageStatus.textContent = t('影像来源已复制', 'Image credit copied');
+      if (current()) imageStatus.textContent = loc().ui.imageCreditCopied;
     } catch {
       if (!current()) return;
-      imageStatus.textContent = t('请手动复制下方影像来源。', 'Copy the image credit below manually.');
+      imageStatus.textContent = loc().ui.imageCreditManual;
       imageText.value = credit;
       imageText.hidden = false;
       imageText.focus();
@@ -314,22 +635,17 @@ export function mountSolarView(hooks: Hooks) {
     const attempt = copyAttempt;
     const hash = formatSolarHash(selected.id, hooks.time());
     if (!hash || location.origin === 'null') {
-      copyStatus.textContent = t('无法为当前视图生成链接。', 'A link is unavailable for this view.');
+      copyStatus.textContent = loc().ui.linkUnavailable;
       return;
     }
     const url = location.origin + location.pathname + hash;
     try {
       await navigator.clipboard.writeText(url);
       if (attempt !== copyAttempt) return;
-      copyStatus.textContent = localLink
-        ? t('链接已复制，仅限在本机运行 Orbit Watch 时打开。', 'Link copied. It works only on this device while Orbit Watch is running.')
-        : t('视图链接已复制', 'View link copied');
+      copyStatus.textContent = localLink ? loc().ui.linkCopiedLocal : loc().ui.linkCopied;
     } catch {
       if (attempt !== copyAttempt) return;
-      copyStatus.textContent = localLink
-        ? t('请手动复制下方链接，仅限在本机运行 Orbit Watch 时打开。',
-          'Copy the link below manually. It only works on this device while Orbit Watch is running.')
-        : t('请手动复制下方链接。', 'Copy the link below manually.');
+      copyStatus.textContent = localLink ? loc().ui.linkManualLocal : loc().ui.linkManual;
       link.value = url;
       link.hidden = false;
       link.focus();
@@ -342,7 +658,7 @@ export function mountSolarView(hooks: Hooks) {
     clearLink();
     const attempt = copyAttempt;
     const failed = () => {
-      if (attempt === copyAttempt) copyStatus.textContent = t('无法生成 PNG 图片。', 'Could not create the PNG.');
+      if (attempt === copyAttempt) copyStatus.textContent = loc().ui.pngFailed;
     };
     const canvas = renderer.domElement;
     if (!canvas.width || !canvas.height || renderer.getContext().isContextLost()) return failed();
@@ -364,12 +680,7 @@ export function mountSolarView(hooks: Hooks) {
       }
       const blob = await new Promise<Blob | null>(resolve => output.toBlob(resolve, 'image/png'));
       if (!blob?.size || blob.type !== 'image/png') return failed();
-      const url = URL.createObjectURL(blob);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      const download = document.createElement('a');
-      download.href = url;
-      download.download = filename;
-      download.click();
+      triggerBlobDownload(blob, filename);
     } catch {
       failed();
     }
@@ -417,27 +728,29 @@ export function mountSolarView(hooks: Hooks) {
 
   function filterBodies() {
     const term = query.value.trim().toLowerCase();
+    const { ui, names } = loc();
     let matches = 0;
     for (const body of bodies) {
       const { chip } = bodyNodes.get(body.id)!;
       const available = 'a' in body ? mode === 'orbit' && (dust.checked || viewError)
         : body === COMET || body === PLUTO ? mode === 'orbit' : true;
-      chip.hidden = !available || !!term && ![chip.textContent, body.zh, body.en]
+      chip.hidden = !available || !!term && ![chip.textContent, names[body.id], body.zh, body.en]
         .some(name => name?.toLowerCase().includes(term));
       if (!chip.hidden) matches++;
     }
     // These results lead to existing controls, never to new orbit objects.
     const searchable = term.length >= 2 && !viewError && renderer && !renderer.getContext().isContextLost();
     for (const { body, parent, result } of moonPaths) {
-      const zh = body === CHARON ? '卡戎（冥卫一）' : body.zh;
+      const display = body === CHARON ? ui.charonFull : names[body.id];
+      const aliases = [display, body.zh, body.en];
       result.hidden = !searchable || (parent === PLUTO && mode !== 'orbit' && minor !== PLUTO)
-        || !(zh.includes(term) || body.en.toLowerCase().includes(term));
+        || !aliases.some(name => name.toLowerCase().includes(term));
       if (result.hidden) continue;
-      result.textContent = t(parent.zh + ' · 显示' + zh + '近景入口', parent.en + ' · Show ' + body.en + ' close-up button');
+      result.textContent = fill(ui.moonEntry, { parent: names[parent.id], moon: display });
       matches++;
     }
     clear.hidden = !query.value;
-    const message = term && !matches ? t('当前视图中没有匹配的天体。', 'No matching bodies in this view.') : '';
+    const message = term && !matches ? ui.noMatches : '';
     if (empty.textContent !== message) empty.textContent = message;
   }
   function clearFilter() {
@@ -683,6 +996,7 @@ export function mountSolarView(hooks: Hooks) {
   function ensureRenderer() {
     if (renderer) return;
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    renderer.debug.checkShaderErrors = Boolean(import.meta.env?.DEV);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.14;
@@ -746,6 +1060,10 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function clearDetail() {
+    stopSunLoop();
+    sunCorona = null;
+    sunPhotosphereTime = null;
+    sunControls.hidden = true;
     restoreMars?.();
     mola.onclick = null;
     mapLoad = 'idle';
@@ -799,6 +1117,14 @@ export function mountSolarView(hooks: Hooks) {
     const limb = buildSolarLimb(body.id, sunDirection);
     limb.scale.y = body.polar / body.radius;
     base.add(object, limb);
+    if (body.id === 'sun') {
+      sunCorona = buildSolarCorona();
+      sunPhotosphereTime = (material.userData?.solarTime as { value: number } | undefined) ?? null;
+      sunElapsed = 0;
+      sunCorona.update(0);
+      if (sunPhotosphereTime) sunPhotosphereTime.value = 0;
+      base.add(sunCorona.group);
+    }
     const isCurrent = () => loadToken === token && dialog.open && mode === 'inspect';
     if (body.id === 'mars') {
       mola.onclick = async () => {
@@ -847,6 +1173,8 @@ export function mountSolarView(hooks: Hooks) {
     detail = base;
     viewport.dataset.texture = 'loading';
     syncSun();
+    syncSunControls();
+    startSunLoop();
     const setSurfaceMap = (map: THREE.Texture) => {
       material.map = map;
       material.color.setHex(0xffffff);
@@ -961,7 +1289,14 @@ export function mountSolarView(hooks: Hooks) {
         : failed.length ? 'partial' : 'ready';
       const restoreFocus = !failed.length && document.activeElement === retry;
       paintText();
-      if (restoreFocus) renderer?.domElement.focus();
+      if (restoreFocus) {
+        const canvas = renderer?.domElement;
+        const target = canvas && canvas.isConnected !== false && !canvas.hidden
+          && (canvas.tabIndex ?? -1) >= 0 && canvas.getAttribute?.('aria-hidden') !== 'true'
+          ? canvas
+          : [inspectButton, orbitButton, close].find(el => el.isConnected !== false && !el.hidden && !el.disabled) ?? null;
+        target?.focus();
+      }
     }
     void load(layers);
   }
@@ -977,13 +1312,13 @@ export function mountSolarView(hooks: Hooks) {
   function updateCharon(utc: number) {
     if (!charon.open || charon.hidden || !dialog.open) return;
     const pair = plutoCharon(utc);
+    const { ui } = loc();
     get('charon-panel').hidden = !pair;
-    get('charon-range').textContent = pair ? '2026 UTC · JPL Horizons · ' + t('圆轨道拟合', 'Circular fit')
-      : t('仅适用于 2026 年 UTC。请调整日期。', 'Available only in 2026 UTC. Choose a date in that year.');
+    get('charon-range').textContent = pair ? '2026 UTC · JPL Horizons · ' + ui.charonFit : ui.charonOnly2026;
     if (!pair) return;
     get('charon-pair').setAttribute('transform', `rotate(${-pair.angle})`);
     get('charon-km').textContent = `≈ ${number(pair.separation, 0)} km`;
-    get('charon-angle').textContent = t('冥卫一方位 ', 'Charon angle ') + Math.round(pair.angle) % 360 + '°';
+    get('charon-angle').textContent = fill(ui.charonAngle, { deg: Math.round(pair.angle) % 360 });
   }
   charon.addEventListener('toggle', () => {
     if (!charon.open || !dialog.open) return;
@@ -1046,8 +1381,7 @@ export function mountSolarView(hooks: Hooks) {
     if (!europa.open || europa.hidden || !dialog.open) return;
     const p = europaPosition(utc);
     get('europa-panel').hidden = !p;
-    get('europa-range').textContent = (p ? '' : t('超出范围，位置不可用。', 'Position unavailable outside '))
-      + '2020–2035 UTC · Astronomy Engine';
+    get('europa-range').textContent = p ? '2020–2035 UTC · Astronomy Engine' : loc().ui.europaOutOfRange;
     if (!p) return;
     const today = Math.floor(utc / SOLAR_DAY_MS);
     if (pathDay !== today) {
@@ -1089,13 +1423,12 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function monthSpan() {
-    return scale === 'compact'
-      ? t('易读轨道：径向距离压缩，行星图标放大。', 'Orbit guide: radial distances compressed; body markers enlarged.')
-      : t('距离比例：位置间隔以 AU 线性显示；行星标记仍放大。', 'Distance view: spacing is linear in AU; body markers remain enlarged.');
+    const { ui } = loc();
+    return scale === 'compact' ? ui.monthSpanCompact : ui.monthSpanDistance;
   }
 
   function number(value: number, digits: number) {
-    return new Intl.NumberFormat(t('zh-CN', 'en'), { maximumFractionDigits: digits }).format(value);
+    return new Intl.NumberFormat(loc().intl, { maximumFractionDigits: digits }).format(value);
   }
 
   function compareDiameter() {
@@ -1104,9 +1437,9 @@ export function mountSolarView(hooks: Hooks) {
       compare.open = false;
       return;
     }
-    get('compare-title').textContent = t('与地球比较直径', 'Diameter vs Earth');
-    get('compare-scale').textContent = t('赤道直径等比绘制，比例随天体组合调整。',
-      'Equatorial diameters share a scale that fits each pair.');
+    const { ui } = loc();
+    get('compare-title').textContent = ui.compareTitle;
+    get('compare-scale').textContent = ui.compareScale;
     get('compare-body').textContent = label(selected);
     get('compare-earth').textContent = label(earth);
     get('ratio').textContent = '≈ ' + number(selected.radius / earth.radius, 2) + '×';
@@ -1120,6 +1453,12 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function paintText() {
+    const { lang: resolvedLang, ui, names, notes, landmarks: landmarkLabels } = loc();
+    paintLocaleNotice();
+    paintObsNotice();
+    cosmicButton.textContent = ui.cosmicScale;
+    if (cosmicApi) cosmicApi.localize(hooks.language());
+    if (!cosmicNotice.el.hidden) cosmicNotice.show(ui.cosmicOffline, ui.obsRetry);
     const current = minor ?? selected;
     const subject = moon?.body ?? current;
     const mosaic = !!moon || current.id === 'ceres' || current.id === 'vesta' || current.id === 'pluto';
@@ -1134,7 +1473,17 @@ export function mountSolarView(hooks: Hooks) {
     if (!active && mode === 'orbit' && document.activeElement?.getAttribute('aria-controls') === 'solar-observation') {
       orbitButton.focus();
     }
-    observation.sync(active, hooks.language(), noModel);
+    obsTarget = active;
+    obsNoModel = noModel;
+    if (obsApi) {
+      obsNotice.hide();
+      obsApi.sync(active, hooks.language(), noModel);
+    } else if (active) {
+      ensureObservation(active, noModel, false);
+    } else {
+      obsToken += 1;
+      obsNotice.hide();
+    }
     const archive = observation.frame();
     viewport.hidden = viewError && hasDetail && !archive;
     const ushas = archive?.id === 'ushas';
@@ -1145,58 +1494,53 @@ export function mountSolarView(hooks: Hooks) {
     const sunReplay = observation.isReplay();
     const canvas = renderer?.domElement;
     const interrupted = !archive && lost;
-    get('context').textContent = interrupted
-      ? t('三维视图中断。如未恢复，请关闭并重新打开太阳系。', '3D view interrupted. If it does not recover, close and reopen Solar system.')
-      : '';
+    get('context').textContent = interrupted ? ui.contextLost : '';
     if (canvas && cameraActive()) {
       canvas.removeAttribute('aria-hidden');
       canvas.tabIndex = interrupted ? -1 : 0;
-      canvas.setAttribute('aria-label', t(`${subject.zh}三维近景`, `${subject.en} 3D close-up`));
-      get('camera-keys').textContent = t('方向键旋转 · + / − 缩放 · Home 重置视角',
-        'Arrow keys rotate · + / − zoom · Home resets the view');
+      canvas.setAttribute('aria-label', fill(ui.canvasAria, { body: names[subject.id] }));
+      get('camera-keys').textContent = ui.cameraKeys;
     } else if (canvas) {
       if (document.activeElement === canvas) (mode === 'orbit' ? orbitButton : inspectButton).focus();
       canvas.removeAttribute('tabindex');
       canvas.setAttribute('aria-hidden', 'true');
     }
-    open.textContent = t('太阳系', 'Solar system');
-    get('title').textContent = t('太阳系', 'Solar system');
-    get('subtitle').textContent = t('太阳、八大行星与小天体 · 同一模拟时钟', 'Sun, eight planets and smaller worlds · one clock');
-    query.placeholder = t('按名称筛选天体', 'Filter by name');
+    open.textContent = ui.title;
+    get('title').textContent = ui.title;
+    get('subtitle').textContent = ui.subtitle;
+    query.placeholder = ui.filterPlaceholder;
     query.setAttribute('aria-label', query.placeholder);
-    clear.textContent = t('清除', 'Clear');
+    clear.textContent = ui.clear;
     belt.hidden = mode !== 'orbit';
     grains.visible = dust.checked && paths.size > 0;
     labelLayer.hidden = viewError || mode !== 'orbit';
-    belt.setAttribute('aria-label', t('小行星带', 'Asteroid belt'));
-    get('belt-label').textContent = t('小行星带', 'Main belt');
+    belt.setAttribute('aria-label', ui.asteroidBelt);
+    get('belt-label').textContent = ui.mainBelt;
     dust.parentElement!.hidden = viewError;
     inspectButton.disabled = !!minor && (!mosaic || viewError);
-    close.setAttribute('aria-label', t('关闭太阳系', 'Close solar system'));
-    orbitButton.textContent = t('轨道总览', 'Orbit overview');
-    inspectButton.textContent = t(mosaic ? subject.zh + '近景' : '行星近景', 'Close-up');
+    close.setAttribute('aria-label', ui.closeAria);
+    orbitButton.textContent = ui.orbitOverview;
+    inspectButton.textContent = mosaic ? fill(ui.bodyCloseUp, { body: names[subject.id] }) : ui.closeUp;
     orbitButton.setAttribute('aria-pressed', String(mode === 'orbit'));
     inspectButton.setAttribute('aria-pressed', String(mode === 'inspect'));
-    get('top-view').textContent = t('俯视', 'Top view');
-    get('reset-view').textContent = t('重置视角', 'Reset view');
-    get('stars-label').textContent = t('星空（示意）', 'Illustrative stars');
+    get('top-view').textContent = ui.topView;
+    get('reset-view').textContent = ui.resetView;
+    get('stars-label').textContent = ui.starsLabel;
     starsControl.hidden = !drawSky || viewError || !!archive;
     if (starsControl.hidden) sky.hidden = true;
     const model = mode === 'inspect' && !archive && !viewError;
     const mapReady = model && viewport.dataset.texture === 'ready';
     const tritonReady = mapReady && subject.id === 'triton';
     const mirandaReady = mapReady && subject.id === 'miranda';
-    const coverage = tritonReady ? t('蓝灰色表示无影像', 'Blue-gray means no image')
-      : mirandaReady ? t('蓝灰色：影像缺口或遮罩区', 'Blue-gray: image gaps or masked areas')
-      : mapReady && subject.id === 'ganymede'
-        ? t('极区黑块为影像缺口', 'Polar image gaps: black patches')
-      : mapReady && (subject.id === 'callisto' || subject.id === 'europa')
-        ? t('极区平滑灰斑为影像缺口', 'Polar image gaps: flat gray patches')
-      : mapReady && (subject.id === 'pluto' || subject.id === 'charon')
-        ? t('蓝灰色：拼图无可用影像', 'Blue-gray: no usable imagery in this mosaic') : '';
+    const coverage = tritonReady ? ui.covTriton
+      : mirandaReady ? ui.covMiranda
+      : mapReady && subject.id === 'ganymede' ? ui.covGanymede
+      : mapReady && (subject.id === 'callisto' || subject.id === 'europa') ? ui.covCallistoEuropa
+      : mapReady && (subject.id === 'pluto' || subject.id === 'charon') ? ui.covPlutoCharon : '';
     canvas?.setAttribute('aria-describedby', coverage ? 'solar-camera-keys solar-caption' : 'solar-camera-keys');
     get('focus-name').textContent = label(subject);
     syncFocusView();
+    syncSunControls();
     copy.hidden = !model || mosaic; // View links only support SOLAR_BODIES.
     get('ceres-credit').hidden = !model || current.id !== 'ceres';
     get('europa-credit').hidden = subject.id !== 'europa';
@@ -1207,136 +1551,140 @@ export function mountSolarView(hooks: Hooks) {
     get('triton-credit').hidden = subject.id !== 'triton';
     get('charon-credit').hidden = subject.id !== 'charon';
     imageCopy.hidden = !moon || !mapReady || !!interrupted;
-    imageCopy.textContent = t('复制影像来源', 'Copy image credit');
-    imageText.setAttribute('aria-label', t('影像来源', 'Image credit'));
+    imageCopy.textContent = ui.copyImageCredit;
+    imageText.setAttribute('aria-label', ui.imageCreditAria);
     get('pluto-credit').hidden = !model || subject.id !== 'pluto';
     get('vesta-credit').hidden = !model || current.id !== 'vesta';
-    copy.textContent = localLink
-      ? t('复制链接（仅限本机）', 'Copy link (this device only)') : t('复制视图链接', 'Copy view link');
-    link.setAttribute('aria-label', localLink
-      ? t('仅限本机的视图链接', 'View link for this device only') : t('视图链接', 'View link'));
+    copy.textContent = localLink ? ui.copyLinkLocal : ui.copyLink;
+    link.setAttribute('aria-label', localLink ? ui.linkLocalAria : ui.linkAria);
     get('export').hidden = !model;
     retry.hidden = get('recovery').hidden = !model || !retryFailed;
     retry.setAttribute('aria-disabled', String(retrying));
-    retry.textContent = retrying ? t('正在重试…', 'Retrying…') : t('重试加载细节', 'Retry details');
-    get('issue').textContent = retry.hidden ? '' : legacyRings
-      ? t('实测环剖面未加载，正显示旧版环图。', 'Measured profile unavailable. Showing legacy rings.')
-      : preview ? t('仅显示地球预览。', 'Earth preview only.')
-      : t('部分贴图未加载。', 'Some textures are unavailable.');
-    get('transparent-label').textContent = t('透明背景', 'Transparent background');
+    retry.textContent = retrying ? ui.retrying : ui.retryDetails;
+    get('issue').textContent = retry.hidden ? '' : legacyRings ? ui.issueRings
+      : preview ? ui.issuePreview : ui.issuePartial;
+    get('transparent-label').textContent = ui.transparentLabel;
     png.disabled = interrupted || viewport.dataset.texture === 'loading' || (mosaic && viewport.dataset.texture !== 'ready');
-    png.textContent = t('保存 PNG', 'Save PNG');
+    png.textContent = ui.savePng;
     if (!model || (moon && interrupted)) clearLink();
-    get('phase-label').textContent = t('光照角度', 'Lighting angle');
+    get('phase-label').textContent = ui.phaseLabel;
     const elevation = !!restoreMars && !hirise;
     mola.hidden = !model || subject.id !== 'mars' || viewport.dataset.texture !== 'ready';
     mola.setAttribute('aria-disabled', String(mapLoad === 'loading'));
-    mola.textContent = elevation ? t('返回表面影像', 'Surface image')
-      : mapLoad === 'loading' ? t('加载高程图…', 'Loading elevation…')
-      : mapLoad === 'failed' ? t('重试高程图', 'Retry elevation')
-      : t('MOLA 高程图', 'MOLA elevation');
+    mola.textContent = elevation ? ui.molaSurface
+      : mapLoad === 'loading' ? ui.molaLoading
+      : mapLoad === 'failed' ? ui.molaRetry
+      : ui.molaOpen;
     get('mola-key').hidden = !elevation;
     get('mode-note').hidden = elevation;
-    get('datum').textContent = t('MOLA · 相对水准面 km', 'MOLA · km from areoid');
+    get('datum').textContent = ui.molaDatum;
     get('phase-field').hidden = !model || mosaic || current.id === 'sun' || elevation;
     const terrain = minor ? undefined : SOLAR_TERRAIN[selected.id];
     const terrainVisible = model && !!terrain;
     get('terrain-field').hidden = !terrainVisible || elevation;
     terrainControl.disabled = viewport.dataset.terrain !== 'ready';
-    get('terrain-label').textContent = t('地形起伏', 'Terrain relief');
-    terrainControl.options[0].text = t('关闭地形', 'Terrain off');
-    terrainControl.options[1].text = t('实际高程（1×）', 'Actual height (1×)');
-    terrainControl.options[2].text = t('增强起伏（4×）', 'Enhanced relief (4×)');
+    get('terrain-label').textContent = ui.terrainLabel;
+    terrainControl.options[0].text = ui.terrainOff;
+    terrainControl.options[1].text = ui.terrain1x;
+    terrainControl.options[2].text = ui.terrain4x;
     get('terrain-source').textContent = viewport.dataset.terrain === 'unavailable'
-      ? t('地形未加载', 'Terrain unavailable')
+      ? ui.terrainUnavailable
       : viewport.dataset.terrain === 'loading'
-        ? t('正在加载实测高程…', 'Loading measured elevations…')
+        ? ui.terrainLoading
         : terrain?.source ?? '';
     const crater = model && viewport.dataset.texture === 'ready'
       && (subject.id === 'europa' || subject.id === 'ceres' || subject.id === 'vesta') ? subject.id : null;
     const guide = crater ?? (terrainVisible && viewport.dataset.terrain === 'ready'
       && (selected.id === 'mars' || selected.id === 'mercury') ? selected.id : null);
     if (guide) {
-      if (paintedLandmarks !== guide || landmarks.dataset.lang !== hooks.language()) {
+      if (paintedLandmarks !== guide || landmarks.dataset.lang !== resolvedLang) {
         landmarks.classList.toggle('craters', !!crater);
-        landmarks.setAttribute('aria-label', crater
-          ? t('居中查看撞击坑', 'Center a crater') : t('定位地标', 'Center a landmark'));
-        const buttons = LANDMARKS[guide].map(([lat, lon, zh, en, wide]) => {
+        landmarks.setAttribute('aria-label', crater ? ui.centerCrater : ui.centerLandmark);
+        const buttons = LANDMARKS[guide].map(([lat, lon, lmKey, wide]) => {
           const button = document.createElement('button');
           button.type = 'button';
           button.className = 'ghost';
-          button.textContent = t(zh, en);
+          button.textContent = landmarkLabels[lmKey];
           button.addEventListener('click', () => focusLandmark(lat, lon, wide));
           return button;
         });
         landmarks.replaceChildren(...buttons);
-        landmarks.dataset.lang = hooks.language();
+        landmarks.dataset.lang = resolvedLang;
         paintedLandmarks = guide;
       }
       landmarks.hidden = false;
     } else landmarks.hidden = true;
     get('zoom').hidden = interrupted || (!model && !archive);
-    get('zoom-in').setAttribute('aria-label', t('放大近景', 'Zoom in'));
-    get('zoom-out').setAttribute('aria-label', t('缩小近景', 'Zoom out'));
-    get('now').textContent = t('回到现在', 'Back to now');
-    jump.textContent = t('跳转到 UTC', 'Jump to UTC');
-    get('date-label').textContent = t('UTC 日期', 'UTC date');
-    get('clock-label').textContent = t('UTC 时间', 'UTC time');
-    get('apply').textContent = t('应用', 'Apply');
-    get('cancel').textContent = t('取消', 'Cancel');
+    get('zoom-in').setAttribute('aria-label', ui.zoomIn);
+    get('zoom-out').setAttribute('aria-label', ui.zoomOut);
+    get('now').textContent = ui.backToNow;
+    jump.textContent = ui.jumpToUtc;
+    get('date-label').textContent = ui.dateLabel;
+    get('clock-label').textContent = ui.clockLabel;
+    get('apply').textContent = ui.apply;
+    get('cancel').textContent = ui.cancel;
     get('now').setAttribute('aria-label', get('now').textContent!);
-    get('day-back').setAttribute('aria-label', t('后退一天', 'Back one day'));
-    get('day-forward').setAttribute('aria-label', t('前进一天', 'Forward one day'));
-    get('month-back').setAttribute('aria-label', t('后退三十天', 'Back 30 days'));
-    get('month-forward').setAttribute('aria-label', t('前进三十天', 'Forward 30 days'));
+    get('day-back').setAttribute('aria-label', ui.dayBack);
+    get('day-forward').setAttribute('aria-label', ui.dayForward);
+    get('month-back').setAttribute('aria-label', ui.monthBack);
+    get('month-forward').setAttribute('aria-label', ui.monthForward);
     get<HTMLButtonElement>('top-view').hidden = mode !== 'orbit';
     get('scale-label').hidden = mode !== 'orbit';
     scaleControl.disabled = mode !== 'orbit';
-    scaleControl.options[0].text = t('易读距离', 'Easy-to-read spacing');
-    scaleControl.options[1].text = t('线性距离（AU）', 'Linear distance (AU)');
-    scaleControl.setAttribute('aria-label', t('轨道比例', 'Orbit scale'));
+    scaleControl.options[0].text = ui.scaleCompact;
+    scaleControl.options[1].text = ui.scaleDistance;
+    scaleControl.setAttribute('aria-label', ui.scaleAria);
     charon.hidden = current.id !== 'pluto';
     if (charon.hidden) charon.open = false;
     else {
       charonSurface.hidden = viewError || !!moon;
-      charonSurface.textContent = t('查看卡戎（冥卫一）近景', 'Explore Charon’s surface');
-      get('charon-title').textContent = t('冥王星与冥卫一 · 共同质心', 'Pluto–Charon barycenter');
+      charonSurface.textContent = ui.exploreCharon;
+      get('charon-title').textContent = ui.charonTitle;
       get('charon-primary').textContent = label(current);
-      get('charon-center').textContent = t('质心', 'Barycenter');
-      get('charon-moon').textContent = t('冥卫一', 'Charon');
-      get('charon-distance').textContent = t('三维球心间距（圆轨道近似值固定）', '3D center separation · constant in this model');
-      get('charon-plane').textContent = t('轨道面俯视示意，距离等比例，圆点放大。1 月 1 日 00:00 UTC 冥卫一在右侧，逆时针约 6.387 天一周。',
-        'Face-on schematic. Distances to scale, dots enlarged. Charon starts at right (0°) on Jan 1 at 00:00 UTC and circles counterclockwise in about 6.387 days.');
+      get('charon-center').textContent = ui.barycenter;
+      get('charon-moon').textContent = ui.charonLabel;
+      get('charon-distance').textContent = ui.charonDistance;
+      get('charon-plane').textContent = ui.charonPlane;
       updateCharon(hooks.time());
     }
     surface.hidden = viewError || !!moon;
-    surface.textContent = t('查看木卫二表面', 'Explore Europa’s surface');
+    surface.textContent = ui.exploreEuropa;
     get('moons').hidden = viewError || subject.id !== 'jupiter';
-    get('moons-title').textContent = t('卫星近景', 'Moon close-ups');
+    get('moons-title').textContent = ui.moonsTitle;
     for (const { body, button } of moonButtons) {
       button.textContent = label(body);
-      button.setAttribute('aria-label', t(body.zh + '近景', body.en + ' close-up'));
+      button.setAttribute('aria-label', fill(ui.moonCloseUpAria, { body: names[body.id] }));
     }
     mirandaSurface.hidden = viewError || subject.id !== 'uranus';
-    mirandaSurface.textContent = t('天卫五（米兰达）近景', 'Miranda close-up');
+    mirandaSurface.textContent = ui.mirandaCloseUp;
     tritonSurface.hidden = viewError || subject.id !== 'neptune';
-    tritonSurface.textContent = t('海卫一近景', 'Triton close-up');
+    tritonSurface.textContent = ui.tritonCloseUp;
     moonBack.hidden = !moon;
-    moonBack.textContent = t('返回' + current.zh, 'Back to ' + current.en);
+    moonBack.textContent = fill(ui.backTo, { body: names[current.id] });
     europa.hidden = current.id !== 'jupiter' || (!!moon && moon.body !== EUROPA);
     if (current.id !== 'jupiter') europa.open = false;
     else if (!europa.hidden) {
-      get('europa-title').textContent = t('木卫二 · 绕木星轨道', 'Europa’s orbit around Jupiter');
+      get('europa-title').textContent = ui.europaTitle;
       get('europa-planet').textContent = label(current);
-      get('europa-moon').textContent = t('木卫二', 'Europa');
-      get('europa-distance').textContent = t('距木星中心（三维）', '3D distance from Jupiter’s center');
-      get('europa-plane').textContent = t('以木星为原点（km）。XY 线性投影到 J2000 地球赤道面。轨迹为采样值，标记已放大。',
-        'Jupiter-centered XYZ (km). Linear XY projection onto Earth’s J2000 equatorial plane. Sampled path, enlarged markers.');
-      get('europa-facts').textContent = t('直径约 3,100 km · 周期约 3.5 天', 'Diameter ≈ 3,100 km · Period ≈ 3.5 days');
+      get('europa-moon').textContent = names.europa;
+      get('europa-distance').textContent = ui.europaDistance;
+      get('europa-plane').textContent = ui.europaPlane;
+      get('europa-facts').textContent = ui.europaFacts;
       updateEuropa(hooks.time());
     }
     earthMoon.hidden = current.id !== 'earth';
-    earthMoon.textContent = t('打开地月系统', 'Open Earth–Moon');
+    earthMoon.textContent = ui.earthMoon;
+    rosettaLink.hidden = current !== COMET;
+    rosettaLink.textContent = ROSETTA_LINK_LABEL[hooks.language()] ?? ROSETTA_LINK_LABEL.en;
+    const bodyProbe = !moon ? BODY_PROBE_MAP[current.id] : undefined;
+    probeLink.hidden = !bodyProbe;
+    if (bodyProbe) {
+      probeLink.dataset.model = bodyProbe;
+      probeLink.textContent = PROBE_LINK_LABELS[bodyProbe][hooks.language()] ?? PROBE_LINK_LABELS[bodyProbe].en;
+    } else {
+      delete probeLink.dataset.model;
+    }
+    probeLinksRow.hidden = rosettaLink.hidden && probeLink.hidden;
     get('selected').textContent = label(subject);
     get('metrics').hidden = !!moon || dawnImage || hirise || hollows || ushas;
     if (hirise || hollows || ushas) compare.hidden = true;
@@ -1347,67 +1695,54 @@ export function mountSolarView(hooks: Hooks) {
     epoch.hidden = !minor || !!moon || dawnImage;
     if (current === COMET) {
       epoch.textContent = 'NASA/JPL Horizons · 2024–2030 UTC · '
-        + t('日心 J2000 黄道', 'Heliocentric J2000 ecliptic')
-        + (entry ? t(' · 插值 XYZ (AU) ', ' · Interpolated XYZ (AU) ') + [entry.x, -entry.z, entry.y].map(v => v.toFixed(3)).join(', ')
-          : t(' · 超出范围，位置和轨迹不可用', ' · Outside range, position and path unavailable'));
+        + ui.epochEcliptic
+        + (entry ? fill(ui.epochCometXyz, { xyz: [entry.x, -entry.z, entry.y].map(v => v.toFixed(3)).join(', ') })
+          : ui.epochCometOut);
     } else if (minor?.id === 'pluto') {
-      epoch.textContent = t('日心 J2000 黄道 · 约 248 年的采样轨道', 'Heliocentric J2000 ecliptic · sampled ~248-year path')
-        + ' · Astronomy Engine';
+      epoch.textContent = ui.epochPluto + ' · Astronomy Engine';
     } else if (minor) {
       const year = new Date(lastTime).getUTCFullYear();
       const outside = year < 2025 || year > 2027;
-      epoch.textContent = (outside ? t('超期外推 · ', 'Extrapolated · ') : '')
-        + t('日心 J2000 黄道 · 两体近似，适用于 2025–2027 年。', 'Heliocentric J2000 ecliptic · two-body estimate for 2025–27. ')
-        + 'JPL SBDB · JD 2461200.5 TDB';
+      const sep = ui.epochMinor.endsWith('。') ? '' : ' ';
+      epoch.textContent = (outside ? ui.epochExtrapolated : '') + ui.epochMinor + sep + 'JPL SBDB · JD 2461200.5 TDB';
     }
     get('description').textContent = elevation
-      ? t('NASA MGS / MOLA · 0.25° 网格。颜色表示相对火星水准面的高程，部分区域经插值。',
-        'NASA MGS / MOLA · 0.25° grid. Colors show height relative to the Martian areoid. Some cells are interpolated.')
+      ? ui.descMola
       : subject.id === 'io'
-      ? t(`平均直径约 ${number(IO.diameter, 0)} km · 历史彩色影像拼图，非实时。`,
-        `Mean diameter ≈ ${number(IO.diameter, 0)} km · Historical color mosaic, not live.`)
+      ? fill(ui.descIo, { d: number(IO.diameter, 0) })
       : subject.id === 'triton'
-      ? t('平均直径约 2,705 km · 旅行者 2 号增强色影像，非实时。', 'Mean diameter ≈ 2,705 km · Enhanced Voyager 2 colors, not live.')
+      ? ui.descTriton
       : subject.id === 'charon'
-      ? t('平均直径约 1,212 km · 新视野号历史影像，非实时。', 'Mean diameter ≈ 1,212 km · New Horizons imagery, not live.')
-        + (viewport.dataset.texture === 'ready' ? t('重置视角对准库布里克山。', ' Reset centers Kubrick Mons.') : '')
+      ? ui.descCharon + (viewport.dataset.texture === 'ready' ? ui.descCharonKubrick : '')
       : subject.id === 'ganymede' || subject.id === 'callisto' || subject.id === 'miranda'
-      ? t(`平均直径约 ${number(subject.diameter, 0)} km · 历史灰度影像拼图，非实时。`,
-        `Mean diameter ≈ ${number(subject.diameter, 0)} km · Historical grayscale mosaic, not live.`)
+      ? fill(ui.descGrayMoon, { d: number(subject.diameter, 0) })
       : moon
-      ? t('木星的卫星 · 直径约 3,100 km · 公转周期约 3.5 天', 'Moon of Jupiter · Diameter ≈ 3,100 km · Orbit ≈ 3.5 days')
-      : archive ? t(archive.zhNote, archive.enNote)
+      ? ui.descEuropaMoon
+      : archive ? (obsMod?.solarObsNote(archive.id, hooks.language()) ?? '')
       : mode === 'inspect' && current.id === 'sun'
-        ? t('看到的是太阳发光的光球层。三维纹理用于示意，不代表任何一刻的黑子或耀斑。',
-          'This shows the bright photosphere. The 3D texture is illustrative, not a record of sunspots or flares at a particular time.')
-      : current === COMET ? t('木星族彗星。2014 年罗塞塔号抵达，菲莱号着陆。',
-        'Jupiter-family comet. Rosetta arrived and Philae landed in 2014.')
-        + (entry && !viewError ? t(' 粉线为 2024–2030 年插值轨迹。', ' Pink line shows the sampled 2024–2030 path.') : '')
-      : minor ? (minor.id !== 'vesta' ? t('矮行星', 'Dwarf planet') : t('小行星', 'Asteroid'))
-        + (model && current.id === 'pluto' && viewport.dataset.texture === 'ready'
-          ? t(' · 重置视角可对准斯普特尼克平原', ' · Reset view centers Sputnik Planitia') : '')
-        + ('i' in minor ? t(' · 倾角 ', ' · Inclination ') + number(minor.i, 2) + '°' : '')
-      : t(selected.noteZh, selected.noteEn);
+        ? ui.descSun
+      : current === COMET ? ui.descComet + (entry && !viewError ? ui.descCometPath : '')
+      : minor ? (minor.id !== 'vesta' ? ui.descDwarf : ui.descAsteroid)
+        + (model && current.id === 'pluto' && viewport.dataset.texture === 'ready' ? ui.descPlutoSputnik : '')
+        + ('i' in minor ? fill(ui.descInclination, { inc: number(minor.i, 2) }) : '')
+      : notes[selected.id];
     get('observation-details').hidden = !archive;
     if (ushas) {
       get('observation-instrument').textContent = archive.instrument;
-      get('observation-date').textContent = t('1996-02-01 发布 · 约 40 × 112 公里 · 北朝上',
-        'Released 1996-02-01 · ≈40 × 112 km · North up');
+      get('observation-date').textContent = ui.obsUshasDate;
       const credit = get<HTMLAnchorElement>('observation-credit');
       credit.href = archive.source;
       credit.textContent = 'NASA/JPL';
     } else if (hollows) {
       get('observation-instrument').textContent = archive.instrument;
-      get('observation-date').textContent = t('2014-03-07 拍摄 · 2014-03-12 发布 · 完整影像 1020×1024 像素',
-        'Captured 2014-03-07 · Released 2014-03-12 · Full frame 1020×1024 px');
+      get('observation-date').textContent = ui.obsHollowsDate;
       const credit = get<HTMLAnchorElement>('observation-credit');
       credit.href = archive.source;
       credit.textContent = 'NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie Institution of Washington';
     } else if (hirise) {
       get('observation-instrument').textContent = archive.instrument;
-      get('observation-date').textContent = t('2017-06-13 发布 · ', 'Released 2017-06-13 · ')
-        + (archive.id === 'hirise' ? t('彩色裁切 1200×1200 像素', '1200×1200 px color crop')
-          : t('较粗略的全景裁切 704×704 像素', '704×704 px coarser overview crop'));
+      get('observation-date').textContent = ui.obsHirisePrefix
+        + (archive.id === 'hirise' ? ui.obsHiriseColor : ui.obsHiriseWide);
       const credit = get<HTMLAnchorElement>('observation-credit');
       credit.href = archive.source;
       credit.textContent = 'NASA/JPL-Caltech/Univ. of Arizona';
@@ -1415,13 +1750,10 @@ export function mountSolarView(hooks: Hooks) {
       const vesta = archive.id === 'octavia';
       get('observation-instrument').textContent = archive.instrument;
       get('observation-date').textContent = vesta
-        ? t('2011-12-29 拍摄 · LAMO 原图约 19 米/像素 · 右图裁切 920×920 像素',
-          'Captured 2011-12-29 · LAMO ≈19 m/source pixel · 920×920 px crop of right panel')
+        ? ui.obsOctaviaDate
         : archive.id === 'facula'
-        ? t('2018-07-16 发布 · 原图裁切 900×900 像素，未缩采样',
-          'Released 2018-07-16 · 900×900 px crop at original sampling')
-        : t('2018-07-16 发布 · 7500×8673 原图，中央裁切缩至 2048×2048',
-          'Released 2018-07-16 · 7500×8673 original, center crop reduced to 2048×2048');
+        ? ui.obsFaculaDate
+        : ui.obsOccatorDate;
       const credit = get<HTMLAnchorElement>('observation-credit');
       credit.href = archive.source;
       credit.textContent = 'NASA/JPL-Caltech/UCLA/MPS/DLR/IDA' + (vesta ? '' : '/PSI');
@@ -1429,121 +1761,102 @@ export function mountSolarView(hooks: Hooks) {
       get('observation-instrument').textContent = archive.instrument;
       const date = sunReplay ? '2024-05-10 · 06:23–08:29 TAI'
         : archive.timestamp ? '2024-05-10 ' + archive.timestamp : '2024-05-10';
-      get('observation-date').textContent = date + t(' · X3.9 耀斑档案', ' · X3.9 flare archive');
+      get('observation-date').textContent = date + ui.obsFlareSuffix;
       const credit = get<HTMLAnchorElement>('observation-credit');
       credit.href = archive.source;
-      credit.textContent = t('NASA/SDO · 原始观测与出处', 'NASA/SDO · observation and credit');
+      credit.textContent = ui.obsSdoCredit;
     }
-    get('diameter-title').textContent = minor?.id === 'pluto' ? t('平均直径（约）', 'Approx. mean diameter')
-      : minor ? t('有效直径', 'Effective diameter') : t('赤道直径', 'Equatorial diameter');
-    get('distance-title').textContent = t('距太阳', 'Distance from Sun');
-    get('period-title').textContent = current === COMET ? t('周期（2015 年）', 'Period (2015)') : t('公转周期', 'Orbital period');
+    get('diameter-title').textContent = minor?.id === 'pluto' ? ui.diameterMean
+      : minor ? ui.diameterEffective : ui.diameterEquatorial;
+    get('distance-title').textContent = ui.distanceFromSun;
+    get('period-title').textContent = current === COMET ? ui.period2015 : ui.periodOrbital;
     get('diameter').textContent = `${minor ? minor.diameter : number(selected.radius * 2, 0)} km`;
     get('distance').textContent = current.id === 'sun' || !entry ? '—' : `${number(distanceAU(entry), 3)} AU`;
     get('period').textContent = !current.days ? '—'
-      : current.days > 366 ? t(`${number(current.days / 365.256, 2)} 年`, `${number(current.days / 365.256, 2)} yr`)
-        : t(`${number(current.days, 2)} 天`, `${number(current.days, 2)} d`);
+      : current.days > 366 ? fill(ui.periodYears, { n: number(current.days / 365.256, 2) })
+        : fill(ui.periodDays, { n: number(current.days, 2) });
     get('mode-note').textContent = ushas ? 'SAR · 2D'
       : hollows ? 'MDIS · 2D · PIA18117'
       : hirise ? 'HiRISE · 2D · PIA21758'
       : archive?.id === 'octavia' ? 'Dawn · 2D · PIA15866'
       : occator ? 'Dawn · 2D · PIA21924' : sunReplay
-      ? t('NASA/SDO 耀斑回放 · 加速', 'NASA/SDO flare replay · time-lapse')
+      ? ui.modeFlareReplay
       : archive
-      ? t('NASA/SDO 档案 · 2024-05-10', 'NASA/SDO archive · 2024-05-10')
+      ? ui.modeSdoArchive
       : mode === 'inspect' && current.id === 'sun'
-        ? t('光球三维示意 · 非实时', '3D photosphere · illustrative')
+        ? ui.modePhotosphere
       : model && mosaic
         ? viewport.dataset.texture === 'ready'
-          ? subject.id === 'miranda' ? t('旅行者 2 号 · 1986', 'Voyager 2 · 1986')
-          : subject.id === 'triton' ? t('旅行者 2 号 · 1989', 'Voyager 2 · 1989')
+          ? subject.id === 'miranda' ? ui.modeVoyager1986
+          : subject.id === 'triton' ? ui.modeVoyager1989
           : moon && moon.body !== CHARON ? label(subject) + ' · USGS'
-          : current.id === 'pluto' ? t('新视野号 · 2015', 'New Horizons · 2015') : 'Dawn FC2 · HAMO'
-          : retrying || viewport.dataset.texture === 'loading' ? t('加载影像…', 'Loading map…') : t('影像不可用', 'Map unavailable')
+          : current.id === 'pluto' ? ui.modeNewHorizons : 'Dawn FC2 · HAMO'
+          : retrying || viewport.dataset.texture === 'loading' ? ui.modeLoadingMap : ui.modeMapUnavailable
       : mode === 'inspect' && viewport.dataset.texture === 'preview'
-        ? t('预览 · 加载中…', 'Preview · Loading…')
+        ? ui.modePreviewLoading
       : mode === 'inspect' && viewport.dataset.texture === 'preview-only'
-        ? t('仅预览 · 高清图不可用', 'Preview only')
+        ? ui.modePreviewOnly
       : mode === 'inspect' && current.id === 'earth' && viewport.dataset.texture === 'fallback'
-        ? t('日间贴图不可用', 'Day map unavailable')
+        ? ui.modeDayUnavailable
       : mode === 'inspect'
-      ? t('近景 · 单独缩放', 'Close-up · independently framed')
+      ? ui.modeCloseUp
       : current === COMET && !entry
-        ? t('67P 仅限 2024–2030 UTC', '67P only in 2024–2030 UTC')
+        ? ui.modeCometRange
       : scale === 'distance'
-        ? t('线性距离 · 天体标记放大', 'Linear distance · enlarged markers')
-        : t('压缩距离 · 天体标记放大', 'Compressed distance · enlarged markers');
+        ? ui.modeLinear
+        : ui.modeCompressed;
     // The caption is out of sight in Focus view. Keep the map key beside the credit.
     if (coverage) {
       coverageKey.replaceChildren(document.createElement('br'), coverage);
       get('mode-note').append(coverageKey);
     }
     get('caption').textContent = ushas
-      ? t('亮度表示合成孔径雷达回波强弱，并非可见光颜色或地形高度。图中最小可辨物体约 120 米。',
-        'Brightness shows synthetic aperture radar echoes, not visible light or elevation. The smallest visible objects are about 120 m across.')
+      ? ui.capUshas
       : hollows
-      ? t('图幅宽约 8 公里，原图每像素 7.9 米。保留发布时的方向，缩放仅改变显示比例。',
-        'About 8 km across at 7.9 m per source pixel. Original published orientation. Zoom changes display scale only.')
+      ? ui.capHollows
       : hirise
-      ? t('原始采样 24.8 厘米/像素，投影网格 25 厘米/像素，约可分辨 49.6 厘米的物体。屏幕比例随缩放变化，三维模型不变。',
-        'Source: 24.8 cm/pixel. Map grid: 25 cm/pixel. Objects ≈49.6 cm across are resolved. Display scale varies with zoom. The 3D model is unchanged.')
+      ? ui.capHirise
       : archive?.id === 'octavia'
-      ? t('这是独立档案图。点击来源对比左图（HAMO，约 63 米/像素）和右图（LAMO，约 19 米/像素）。',
-        'Separate archive image. Open the source to compare HAMO (left, ≈63 m/pixel) with LAMO (right, ≈19 m/pixel).')
+      ? ui.capOctavia
       : occator
-      ? t('曙光号拍摄细节时距表面最近约 34 公里。覆盖缺口显示约 385 公里高度拍摄的较粗影像。可缩放、拖动查看。',
-        'Dawn imaged details from as low as 34 km. Gaps show coarser imagery taken from about 385 km altitude. Zoom and drag to explore.')
+      ? ui.capOccator
       : sunReplay
-      ? t('历史观测加速回放。切换 304 Å / 171 Å 保留进度，档案时间不随模拟日期改变。',
-        'Historical time-lapse. Switching 304 Å / 171 Å preserves the replay position; the simulation clock does not change the archive.')
+      ? ui.capFlareReplay
       : archive
-      ? t('这是朝向地球的一面，不是全表面贴图；切换模拟日期不会改变档案影像。',
-        'Earth-facing disk only, not a global map. The simulation clock does not change the archive image.')
+      ? ui.capSunArchive
       : viewError && hasDetail
-      ? t('此设备无法开启 WebGL，仍可查看二维档案图。', 'WebGL is unavailable. You can still open the 2D archive image.')
+      ? ui.capWebglArchive
       : viewError
-      ? t('此设备无法开启 WebGL。仍可切换天体、查看尺寸和轨道数据。', 'WebGL is unavailable. You can still switch bodies and read their measurements.')
+      ? ui.capWebgl
       : mode === 'orbit'
-        ? monthSpan() + (dust.checked ? t(' 小行星带散点为示意，谷神星与灶神星按轨道根数推算。',
-          ' Belt dots are illustrative. Ceres and Vesta use orbital elements.') : '')
+        ? monthSpan() + (dust.checked ? ui.capBeltDust : '')
         : elevation
-          ? t('高程以颜色表示，无光照或地形起伏。图例各段的高差不同。',
-            'Color encodes elevation without lighting or relief. Height intervals vary along the scale.')
+          ? ui.capMola
         : mirandaReady
-          ? t('南半球影像，清晰度不一。蓝灰色为无数据区（含北半球和原图标注处）。贴图 2048×1024，光影固定，无地形起伏。',
-            'Southern mosaic, variable detail. Blue-gray marks gaps including the north and masked map labels. Texture 2048×1024. Fixed lighting, no relief.')
+          ? ui.capMiranda
         : tritonReady
-          ? t('拼图未覆盖北极。蓝灰色表示影像缺口或已遮罩的近黑像素。原图采样 600 米/像素，各区清晰度不一。贴图 4096×2048，固定光影，无地形起伏。',
-            'This mosaic excludes the north pole. Blue-gray marks gaps and masked near-black pixels. Source grid 600 m/pixel. Detail varies. Texture 4096×2048. Fixed lighting, no relief.')
+          ? ui.capTriton
         : subject.id === 'io' && viewport.dataset.texture === 'ready'
-          ? t('保留拼图原色，各区清晰度不一。光影固定，无地形起伏。',
-            'Original mosaic colors. Detail varies by region. Fixed lighting, no terrain relief.')
+          ? ui.capIo
         : subject.id === 'callisto' && viewport.dataset.texture === 'ready'
-          ? t('各区清晰度不一。极区平滑灰斑为原图缺口。光影固定，无地形起伏。',
-            'Detail varies by region. Smooth polar patches mark gaps in the mosaic. Fixed lighting, no relief.')
+          ? ui.capCallisto
         : subject.id === 'ganymede' && viewport.dataset.texture === 'ready'
-          ? t('各区观测清晰度不一，极区黑块为影像缺口。光影固定，无地形起伏。',
-            'Detail varies by region. Black polar patches mark gaps. Fixed lighting, no terrain relief.')
+          ? ui.capGanymede
         : moon && moon.body !== CHARON && viewport.dataset.texture === 'ready'
-          ? t('USGS 灰度影像拼图，清晰度因区域而异。极区平灰色为影像空缺。固定光影，无地形起伏。',
-            'USGS grayscale mosaic. Detail varies by region. Flat gray near the poles marks gaps. Fixed lighting, no relief.')
+          ? ui.capGrayMoon
         : current.id === 'pluto' && viewport.dataset.texture === 'ready'
-          ? t('新视野号黑白拼图，清晰度因区域而异。蓝灰色表示缺少影像。光影固定，球面无地形起伏。',
-            'New Horizons grayscale mosaic. Detail varies by region. Blue-gray marks missing coverage. Fixed lighting on a sphere without relief.')
+          ? ui.capPluto
         : current.id === 'vesta' && viewport.dataset.texture === 'ready'
-          ? t('曙光号 2011–2012 年黑白拼图，投影在近似扁球上。光影固定，无地形起伏。近黑区域可能缺光或缺少观测。',
-            'Dawn 2011–12 clear-filter mosaic on an oblate approximation. Fixed lighting, no relief. Near-black areas may be unlit or lack coverage.')
+          ? ui.capVesta
         : current.id === 'ceres' && viewport.dataset.texture === 'ready'
-          ? t('曙光号 2015 年黑白拼图，投影在球面上。深灰平涂区缺少观测或光照。光影固定，无地形起伏。',
-            'Dawn 2015 clear-filter mosaic on a sphere. Flat dark gray marks missing or unlit areas. Lighting is fixed. No elevation model.')
+          ? ui.capCeres
         : viewport.dataset.texture === 'preview-only'
-          ? t('高清日间贴图未加载，当前显示较低分辨率的地球预览。', 'The full day map is unavailable. Showing a lower-resolution Earth preview.')
+          ? ui.capPreviewOnly
         : viewport.dataset.texture === 'fallback'
-          ? t('贴图未加载，当前显示形状示意。', 'The texture did not load; the model shows the body shape.')
+          ? ui.capFallback
           : viewport.dataset.texture === 'partial'
-            ? t('部分细节图层未加载。可旋转、缩放查看其余内容。', 'Some detail layers could not load. Rotate or zoom to inspect the available view.')
-            : t('拖动旋转，双指或 + / − 缩放。近景各自取景，纹理与光照不是实时状态。',
-              'Drag to orbit, pinch or use + / − to zoom. Views are framed independently; textures and lighting are illustrative.');
+            ? ui.capPartial
+            : ui.capDefault;
     for (const b of bodies) {
       const node = bodyNodes.get(b.id)!;
       const active = b.id === subject.id;
@@ -1563,8 +1876,8 @@ export function mountSolarView(hooks: Hooks) {
       if (b.id === 'pluto') {
         node.line!.visible = active;
       }
-      node.chip.textContent = b === COMET ? t('67P 彗星', 'Comet 67P')
-        : b.id === 'pluto' ? t('冥王星 · 矮行星', 'Pluto · Dwarf planet') : label(b);
+      node.chip.textContent = b === COMET ? ui.chipComet
+        : b.id === 'pluto' ? ui.chipPluto : label(b);
       node.chip.setAttribute('aria-pressed', String(active));
       if (node.line) (node.line.material as THREE.LineBasicMaterial).opacity = active ? .9 : .28;
     }
@@ -1585,6 +1898,7 @@ export function mountSolarView(hooks: Hooks) {
   let shownSecond = NaN;
   function refresh(time: number, force = false) {
     if (!dialog.open || !Number.isFinite(time)) return;
+    syncSolarLocale(false);
     const second = Math.floor(time / 1000);
     if (force || second !== shownSecond) {
       shownSecond = second;
@@ -1653,7 +1967,7 @@ export function mountSolarView(hooks: Hooks) {
   function clearArchiveDetail() {
     if (observation.isArchive() && (minor ?? selected).id !== 'sun') observation.sync(false, hooks.language());
   }
-  function show(body?: SolarBody) {
+  function show(body?: SolarBody | SolarId) {
     handingOff = false;
     moon = undefined;
     if (!dialog.open) {
@@ -1672,13 +1986,17 @@ export function mountSolarView(hooks: Hooks) {
       viewError = true;
     }
     observer.observe(viewport);
+    observation.connect();
     if (body) {
       minor = undefined;
-      selected = body;
+      selected = typeof body === 'string'
+        ? (SOLAR_BODIES.find((b) => b.id === body) ?? selected)
+        : body;
       observation.sync(false, hooks.language());
       if (mode !== 'inspect') return setMode('inspect');
     }
     if (mode === 'inspect' && !viewError) showDetail();
+    syncSolarLocale(true);
     refresh(hooks.time(), true);
     home();
   }
@@ -1693,7 +2011,13 @@ export function mountSolarView(hooks: Hooks) {
     dialog.removeAttribute('data-focus');
     closeJump();
     clearLink();
-    observation.pause();
+    obsToken += 1;
+    obsNotice.hide();
+    cosmicToken += 1;
+    cosmicOpen = false;
+    cosmicNotice.hide();
+    syncCosmicState();
+    observation.dispose();
     clearArchiveDetail();
     loadToken += 1;
     observer.disconnect();
@@ -1707,11 +2031,26 @@ export function mountSolarView(hooks: Hooks) {
     sky.width = sky.height = 0;
     pointer = null;
     // Native focus restoration and the user's next Tab can precede this event.
-    const active = document.activeElement;
-    if (!handingOff && (active === document.body || dialog.contains(active))) open.focus();
+    if (!handingOff) {
+      const active = document.activeElement;
+      if (active === document.body || dialog.contains(active)) open.focus();
+      if (document.activeElement === open) open.scrollIntoView({ block: 'nearest' });
+    }
   });
   orbitButton.addEventListener('click', () => setMode('orbit'));
   inspectButton.addEventListener('click', () => setMode('inspect', moon));
+  cosmicButton.addEventListener('click', () => {
+    cosmicOpen = !cosmicOpen;
+    if (!cosmicOpen) {
+      cosmicToken += 1;
+      cosmicNotice.hide();
+      syncCosmicState();
+      return;
+    }
+    syncCosmicState();
+    ensureCosmic(false);
+    if (!cosmicPanel.hidden) cosmicPanel.scrollIntoView({ block: 'nearest' });
+  });
   scaleControl.addEventListener('change', () => {
     scale = scaleControl.value === 'distance' ? 'distance' : 'compact';
     mapOrbits();
@@ -1746,9 +2085,18 @@ export function mountSolarView(hooks: Hooks) {
   }
   get('now').addEventListener('click', () => { hooks.now(); refresh(hooks.time(), true); });
   earthMoon.addEventListener('click', () => { handingOff = true; dialog.close(); hooks.earthMoon(); });
+  rosettaLink.addEventListener('click', () => openModelGallery('rosetta'));
+  probeLink.addEventListener('click', () => {
+    const target = probeLink.dataset.model as BodyProbeId | undefined;
+    if (target) openModelGallery(target);
+  });
   orbitGroup.visible = true;
   detailGroup.visible = false;
   paintText();
+  const localize = () => {
+    syncSolarLocale(true);
+    paintText();
+  };
 
-  return { show, close: () => dialog.close(), refresh, localize: paintText, isOpen: () => dialog.open };
+  return { show, close: () => dialog.close(), refresh, localize, isOpen: () => dialog.open };
 }

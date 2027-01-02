@@ -62,7 +62,7 @@ async function check(mobile) {
       }
     }
   }
-  await p.waitForSelector('#solar-bodies button', { state: 'attached' });
+  await p.waitForSelector('#solar-open', { state: 'visible' });
   if (mobile) await choose('#solar-open');
   else {
     // Start in the view bar, independent of the changing catalog rows before it.
@@ -70,6 +70,7 @@ async function check(mobile) {
     assert(await focused('#solar-open'));
     await key('Enter');
   }
+  await p.waitForSelector('#solar-bodies button', { state: 'attached' });
   await choose('#solar-bodies [data-body="sun"]');
   await choose('#solar-inspect', true);
   await choose('[data-sun-mode="304"]');
