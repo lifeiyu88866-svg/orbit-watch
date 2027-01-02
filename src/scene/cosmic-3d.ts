@@ -891,6 +891,12 @@ export function mountCosmic3D(
   const reducedMotion = () =>
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   let playing = !reducedMotion();
+  const SPEED_STEPS = [1, 3, 8] as const;
+  const SPEED_ARIA: Record<Lang, string> = {
+    en: 'Animation speed', zh: '动画倍率', ja: '再生速度', ko: '재생 속도',
+    ru: 'Скорость анимации', es: 'Velocidad', pt: 'Velocidade', fr: 'Vitesse',
+  };
+  let speedIdx = 0;
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor('#02050d', 1);
@@ -915,11 +921,28 @@ export function mountCosmic3D(
   playBtn.id = 'cosmic-3d-play';
   playBtn.type = 'button';
   playBtn.className = 'cosmic-3d-play';
+  const ctrlBar = document.createElement('div');
+  ctrlBar.className = 'cosmic-3d-controls';
+  const speedBtn = document.createElement('button');
+  speedBtn.id = 'cosmic-3d-speed';
+  speedBtn.type = 'button';
+  speedBtn.className = 'cosmic-3d-speed';
+  const syncSpeedBtn = () => {
+    const mult = SPEED_STEPS[speedIdx];
+    speedBtn.textContent = `${mult}×`;
+    speedBtn.setAttribute('aria-label', `${SPEED_ARIA[lang] ?? SPEED_ARIA.en}: ${mult}×`);
+  };
+  speedBtn.addEventListener('click', () => {
+    speedIdx = (speedIdx + 1) % SPEED_STEPS.length;
+    syncSpeedBtn();
+  });
+  syncSpeedBtn();
   const syncPlayBtn = () => {
     const [playLbl, pauseLbl] = PLAY_LABELS[lang] ?? PLAY_LABELS.en;
     playBtn.textContent = playing ? pauseLbl : playLbl;
     playBtn.setAttribute('aria-pressed', String(playing));
     playBtn.setAttribute('aria-label', playing ? pauseLbl : playLbl);
+    syncSpeedBtn();
   };
   playBtn.addEventListener('click', () => {
     playing = !playing;
@@ -927,7 +950,8 @@ export function mountCosmic3D(
     if (playing) schedule();
     else if (!flyAnim) stopAnim();
   });
-  pinLayer.append(leaderSvg, scaleBar, playBtn);
+  ctrlBar.append(speedBtn, playBtn);
+  pinLayer.append(leaderSvg, scaleBar, ctrlBar);
   host.replaceChildren(renderer.domElement, pinLayer);
 
   const scene = new THREE.Scene();
@@ -1020,7 +1044,7 @@ export function mountCosmic3D(
       return { entry, el };
     });
     syncPlayBtn();
-    pinLayer.replaceChildren(leaderSvg, ...pinNodes.map((n) => n.el), scaleBar, playBtn);
+    pinLayer.replaceChildren(leaderSvg, ...pinNodes.map((n) => n.el), scaleBar, ctrlBar);
   }
 
   function pickNiceScaleLy(targetLy: number): number {
@@ -1295,7 +1319,7 @@ export function mountCosmic3D(
       else animating = true;
     }
     if (playing) {
-      advanceDeep(dt);
+      advanceDeep(dt * SPEED_STEPS[speedIdx]);
       animating = true;
     }
     const moved = controls.update();

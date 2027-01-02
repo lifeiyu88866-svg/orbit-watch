@@ -54,6 +54,11 @@ const PLAY_LABELS: Record<Lang, [string, string]> = {
   pt: ['Reprod.', 'Pausar'],
   fr: ['Lire', 'Pause'],
 };
+const SPEED_STEPS = [1, 3, 8] as const;
+const SPEED_ARIA: Record<Lang, string> = {
+  en: 'Animation speed', zh: '动画倍率', ja: '再生速度', ko: '재생 속도',
+  ru: 'Скорость анимации', es: 'Velocidad', pt: 'Velocidade', fr: 'Vitesse',
+};
 
 const LOG_MAX_R = 48;
 
@@ -590,6 +595,23 @@ export function mountOuterSolar3D(
   scaleBar.append(scaleBarLine, scaleBarLabel);
   const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   let playing = !reducedMotion();
+  let speedIdx = 0;
+  const ctrlBar = document.createElement('div');
+  ctrlBar.className = 'cosmic-3d-controls';
+  const speedBtn = document.createElement('button');
+  speedBtn.id = 'outer-solar-speed';
+  speedBtn.type = 'button';
+  speedBtn.className = 'cosmic-3d-speed';
+  const syncSpeedBtn = () => {
+    const mult = SPEED_STEPS[speedIdx];
+    speedBtn.textContent = `${mult}×`;
+    speedBtn.setAttribute('aria-label', `${SPEED_ARIA[lang] ?? SPEED_ARIA.en}: ${mult}×`);
+  };
+  speedBtn.addEventListener('click', () => {
+    speedIdx = (speedIdx + 1) % SPEED_STEPS.length;
+    syncSpeedBtn();
+  });
+  syncSpeedBtn();
   const playBtn = document.createElement('button');
   playBtn.id = 'outer-solar-play';
   playBtn.type = 'button';
@@ -599,6 +621,7 @@ export function mountOuterSolar3D(
     playBtn.textContent = playing ? pauseLbl : playLbl;
     playBtn.setAttribute('aria-pressed', String(playing));
     playBtn.setAttribute('aria-label', playing ? pauseLbl : playLbl);
+    syncSpeedBtn();
   };
   playBtn.addEventListener('click', () => {
     playing = !playing;
@@ -606,7 +629,8 @@ export function mountOuterSolar3D(
     if (playing) schedule();
     else if (animDur <= 0) stopAnim();
   });
-  pinLayer.append(scaleBar, playBtn);
+  ctrlBar.append(speedBtn, playBtn);
+  pinLayer.append(scaleBar, ctrlBar);
 
   host.replaceChildren(renderer.domElement, pinLayer);
 
@@ -782,7 +806,7 @@ export function mountOuterSolar3D(
       else animDur = 0;
     }
     if (playing) {
-      advanceScene(dt);
+      advanceScene(dt * SPEED_STEPS[speedIdx]);
       keepGoing = true;
     }
     if (controls.update()) keepGoing = true;

@@ -38,6 +38,8 @@ export const MODELS = [
   { id: 'pioneer10', en: 'Pioneer 10', zh: '先驱者 10 号', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'kepler', en: 'Kepler Space Telescope', zh: '开普勒空间望远镜', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'lro', en: 'Lunar Reconnaissance Orbiter', zh: '月球勘测轨道器', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'stardust', en: 'Stardust', zh: '星尘号', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'ds1', en: 'Deep Space 1', zh: '深空一号', kind: 'deep-space', metresPerUnit: 1 },
 ] as const satisfies readonly ModelInfo[];
 
 export type ModelId = typeof MODELS[number]['id'];
