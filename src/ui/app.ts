@@ -1316,6 +1316,7 @@ export async function startApp(): Promise<void> {
     syncRadar(true);
   });
   let contextLost = false;
+  let feedCopyFn: typeof import('../data/point-feeds')['formatFeedCopy'] | null = null;
   function pointFeed(key: Feed) {
     const note = must<HTMLElement>(key + '-note');
     let mode = '';
@@ -1327,29 +1328,14 @@ export async function startApp(): Promise<void> {
     const paint = () => {
       note.hidden = !mode;
       if (!mode) { note.textContent = ''; return; }
-      const zh = lang === 'zh';
-      const title = key === 'quakes' ? (zh ? 'USGS 近7天 M4.5+' : 'USGS · 7 days M4.5+')
-        : key === 'flights' ? (zh ? 'OpenSky 空中航班' : 'OpenSky · Airborne')
-        : zh ? 'NOAA SWPC · OVATION 预报 ≥12' : 'NOAA SWPC · OVATION forecast ≥12';
-      let detail = mode === 'unsupported' ? (zh ? '需要 WebGL' : 'Requires WebGL')
-        : mode === 'globe' ? (zh ? '请切回三维地球' : 'Switch to Globe')
-        : failure ? (failure === 'unknown' ? '' : failure + ' · ')
-          + (zh ? '不可用，关闭再开启可重试' : 'Unavailable · Toggle off and on to retry')
-        : zh ? '加载中…' : 'Loading…';
-      const stale = snapshot && Date.now() >= snapshot.staleAt;
-      if (snapshot) {
-        const stamp = (ms?: number) => ms ? formatUtc(ms) : zh ? '时间未知' : 'time unknown';
-        const { time, valid, count } = snapshot;
-        detail = count ? (zh ? `已绘制 ${count} 点` : `${count} plotted`) : zh ? '本层无可绘制点' : 'No matching points';
-        if (stale) detail += zh ? ' · 已过时' : ' · Stale';
-        if (key === 'quakes') detail += (zh ? ' · 数据生成 ' : ' · Feed generated ') + stamp(time);
-        if (key === 'flights') detail += (zh ? ' · 快照 ' : ' · Snapshot ') + stamp(time)
-          + (zh ? '（位置可能更早）' : ' (positions may be older)');
-        if (key === 'aurora') detail += (zh ? ' · 输入观测 ' : ' · Input observed ') + stamp(time)
-          + (zh ? ' · 预报有效 ' : ' · Forecast valid ') + stamp(valid);
+      if (feedCopyFn) {
+        const { text, warn } = feedCopyFn({ key, mode, failure, snapshot, now: Date.now(), formatUtc }, lang);
+        note.classList.toggle('warn', warn);
+        note.textContent = text;
+        return;
       }
-      note.classList.toggle('warn', !!failure || !!stale);
-      note.textContent = title + ' · ' + detail;
+      note.classList.toggle('warn', !!failure);
+      note.textContent = failure ? `${key} · ${failure === 'unknown' ? '' : `${failure} · `}Unavailable` : `${key} · …`;
     };
     const sync = (refresh = false) => {
       const next = !feed.on ? '' : !earth || contextLost ? 'unsupported'
@@ -1370,7 +1356,15 @@ export async function startApp(): Promise<void> {
       failure = '';
       earth?.setFeedPoints(key);
       paint();
-      if (mode !== 'load') return;
+      if (mode !== 'load') {
+        if (mode && !feedCopyFn) {
+          void loadPointFeedsModule().then((mod) => {
+            feedCopyFn = mod.formatFeedCopy;
+            if (!disposed) paint();
+          }).catch(() => {});
+        }
+        return;
+      }
       const current = request = new AbortController();
       const fail = (error?: unknown) => {
         if (current !== request) return;
@@ -1382,7 +1376,11 @@ export async function startApp(): Promise<void> {
         paint();
       };
       timer = window.setTimeout(fail, 15000);
-      void loadPointFeedsModule().then(({ loadFeed }) => loadFeed(key, current.signal)).then(({ points, ...times }: { points: FeedPoint[]; time?: number; valid?: number; staleAt: number }) => {
+      void loadPointFeedsModule().then((mod) => {
+        feedCopyFn = mod.formatFeedCopy;
+        if (!disposed && current === request) paint();
+        return mod.loadFeed(key, current.signal);
+      }).then(({ points, ...times }: { points: FeedPoint[]; time?: number; valid?: number; staleAt: number }) => {
         // A previous on/off cycle must never write into a newer one.
         if (disposed || current !== request) return;
         clearTimeout(timer);
@@ -2758,7 +2756,7 @@ export async function startApp(): Promise<void> {
       url: stationLoad.url,
       retrieved: stationLoad.retrieved,
     });
-    const formatted = formatStationDetailFieldsFn(detail, formatUtc, lang === 'zh');
+    const formatted = formatStationDetailFieldsFn(detail, formatUtc, lang);
     els.stationCard.hidden = false;
     els.stationTitle.textContent = formatted.title;
     els.stationBody.replaceChildren();

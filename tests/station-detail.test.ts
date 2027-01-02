@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { describeStation, formatStationDetailFields, formatStationRowLabel, stationsFromRows } from '../src/data/stations';
+import { LANGS } from '../src/i18n';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -37,13 +38,30 @@ describe('ground station details', () => {
       ['Longitude', detail.lon.toFixed(5)],
       ['Status', station!.status],
     ]);
-    expect(formatStationDetailFields(detail, (ms) => new Date(ms).toISOString(), true).fields).toEqual([
+    expect(formatStationDetailFields(detail, (ms) => new Date(ms).toISOString(), 'zh').fields).toEqual([
       ['名称', 'Hackerspace.gr 1'],
       ['ID', '1'],
       ['纬度', detail.lat.toFixed(5)],
       ['经度', detail.lon.toFixed(5)],
       ['状态', station!.status],
     ]);
+    const enLabels = formatted.fields.map(([k]) => k);
+    for (const lang of LANGS) {
+      const labels = formatStationDetailFields(detail, (ms) => new Date(ms).toISOString(), lang).fields.map(([k]) => k);
+      expect(labels, `${lang} field count`).toHaveLength(5);
+      expect(labels[1], `${lang} ID label`).toBe('ID');
+      for (const label of labels) {
+        expect(label.trim().length, `${lang} empty`).toBeGreaterThan(0);
+        expect(label, `${lang} double space`).not.toMatch(/ {2}/);
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(label, `${lang} Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
+        }
+      }
+      if (lang !== 'en') {
+        expect(labels[0], `${lang} name localized`).not.toBe(enLabels[0]);
+        expect(labels[4], `${lang} status localized`).not.toBe(enLabels[4]);
+      }
+    }
     expect(formatted.sourceLine).toContain('SatNOGS Network');
     expect(formatted.sourceLine).toContain(detail.url);
     expect(formatStationDetailFields({ ...detail, retrieved: null }, () => 'NEVER').sourceLine).toContain(' · — · ');

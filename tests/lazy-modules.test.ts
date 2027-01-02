@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createLatestSlot, createLazyLoader, extractRetryAssetUrl, RADAR_STALE_MS } from '../src/ui/lazy-modules';
 import { LANGS } from '../src/i18n';
 import { formatRadarCopy, STALE } from '../src/scene/radar';
+import { formatFeedCopy } from '../src/data/point-feeds';
 
 describe('createLazyLoader', () => {
   it('deduplicates concurrent loads and caches the resolved module', async () => {
@@ -69,6 +70,47 @@ describe('createLazyLoader', () => {
         expect(stale.status + stale.key + stale.credit + stale.retry, `${lang} zh residue`).not.toMatch(/[\u4e00-\u9fff]/);
       }
     }
+  });
+
+  it('formats point feed titles, statuses, stale flags, and timestamps across all 8 locales', () => {
+    const utc = (ms: number) => `${Math.round(ms / 1000)}Z`;
+    const now = 2_000_000;
+    for (const lang of LANGS) {
+      for (const key of ['quakes', 'flights', 'aurora'] as const) {
+        const loading = formatFeedCopy({ key, mode: 'load', failure: '', now, formatUtc: utc }, lang);
+        const unsupported = formatFeedCopy({ key, mode: 'unsupported', failure: '', now, formatUtc: utc }, lang);
+        const globe = formatFeedCopy({ key, mode: 'globe', failure: '', now, formatUtc: utc }, lang);
+        const failed = formatFeedCopy({ key, mode: 'load', failure: 'HTTP 503', now, formatUtc: utc }, lang);
+        const unknownFail = formatFeedCopy({ key, mode: 'load', failure: 'unknown', now, formatUtc: utc }, lang);
+        const empty = formatFeedCopy({ key, mode: 'load', failure: '', snapshot: { staleAt: now + 1000, count: 0 }, now, formatUtc: utc }, lang);
+        const stale = formatFeedCopy({ key, mode: 'load', failure: '', snapshot: { time: 1_000_000, valid: 1_500_000, staleAt: now - 1, count: 12 }, now, formatUtc: utc }, lang);
+        expect(failed.warn).toBe(true);
+        expect(failed.text).toContain('HTTP 503');
+        expect(unknownFail.warn).toBe(true);
+        expect(unknownFail.text).not.toContain('unknown');
+        expect(stale.stale).toBe(true);
+        expect(stale.warn).toBe(true);
+        expect(empty.warn).toBe(false);
+        expect(stale.text).toContain('12');
+        expect(stale.text).toContain('1000Z');
+        if (key === 'aurora') expect(stale.text).toContain('1500Z');
+        for (const value of [loading.text, unsupported.text, globe.text, failed.text, unknownFail.text, empty.text, stale.text]) {
+          expect(value, `${lang}.${key} double space`).not.toMatch(/ {2}/);
+          expect(value, `${lang}.${key} leak`).not.toMatch(/undefined|NaN|\[object |\{[a-z]+\}/);
+          if (lang !== 'zh' && lang !== 'ja') {
+            expect(value, `${lang}.${key} Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
+          }
+        }
+        if (lang !== 'en') {
+          const enLoading = formatFeedCopy({ key, mode: 'load', failure: '', now, formatUtc: utc }, 'en');
+          expect(loading.text, `${lang}.${key} loading localized`).not.toBe(enLoading.text);
+        }
+      }
+    }
+    expect(formatFeedCopy({ key: 'flights', mode: 'load', failure: '', snapshot: { time: 1_000_000, staleAt: now + 1000, count: 5 }, now, formatUtc: utc }, 'zh').text)
+      .toContain('快照 1000Z（位置可能更早）');
+    expect(formatFeedCopy({ key: 'quakes', mode: 'load', failure: '', snapshot: { staleAt: now + 1000, count: 3 }, now, formatUtc: utc }, 'zh').text)
+      .toContain('时间未知');
   });
 
   it('extracts only same-origin /assets/*.js URLs and strips prior query params', () => {

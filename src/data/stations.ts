@@ -1,3 +1,4 @@
+import type { Lang } from '../i18n';
 import { finiteLatLon, finiteNum } from '../orbit/geo';
 
 export interface GroundStation {
@@ -57,23 +58,35 @@ export function describeStation(
   };
 }
 
+const STATION_LABELS: Record<Lang, readonly [name: string, id: string, lat: string, lon: string, status: string]> = {
+  en: ['Name', 'ID', 'Latitude', 'Longitude', 'Status'],
+  zh: ['名称', 'ID', '纬度', '经度', '状态'],
+  ja: ['名前', 'ID', '緯度', '経度', '状態'],
+  ko: ['이름', 'ID', '위도', '경도', '상태'],
+  ru: ['Название', 'ID', 'Широта', 'Долгота', 'Статус'],
+  es: ['Nombre', 'ID', 'Latitud', 'Longitud', 'Estado'],
+  pt: ['Nome', 'ID', 'Latitude', 'Longitude', 'Estado'],
+  fr: ['Nom', 'ID', 'Latitude', 'Longitude', 'Statut'],
+};
+
 export function formatStationDetailFields(
   detail: StationDetail,
   formatUtc: (ms: number) => string,
-  zh = false,
+  lang: Lang = 'en',
 ): {
   title: string;
   fields: ReadonlyArray<readonly [string, string]>;
   sourceLine: string;
 } {
+  const [name, id, lat, lon, status] = STATION_LABELS[lang] ?? STATION_LABELS.en;
   return {
     title: detail.name,
     fields: [
-      [zh ? '名称' : 'Name', detail.name],
-      ['ID', String(detail.id)],
-      [zh ? '纬度' : 'Latitude', detail.lat.toFixed(5)],
-      [zh ? '经度' : 'Longitude', detail.lon.toFixed(5)],
-      [zh ? '状态' : 'Status', detail.status],
+      [name, detail.name],
+      [id, String(detail.id)],
+      [lat, detail.lat.toFixed(5)],
+      [lon, detail.lon.toFixed(5)],
+      [status, detail.status],
     ],
     sourceLine: `${detail.source} · ${detail.retrieved ? formatUtc(Date.parse(detail.retrieved)) : '—'} · ${detail.url}`,
   };
