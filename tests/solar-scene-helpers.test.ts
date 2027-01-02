@@ -6,7 +6,7 @@ import {
   SOLAR_BODIES,
   SOLAR_DAY_MS,
 } from '../src/orbit/solar-bodies';
-import { buildSolarLimb } from '../src/scene/solar-atmosphere';
+import { buildSolarCorona, buildSolarLimb } from '../src/scene/solar-atmosphere';
 import {
   SOLAR_DEFAULT_PHASE,
   addEarthNight,
@@ -62,6 +62,29 @@ describe('solar-atmosphere', () => {
     expect(sunShell.material.blending).toBe(THREE.AdditiveBlending);
     expect(sunShell.material.uniforms.isSun.value).toBe(1);
   });
+
+  it('builds an animated 3-shell Fresnel solar corona with synchronized uTime updates', () => {
+    const corona = buildSolarCorona();
+    expect(corona.group.name).toBe('solar-corona-dynamic');
+    expect(corona.group.children.map((c) => c.name)).toEqual([
+      'solar-corona-veil',
+      'solar-corona-outer',
+      'solar-chromosphere-rim',
+    ]);
+    const veil = corona.group.children[0] as THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+    const outer = corona.group.children[1] as THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+    const chromo = corona.group.children[2] as THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+    expect(outer.material.side).toBe(THREE.BackSide);
+    expect(outer.material.blending).toBe(THREE.AdditiveBlending);
+    expect(outer.material.depthWrite).toBe(false);
+    expect(chromo.material.uniforms.uTime.value).toBe(0);
+    corona.update(2.5);
+    expect(veil.material.uniforms.uTime.value).toBe(2.5);
+    expect(outer.material.uniforms.uTime.value).toBe(2.5);
+    expect(chromo.material.uniforms.uTime.value).toBe(2.5);
+    expect(outer.rotation.y).toBeCloseTo(2.5 * 0.045, 6);
+    expect(veil.rotation.y).toBeCloseTo(-2.5 * 0.025, 6);
+  });
 });
 
 describe('solar-materials', () => {
@@ -86,7 +109,16 @@ describe('solar-materials', () => {
 
     const fallbackSun = makeSolarPhotosphere(null);
     expect(fallbackSun.color.getHex()).toBe(0xffbb45);
-    expect(fallbackSun.customProgramCacheKey()).toBe('solar-photosphere-v1');
+    expect(fallbackSun.customProgramCacheKey()).toBe('solar-photosphere-v2');
+    expect((fallbackSun.userData.solarTime as { value: number }).value).toBe(0);
+    const sunShader = {
+      vertexShader: '#include <project_vertex>',
+      fragmentShader: '#include <opaque_fragment>',
+      uniforms: {} as Record<string, { value: unknown }>,
+    };
+    fallbackSun.onBeforeCompile(sunShader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+    expect(sunShader.uniforms.solarTime).toBe(fallbackSun.userData.solarTime);
+    expect(sunShader.fragmentShader).toContain('solarTime');
     const texturedSun = makeSolarPhotosphere(tex);
     expect(texturedSun.color.getHex()).toBe(0xffffff);
 

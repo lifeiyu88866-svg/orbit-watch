@@ -12,7 +12,7 @@ import { europaPath, europaPosition, projectEuropa } from '../orbit/europa';
 import { COMET, cometAvailable, cometPath, cometPosition } from '../orbit/comet67p';
 import { MAIN_BELT, beltPosition, type BeltBody } from '../orbit/main-belt';
 import { makeSolarSky } from '../scene/solar-sky';
-import { buildSolarLimb } from '../scene/solar-atmosphere';
+import { buildSolarCorona, buildSolarLimb, type SolarCorona } from '../scene/solar-atmosphere';
 import {
   addEarthNight, addSaturnRingShadow, makeEarthClouds, makeSaturnRingMaterial,
   makeSolarPhotosphere, solarStudioDirection, SOLAR_DEFAULT_PHASE,
@@ -192,6 +192,69 @@ export function mountSolarView(hooks: Hooks) {
   const credits = get('credit');
   const belt = get('belt');
   const dust = get<HTMLInputElement>('dust');
+  const SUN_PLAY_LABELS: Record<Lang, readonly [string, string]> = {
+    en: ['Play', 'Pause'], zh: ['播放', '暂停'], ja: ['再生', '一時停止'], ko: ['재생', '일시정지'],
+    ru: ['Пуск', 'Пауза'], es: ['Reproducir', 'Pausa'], pt: ['Reproduzir', 'Pausar'], fr: ['Lecture', 'Pause'],
+  };
+  const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const sunControls = document.createElement('div');
+  sunControls.id = 'solar-corona-controls';
+  sunControls.className = 'cosmic-3d-controls';
+  sunControls.hidden = true;
+  const sunPlayBtn = document.createElement('button');
+  sunPlayBtn.id = 'solar-corona-play';
+  sunPlayBtn.type = 'button';
+  sunPlayBtn.className = 'cosmic-3d-play';
+  sunControls.append(sunPlayBtn);
+  viewport.append(sunControls);
+  let sunCorona: SolarCorona | null = null;
+  let sunPhotosphereTime: { value: number } | null = null;
+  let sunPlaying = !reducedMotion();
+  let sunRaf = 0;
+  let sunLastMs = 0;
+  let sunElapsed = 0;
+  function stopSunLoop() {
+    if (sunRaf) {
+      cancelAnimationFrame(sunRaf);
+      sunRaf = 0;
+    }
+    sunLastMs = 0;
+  }
+  function syncSunControls() {
+    const active = dialog.open && mode === 'inspect' && !minor && selected.id === 'sun' && !observation.isArchive() && !viewError && !!sunCorona;
+    sunControls.hidden = !active;
+    if (!active) return;
+    const pair = SUN_PLAY_LABELS[hooks.language()] ?? SUN_PLAY_LABELS.en;
+    sunPlayBtn.textContent = sunPlaying ? pair[1] : pair[0];
+    sunPlayBtn.setAttribute('aria-pressed', String(sunPlaying));
+    sunPlayBtn.setAttribute('aria-label', sunPlayBtn.textContent);
+  }
+  function sunLoop(now: number) {
+    sunRaf = 0;
+    if (!dialog.open || mode !== 'inspect' || minor || selected.id !== 'sun' || observation.isArchive() || !sunPlaying || !sunCorona) {
+      sunLastMs = 0;
+      return;
+    }
+    const dt = sunLastMs ? Math.min(0.05, (now - sunLastMs) / 1000) : 0.016;
+    sunLastMs = now;
+    sunElapsed += dt;
+    sunCorona.update(sunElapsed);
+    if (sunPhotosphereTime) sunPhotosphereTime.value = sunElapsed;
+    render();
+    sunRaf = requestAnimationFrame(sunLoop);
+  }
+  function startSunLoop() {
+    stopSunLoop();
+    if (dialog.open && mode === 'inspect' && !minor && selected.id === 'sun' && !observation.isArchive() && sunPlaying && sunCorona) {
+      sunRaf = requestAnimationFrame(sunLoop);
+    }
+  }
+  sunPlayBtn.addEventListener('click', () => {
+    sunPlaying = !sunPlaying;
+    syncSunControls();
+    if (sunPlaying) startSunLoop();
+    else stopSunLoop();
+  });
   let minor: BeltBody | typeof PLUTO | typeof COMET | undefined;
   const planetNav = get('bodies');
   let lastPickerId: Id | undefined;
@@ -997,6 +1060,10 @@ export function mountSolarView(hooks: Hooks) {
   }
 
   function clearDetail() {
+    stopSunLoop();
+    sunCorona = null;
+    sunPhotosphereTime = null;
+    sunControls.hidden = true;
     restoreMars?.();
     mola.onclick = null;
     mapLoad = 'idle';
@@ -1050,6 +1117,14 @@ export function mountSolarView(hooks: Hooks) {
     const limb = buildSolarLimb(body.id, sunDirection);
     limb.scale.y = body.polar / body.radius;
     base.add(object, limb);
+    if (body.id === 'sun') {
+      sunCorona = buildSolarCorona();
+      sunPhotosphereTime = (material.userData?.solarTime as { value: number } | undefined) ?? null;
+      sunElapsed = 0;
+      sunCorona.update(0);
+      if (sunPhotosphereTime) sunPhotosphereTime.value = 0;
+      base.add(sunCorona.group);
+    }
     const isCurrent = () => loadToken === token && dialog.open && mode === 'inspect';
     if (body.id === 'mars') {
       mola.onclick = async () => {
@@ -1098,6 +1173,8 @@ export function mountSolarView(hooks: Hooks) {
     detail = base;
     viewport.dataset.texture = 'loading';
     syncSun();
+    syncSunControls();
+    startSunLoop();
     const setSurfaceMap = (map: THREE.Texture) => {
       material.map = map;
       material.color.setHex(0xffffff);
@@ -1463,6 +1540,7 @@ export function mountSolarView(hooks: Hooks) {
     canvas?.setAttribute('aria-describedby', coverage ? 'solar-camera-keys solar-caption' : 'solar-camera-keys');
     get('focus-name').textContent = label(subject);
     syncFocusView();
+    syncSunControls();
     copy.hidden = !model || mosaic; // View links only support SOLAR_BODIES.
     get('ceres-credit').hidden = !model || current.id !== 'ceres';
     get('europa-credit').hidden = subject.id !== 'europa';

@@ -91,3 +91,133 @@ export function buildSolarLimb(bodyId: string, sunDirection = new THREE.Vector3(
   }
   return group;
 }
+
+const coronaVertexShader = /* glsl */ `
+  varying vec3 vNormalView;
+  varying vec3 vToViewer;
+  varying vec3 vLocalDir;
+  void main() {
+    vec4 view = modelViewMatrix * vec4(position, 1.0);
+    vNormalView = normalMatrix * normal;
+    vToViewer = -view.xyz;
+    vLocalDir = normalize(position);
+    gl_Position = projectionMatrix * view;
+  }
+`;
+
+const coronaFragmentShader = /* glsl */ `
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uFalloff;
+  uniform vec3 uInnerColor;
+  uniform vec3 uOuterColor;
+  varying vec3 vNormalView;
+  varying vec3 vToViewer;
+  varying vec3 vLocalDir;
+  void main() {
+    // Outer BackSide shell peaks smoothly just outside the limb and dissolves into space.
+    vec3 n = normalize(vNormalView);
+    vec3 v = normalize(vToViewer);
+    float ndv = clamp(abs(dot(n, v)), 0.0, 1.0);
+    float fresnel = pow(ndv, uFalloff);
+    float az = atan(vLocalDir.z, vLocalDir.x);
+    float lat = vLocalDir.y;
+    float stream1 = 0.5 + 0.5 * sin(az * 6.0 - uTime * 0.62 + lat * 4.2);
+    float stream2 = 0.5 + 0.5 * sin(az * 11.0 + uTime * 0.94 - lat * 6.5);
+    float stream3 = 0.5 + 0.5 * sin(az * 17.0 - uTime * 1.25 + lat * 9.0);
+    float rawPlume = 0.38 + 0.34 * stream1 + 0.18 * stream2 + 0.10 * stream3;
+    float polarFade = smoothstep(0.0, 0.42, 1.0 - abs(lat));
+    float plume = mix(0.72, rawPlume, polarFade);
+    // Gentle equatorial streamer belt modulation matching solar minimum/maximum plumes
+    float eq = 0.64 + 0.36 * (1.0 - abs(lat));
+    vec3 col = mix(uOuterColor, uInnerColor, smoothstep(0.14, 0.88, ndv));
+    float a = uOpacity * fresnel * plume * eq * (0.90 + 0.10 * sin(uTime * 1.65 + az * 3.0));
+    gl_FragColor = vec4(col, a);
+    #include <colorspace_fragment>
+  }
+`;
+
+const chromoFragmentShader = /* glsl */ `
+  uniform float uTime;
+  varying vec3 vNormalView;
+  varying vec3 vToViewer;
+  varying vec3 vLocalDir;
+  void main() {
+    float mu = clamp(dot(normalize(vNormalView), normalize(vToViewer)), 0.0, 1.0);
+    float rim = pow(1.0 - mu, 2.8) * smoothstep(0.0, 0.16, mu);
+    float az = atan(vLocalDir.z, vLocalDir.x);
+    float flare = 0.62 + 0.38 * sin(az * 9.0 + uTime * 1.55 + vLocalDir.y * 7.5) * (0.52 + 0.48 * sin(uTime * 0.95 - az * 5.0));
+    vec3 col = mix(vec3(1.0, 0.30, 0.06), vec3(1.0, 0.82, 0.38), flare);
+    gl_FragColor = vec4(col, rim * flare * 0.78);
+    #include <colorspace_fragment>
+  }
+`;
+
+export interface SolarCorona {
+  group: THREE.Group;
+  update: (timeSeconds: number) => void;
+}
+
+/** Animated display-only Fresnel corona & chromosphere prominence rim for Sun inspect view. */
+export function buildSolarCorona(): SolarCorona {
+  const group = new THREE.Group();
+  group.name = 'solar-corona-dynamic';
+  const timeUniform = { value: 0 };
+
+  const chromoMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: timeUniform },
+    vertexShader: coronaVertexShader,
+    fragmentShader: chromoFragmentShader,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    toneMapped: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const chromo = new THREE.Mesh(new THREE.SphereGeometry(1.055, 72, 42), chromoMat);
+  chromo.name = 'solar-chromosphere-rim';
+  chromo.renderOrder = 4;
+
+  const coronaMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: timeUniform,
+      uOpacity: { value: 0.72 },
+      uFalloff: { value: 2.7 },
+      uInnerColor: { value: new THREE.Color(0xffd27a) },
+      uOuterColor: { value: new THREE.Color(0xff5a18) },
+    },
+    vertexShader: coronaVertexShader,
+    fragmentShader: coronaFragmentShader,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    toneMapped: false,
+    side: THREE.BackSide,
+    blending: THREE.AdditiveBlending,
+  });
+  const outer = new THREE.Mesh(new THREE.SphereGeometry(1.56, 72, 42), coronaMat);
+  outer.name = 'solar-corona-outer';
+  outer.renderOrder = 1;
+
+  const veilMat = coronaMat.clone();
+  veilMat.uniforms = {
+    uTime: timeUniform,
+    uOpacity: { value: 0.34 },
+    uFalloff: { value: 3.1 },
+    uInnerColor: { value: new THREE.Color(0xffe4a8) },
+    uOuterColor: { value: new THREE.Color(0xff7a2e) },
+  };
+  const veil = new THREE.Mesh(new THREE.SphereGeometry(2.02, 56, 32), veilMat);
+  veil.name = 'solar-corona-veil';
+  veil.renderOrder = 0;
+
+  group.add(veil, outer, chromo);
+  return {
+    group,
+    update(t: number) {
+      timeUniform.value = t;
+      outer.rotation.y = t * 0.045;
+      veil.rotation.y = -t * 0.025;
+    },
+  };
+}
