@@ -275,6 +275,10 @@ export function mountFieldGuide(language: () => Lang) {
     localize: () => {
       if (!dialog.open) return;
       syncStaticLabels(true);
+      if (session?.track) {
+        figure = skyRouteFigure(session.track, language(), session.clock, session.direction);
+        el('map').replaceChildren(figure);
+      }
       paint();
     },
     close: () => { if (dialog.open) dialog.close(); },

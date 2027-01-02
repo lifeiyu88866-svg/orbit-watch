@@ -1152,7 +1152,8 @@ body.solid #city-go, body.solid .step {
 .observe-actions .observe-guide[aria-disabled="true"],
 #tonight-cloud-go[aria-disabled="true"],
 #solar-retry[aria-disabled="true"],
-#solar-mola[aria-disabled="true"] { opacity: .55; cursor: progress; }
+#solar-mola[aria-disabled="true"],
+.locale-notice button[aria-disabled="true"] { opacity: .55; cursor: progress; }
 .observe-actions .observe-confirm { color: #ffcbad; border-color: #c47966; }
 .observe-row-note { margin: 6px 0 1px; font-size: 12px; color: #bad6e6; }
 #field-plan-notice { margin: 6px 0 7px; color: var(--field-warn); font-size: 12px; line-height: 1.45; }
@@ -1200,7 +1201,7 @@ body.solid #city-go, body.solid .step {
 }
 #lazy-modal-status[hidden] { display: none; }
 
-.tonight-locale-notice {
+.locale-notice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1216,5 +1217,5 @@ body.solid #city-go, body.solid .step {
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.tonight-locale-notice button { min-height: 36px; padding: 4px 12px; font-size: 12px; }
-.tonight-locale-notice[hidden] { display: none; }
+.locale-notice button { min-height: 36px; padding: 4px 12px; font-size: 12px; }
+.locale-notice[hidden] { display: none; }

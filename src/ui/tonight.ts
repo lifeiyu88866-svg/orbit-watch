@@ -126,7 +126,7 @@ export function mountTonight(hooks: Hooks) {
 
   const localeNotice = document.createElement('div');
   localeNotice.id = 'tonight-locale-notice';
-  localeNotice.className = 'tonight-locale-notice';
+  localeNotice.className = 'locale-notice';
   localeNotice.hidden = true;
   const localeNoticeText = document.createElement('span');
   localeNoticeText.setAttribute('role', 'status');

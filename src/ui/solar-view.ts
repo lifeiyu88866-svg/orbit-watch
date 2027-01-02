@@ -26,6 +26,7 @@ import {
   fillSolarTemplate,
   isSolarLanguageLoaded,
   solarLanguageFailed,
+  solarLocaleFallbackNotice,
   solarViewLabels,
   type SolarLandmarkKey,
 } from './solar-view-i18n';
@@ -162,19 +163,62 @@ export function mountSolarView(hooks: Hooks) {
   const fill = fillSolarTemplate;
   const label = (b: Overview | Moon) => loc().names[b.id];
   let localeToken = 0;
+  let localeLoadingLang: Lang | null = null;
+
+  const localeNotice = document.createElement('div');
+  localeNotice.id = 'solar-locale-notice';
+  localeNotice.className = 'locale-notice';
+  localeNotice.hidden = true;
+  const localeNoticeText = document.createElement('span');
+  localeNoticeText.setAttribute('role', 'status');
+  const localeRetryBtn = document.createElement('button');
+  localeRetryBtn.type = 'button';
+  localeRetryBtn.className = 'ghost';
+  localeRetryBtn.setAttribute('aria-disabled', 'false');
+  localeRetryBtn.addEventListener('click', () => {
+    if (localeRetryBtn.getAttribute('aria-disabled') === 'true') return;
+    syncSolarLocale(true);
+  });
+  localeNotice.append(localeNoticeText, localeRetryBtn);
+  dialog.querySelector('.solar-head')!.after(localeNotice);
+
+  function paintLocaleNotice() {
+    const target = hooks.language();
+    if (isSolarLanguageLoaded(target) || !solarLanguageFailed(target)) {
+      localeNotice.hidden = true;
+      return;
+    }
+    const msg = solarLocaleFallbackNotice(target);
+    localeNoticeText.textContent = msg.text;
+    localeRetryBtn.textContent = msg.retry;
+    localeNotice.hidden = false;
+  }
+
   function syncSolarLocale(retry = false) {
     if (!dialog.open) return;
     const target = hooks.language();
     if (isSolarLanguageLoaded(target)) {
       localeToken += 1;
+      localeLoadingLang = null;
+      localeRetryBtn.setAttribute('aria-disabled', 'false');
+      paintLocaleNotice();
       return;
     }
-    if (!retry && solarLanguageFailed(target)) return;
+    paintLocaleNotice();
+    if (!retry && (solarLanguageFailed(target) || localeLoadingLang === target)) return;
     const token = ++localeToken;
+    localeLoadingLang = target;
+    localeRetryBtn.setAttribute('aria-disabled', 'true');
     void ensureSolarLanguage(target, { retry }).then((ok) => {
-      if (!ok || token !== localeToken || hooks.language() !== target || !dialog.open) return;
-      paintText();
-      render();
+      if (token !== localeToken) return;
+      localeLoadingLang = null;
+      localeRetryBtn.setAttribute('aria-disabled', 'false');
+      if (hooks.language() !== target || !dialog.open) return;
+      paintLocaleNotice();
+      if (ok) {
+        paintText();
+        render();
+      }
     });
   }
 
@@ -1131,6 +1175,7 @@ export function mountSolarView(hooks: Hooks) {
 
   function paintText() {
     const { lang: resolvedLang, ui, names, notes, landmarks: landmarkLabels } = loc();
+    paintLocaleNotice();
     const current = minor ?? selected;
     const subject = moon?.body ?? current;
     const mosaic = !!moon || current.id === 'ceres' || current.id === 'vesta' || current.id === 'pluto';

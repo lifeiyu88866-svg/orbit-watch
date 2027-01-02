@@ -168,4 +168,10 @@ describe('tonight offline fallback notice export', () => {
     expect(mod.isTonightLanguageLoaded('ko')).toBe(false);
     expect(tonightLocaleFallbackNotice('ko').text).toContain('KO');
   });
+
+  it('uses English spacing in skyFigureLabels while ja pack is unloaded', async () => {
+    vi.resetModules();
+    const skyMod = await import('../src/ui/tonight-sky');
+    expect(skyMod.skyFigureLabels('ja').arrowKey).toBe('Follow the arrow. North is up, east is right, the rim is the horizon, and the center is overhead.');
+  });
 });

@@ -242,6 +242,14 @@ export function solarViewLabels(lang: string) {
   return { lang: key, intl: SOLAR_INTL[key], names, notes, landmarks, ui };
 }
 
+export function solarLocaleFallbackNotice(lang: string): { text: string; retry: string } {
+  const code = (lang || 'en').toUpperCase();
+  return {
+    text: `Language pack unavailable offline (${code}) — showing English.`,
+    retry: 'Retry',
+  };
+}
+
 export const SOLAR_TABLE_SIZES = {
   names: SOLAR_NAME_KEYS.length,
   notes: SOLAR_PLANET_KEYS.length,

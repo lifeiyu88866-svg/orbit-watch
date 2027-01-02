@@ -297,14 +297,13 @@ describe('i18n tables', () => {
       return /\.(ts|js|mjs)$/.test(entry) ? [full] : [];
     });
 
-    // Explicit allowlist: 5 non-copy locale/CJK-separator lines
+    // Explicit allowlist: 4 non-copy locale/CJK-separator lines
     // (0 bilingual copy branches remain anywhere in src/).
     const allowlist = new Set([
       "src/data/library.ts:return [loc.unavailable, reason, loc.ommNote].filter(Boolean).join(lang === 'zh' || lang === 'ja' ? '' : ' ');",
       "src/data/status.ts:const cjk = lang === 'zh' || lang === 'ja';",
       "src/i18n.ts:document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;",
       "src/ui/app.ts:const locale = lang === 'zh' ? 'zh-CN' : lang;",
-      "src/ui/tonight-sky.ts:const sep = lang === 'zh' || lang === 'ja' ? '' : ' ';",
     ]);
     const pattern = /(?:lang|language\(\))\s*===?\s*['"]zh['"]|(?:lang|language\(\))\s*!==?\s*['"]zh['"]|(?<![\w$])zh\s*\?(?!\.)|\(\s*zh\s*$/;
     const found: string[] = [];

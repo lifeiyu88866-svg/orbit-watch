@@ -10,6 +10,8 @@ import {
   ensureSolarLanguage,
   fillSolarTemplate,
   isSolarLanguageLoaded,
+  solarLanguageFailed,
+  solarLocaleFallbackNotice,
   solarViewLabels,
 } from '../src/ui/solar-view-i18n';
 
@@ -130,7 +132,23 @@ describe('solar-view-i18n (8 locales + fallback)', () => {
   it('keeps en/zh built-in and marks preloaded extra locales as loaded', () => {
     for (const lang of SOLAR_LANGS) {
       expect(isSolarLanguageLoaded(lang), `${lang} loaded`).toBe(true);
+      expect(solarLanguageFailed(lang), `${lang} not failed`).toBe(false);
     }
+  });
+
+  it('formats a concise offline fallback notice with retry label', () => {
+    expect(solarLocaleFallbackNotice('ja')).toEqual({
+      text: 'Language pack unavailable offline (JA) — showing English.',
+      retry: 'Retry',
+    });
+    expect(solarLocaleFallbackNotice('ru')).toEqual({
+      text: 'Language pack unavailable offline (RU) — showing English.',
+      retry: 'Retry',
+    });
+    expect(solarLocaleFallbackNotice('')).toEqual({
+      text: 'Language pack unavailable offline (EN) — showing English.',
+      retry: 'Retry',
+    });
   });
 });
 
@@ -196,5 +214,19 @@ describe('solar-view-i18n lazy loading', () => {
     expect(mod.solarLanguageFailed('ru')).toBe(false);
     expect(mod.isSolarLanguageLoaded('ru')).toBe(true);
     expect(mod.solarViewLabels('ru').lang).toBe('ru');
+  });
+
+  it('reports offline fallback notice code when a non-core pack fails to load', async () => {
+    vi.resetModules();
+    const mod = await import('../src/ui/solar-view-i18n');
+    expect(mod.solarLanguageFailed('ko')).toBe(false);
+    const failLoader = vi.fn(async () => { throw new Error('offline'); });
+    expect(await mod.ensureSolarLanguage('ko', { loader: failLoader })).toBe(false);
+    expect(mod.solarLanguageFailed('ko')).toBe(true);
+    expect(mod.isSolarLanguageLoaded('ko')).toBe(false);
+    expect(mod.solarLocaleFallbackNotice('ko')).toEqual({
+      text: 'Language pack unavailable offline (KO) — showing English.',
+      retry: 'Retry',
+    });
   });
 });

@@ -7,9 +7,9 @@ const ns = 'http://www.w3.org/2000/svg';
 const centre = 140, radius = 113;
 
 export function skyFigureLabels(lang: string) {
-  const { pack } = tonightLocalePack(lang);
+  const { lang: resolved, pack } = tonightLocalePack(lang);
   const p = pack.skyUi.split('|');
-  const sep = lang === 'zh' || lang === 'ja' ? '' : ' ';
+  const sep = resolved === 'zh' || resolved === 'ja' ? '' : ' ';
   return {
     ariaLabel: p[0],
     cardinals: p[1].split(' '),
