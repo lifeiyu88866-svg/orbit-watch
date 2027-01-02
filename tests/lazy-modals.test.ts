@@ -434,8 +434,8 @@ describe('lazy-modals', () => {
     await flush();
     const status = stage.children.find((el) => el.id === 'lazy-modal-status')!;
     expect(status.hidden).toBe(false);
-    expect(status.textContent).toContain('今晚观测模块加载失败');
-    expect(open.getAttribute('title')).toContain('今晚观测模块加载失败');
+    expect(status.textContent).toContain('今晚观测加载失败');
+    expect(open.getAttribute('title')).toContain('今晚观测加载失败');
 
     lang = 'en';
     api.localize();
@@ -513,6 +513,65 @@ describe('lazy-modals', () => {
       if (l === 'en') continue;
       const cur = byLang.get(l)!;
       cur.forEach((s, idx) => expect(s).not.toBe(enTriple[idx]));
+    }
+  });
+
+  it('localizes lazy-modal triggers and failure status messages across all 8 locales with en fallback', async () => {
+    const { elements } = setupGlobals(['stage', 'models-open', 'surface-open', 'solar-open']);
+    const stage = elements.get('stage')!;
+    const modelsBtn = elements.get('models-open')!;
+    const surfaceBtn = elements.get('surface-open')!;
+    const solarBtn = elements.get('solar-open')!;
+    let lang = 'en';
+
+    vi.doMock('../src/ui/model-viewer', () => ({ mountModelViewer: () => { throw new Error('abort'); } }));
+    const { ensureLanguage } = await import('../src/i18n');
+    const { createLazyModelViewer, createLazySurfaceImagery, createLazySolarView } = await import('../src/ui/lazy-modals');
+    const models = createLazyModelViewer({ language: () => lang as never, selected: () => 'iss' });
+    const surface = createLazySurfaceImagery({ language: () => lang as never, start: () => null });
+    const solar = createLazySolarView({
+      language: () => lang as never,
+      time: () => 0,
+      step: vi.fn(),
+      jump: vi.fn(),
+      now: vi.fn(),
+      earthMoon: vi.fn(),
+    });
+
+    modelsBtn.click();
+    await flush();
+    const status = stage.children.find((el) => el.id === 'lazy-modal-status')!;
+    expect(status.hidden).toBe(false);
+
+    const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
+    await Promise.all(langs.map((l) => ensureLanguage(l as never)));
+    const byLang = new Map<string, [string, string, string, string]>();
+    for (const l of [...langs, 'xx']) {
+      lang = l;
+      models.translate();
+      surface.localize();
+      solar.localize();
+      const quad: [string, string, string, string] = [
+        modelsBtn.textContent,
+        surfaceBtn.textContent,
+        solarBtn.textContent,
+        status.textContent,
+      ];
+      for (const s of quad) {
+        expect(s.trim().length, `${l}: ${s}`).toBeGreaterThan(0);
+        expect(s, `${l} double space`).not.toMatch(/  /);
+        expect(s, `${l} bad period`).not.toMatch(/。 /);
+        if (l !== 'zh' && l !== 'ja') expect(s, `${l} Han`).not.toMatch(/\p{Script=Han}/u);
+      }
+      byLang.set(l, quad);
+    }
+
+    const enQuad = byLang.get('en')!;
+    expect(byLang.get('xx')).toEqual(enQuad);
+    for (const l of langs) {
+      if (l === 'en') continue;
+      const cur = byLang.get(l)!;
+      cur.forEach((s, idx) => expect(s, `${l}[${idx}]`).not.toBe(enQuad[idx]));
     }
   });
 });

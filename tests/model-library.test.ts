@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
 import { frameModel, MODELS, planetGeometry, spacecraftModelFor } from '../src/scene/model-library';
+import { modelViewerLabels } from '../src/ui/model-viewer';
 
 describe('the model library', () => {
   it('lists every asset once and labels named models separately from representative types', () => {
@@ -57,5 +58,35 @@ describe('the model library', () => {
     expect(result.getAttribute('position').array).toBeInstanceOf(Float32Array);
     expect(Array.from(result.getAttribute('position').array)).toEqual([1, 0, 1]);
     expect(Array.from(result.getAttribute('uv').array)).toEqual([.5, 1]);
+  });
+
+  it('localizes model viewer controls and all 13 model names across 8 locales with en fallback', () => {
+    const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
+    const en = modelViewerLabels('en');
+    expect(modelViewerLabels('xx')).toEqual(en);
+
+    for (const lang of langs) {
+      const labels = modelViewerLabels(lang);
+      expect(Object.keys(labels.names).sort()).toEqual(MODELS.map((m) => m.id).sort());
+      const strings: Array<[string, string]> = [
+        ...Object.entries(labels)
+          .filter(([k]) => k !== 'names')
+          .map(([k, v]) => [k, v as string] as [string, string]),
+        ...Object.entries(labels.names).map(([k, v]) => [`names.${k}`, v] as [string, string]),
+      ];
+      for (const [key, value] of strings) {
+        expect(value.trim().length, `${lang}.${key}`).toBeGreaterThan(0);
+        expect(value, `${lang}.${key} double space`).not.toMatch(/  /);
+        expect(value, `${lang}.${key} bad period`).not.toMatch(/。 /);
+        if (lang !== 'zh' && lang !== 'ja') expect(value, `${lang}.${key} Han`).not.toMatch(/\p{Script=Han}/u);
+      }
+      if (lang !== 'en') {
+        expect(labels.title, `${lang}.title`).not.toBe(en.title);
+        expect(labels.loading, `${lang}.loading`).not.toBe(en.loading);
+        expect(labels.help, `${lang}.help`).not.toBe(en.help);
+        expect(labels.names.iss, `${lang}.names.iss`).not.toBe(en.names.iss);
+        expect(labels.names.earth, `${lang}.names.earth`).not.toBe(en.names.earth);
+      }
+    }
   });
 });

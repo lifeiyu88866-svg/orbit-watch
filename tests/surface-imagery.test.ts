@@ -185,4 +185,32 @@ describe('surface-imagery live localize attribution', () => {
       { href: 'https://esri.example/license', text: 'Esri World Imagery' },
     ]);
   });
+
+  it('provides localized surface imagery copy for all 8 locales with en fallback', async () => {
+    const { surfaceImageryLabels } = await import('../src/ui/surface-imagery');
+    const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
+    const en = surfaceImageryLabels('en');
+    expect(surfaceImageryLabels('xx')).toEqual(en);
+
+    for (const lang of langs) {
+      const labels = surfaceImageryLabels(lang);
+      for (const [key, value] of Object.entries(labels)) {
+        expect(value.trim().length, `${lang}.${key}`).toBeGreaterThan(0);
+        expect(value, `${lang}.${key} double space`).not.toMatch(/  /);
+        expect(value, `${lang}.${key} bad period`).not.toMatch(/。 /);
+        if (lang !== 'zh' && lang !== 'ja') expect(value, `${lang}.${key} Han`).not.toMatch(/\p{Script=Han}/u);
+      }
+      if (lang !== 'en') {
+        expect(labels.button, `${lang}.button`).not.toBe(en.button);
+        expect(labels.noImagery, `${lang}.noImagery`).not.toBe(en.noImagery);
+        expect(labels.scaleFmt, `${lang}.scaleFmt`).not.toBe(en.scaleFmt);
+        expect(labels.help, `${lang}.help`).not.toBe(en.help);
+      }
+      expect(labels.coarserOne).toContain('{n}');
+      expect(labels.coarserMany).toContain('{n}');
+      expect(labels.cmPx).toContain('{v}');
+      expect(labels.mPx).toContain('{v}');
+      expect(labels.scaleFmt).toContain('{metric}');
+    }
+  });
 });

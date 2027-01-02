@@ -292,21 +292,15 @@ describe('i18n tables', () => {
     });
 
     // Explicit allowlist: 5 non-copy locale/CJK-separator lines plus remaining
-    // Round 75+ lazy-modal language() === 'zh' helpers (shrink-only).
+    // Round 76 solar-view.ts language() === 'zh' helper (shrink-only).
     const allowlist = new Set([
       "src/data/library.ts:return [loc.unavailable, reason, loc.ommNote].filter(Boolean).join(lang === 'zh' || lang === 'ja' ? '' : ' ');",
       "src/data/status.ts:const cjk = lang === 'zh' || lang === 'ja';",
       "src/i18n.ts:document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;",
       "src/ui/app.ts:const locale = lang === 'zh' ? 'zh-CN' : lang;",
       "src/ui/tonight-sky.ts:const sep = lang === 'zh' || lang === 'ja' ? '' : ' ';",
-      // Pending Batch 2 (Round 75+): remove each entry as its module moves to 8 locales.
-      "src/ui/field-guide.ts:const t = (zh: string, en: string) => language() === 'zh' ? zh : en;",
-      "src/ui/lazy-modals.ts:const message = () => (language() === 'zh' ? ERROR_COPY[key].zh : ERROR_COPY[key].en);",
-      "src/ui/lazy-modals.ts:if (button) button.textContent = config.language() === 'zh' ? config.label[0] : config.label[1];",
-      "src/ui/lazy-modals.ts:if (open) open.textContent = hooks.language() === 'zh' ? '太阳系' : 'Solar system';",
-      "src/ui/model-viewer.ts:const t = (zh: string, en: string) => language() === 'zh' ? zh : en;",
+      // Pending Round 76: remove when solar-view.ts moves to 8 locales.
       "src/ui/solar-view.ts:const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;",
-      "src/ui/surface-imagery.ts:const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;",
     ]);
     const pattern = /(?:lang|language\(\))\s*===?\s*['"]zh['"]|(?:lang|language\(\))\s*!==?\s*['"]zh['"]|(?<![\w$])zh\s*\?(?!\.)|\(\s*zh\s*$/;
     const found: string[] = [];

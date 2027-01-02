@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { displayRemaining, fieldMoment, shortestTurn } from '../src/orbit/field-guide';
-import { mountFieldGuide } from '../src/ui/field-guide';
+import { fieldGuideLabels, mountFieldGuide } from '../src/ui/field-guide';
 
 class FakeElement {
   hidden = false;
@@ -162,5 +162,39 @@ describe('phone field guide', () => {
     guide.close();
     expect(detachedOpener.focused).toBe(false);
     expect(reboundOpener.focused).toBe(true);
+  });
+
+  it('provides localized field guide copy for all 8 locales with en fallback', () => {
+    const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
+    const en = fieldGuideLabels('en');
+    expect(fieldGuideLabels('xx')).toEqual(en);
+
+    for (const lang of langs) {
+      const labels = fieldGuideLabels(lang);
+      const values = [
+        ...Object.entries(labels)
+          .filter(([k]) => k !== 'compass')
+          .map(([k, v]) => [k, v as string] as const),
+        ...labels.compass.map((v, i) => [`compass[${i}]`, v] as const),
+      ];
+      for (const [key, value] of values) {
+        expect(value.trim().length, `${lang}.${key}`).toBeGreaterThan(0);
+        expect(value, `${lang}.${key} double space`).not.toMatch(/  /);
+        expect(value, `${lang}.${key} bad period`).not.toMatch(/。 /);
+        if (lang !== 'zh' && lang !== 'ja') expect(value, `${lang}.${key} Han`).not.toMatch(/\p{Script=Han}/u);
+      }
+      if (lang !== 'en') {
+        expect(labels.title, `${lang}.title`).not.toBe(en.title);
+        expect(labels.disclaimer, `${lang}.disclaimer`).not.toBe(en.disclaimer);
+        expect(labels.noTrack, `${lang}.noTrack`).not.toBe(en.noTrack);
+        expect(labels.turnLeft, `${lang}.turnLeft`).not.toBe(en.turnLeft);
+      }
+      expect(labels.tiltUp).toContain('{deg}');
+      expect(labels.turnLeft).toContain('{deg}');
+      expect(labels.turnRight).toContain('{deg}');
+      expect(labels.faceFmt).toContain('{dir}');
+      expect(labels.startsIn).toContain('{time}');
+      expect(labels.leftFmt).toContain('{time}');
+    }
   });
 });

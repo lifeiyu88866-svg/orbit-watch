@@ -23,17 +23,14 @@ export interface LazyModalOptions {
   onError?: (message: string | null) => void;
 }
 
-const errCopy = (zh: string, en: string) => ({
-  zh: `${zh}加载失败，请重试或刷新页面。`,
-  en: `Failed to load ${en}. Click again to retry or reload the page.`,
-});
+const lazyPart = (lang: Lang, idx: number) => translate(lang, 'lazyUi').split('|')[idx] ?? '';
 
-const ERROR_COPY: Record<LazyModalKey, { zh: string; en: string }> = {
-  'model-viewer': errCopy('3D 模型图鉴', '3D model gallery'),
-  'surface-imagery': errCopy('街道影像模块', 'Street imagery'),
-  'solar-view': errCopy('太阳系视图', 'Solar system view'),
-  tonight: errCopy('今晚观测模块', 'Tonight’s sky'),
-};
+function lazyErrorMessage(lang: Lang, key: LazyModalKey): string {
+  const name = key === 'tonight'
+    ? translate(lang, 'tonightOpen')
+    : lazyPart(lang, key === 'model-viewer' ? 1 : key === 'surface-imagery' ? 2 : 4);
+  return lazyPart(lang, 0).replace('{name}', name);
+}
 
 const LAZY_STATUS_ID = 'lazy-modal-status';
 
@@ -61,7 +58,7 @@ function makeErrorReporter(
   options?: LazyModalOptions,
 ) {
   let active = false;
-  const message = () => (language() === 'zh' ? ERROR_COPY[key].zh : ERROR_COPY[key].en);
+  const message = () => lazyErrorMessage(language(), key);
   const paint = () => {
     const text = active ? message() : null;
     for (const btn of buttons) {
@@ -151,7 +148,7 @@ function createLazyButtonModal<TMod, TApi extends { isOpen: () => boolean }>(con
   key: LazyModalKey;
   buttonId: string;
   language: () => Lang;
-  label: [zh: string, en: string];
+  labelIndex: 1 | 2;
   load: () => Promise<TMod>;
   mount: (mod: TMod) => TApi;
   options?: LazyModalOptions;
@@ -160,7 +157,7 @@ function createLazyButtonModal<TMod, TApi extends { isOpen: () => boolean }>(con
   const reporter = makeErrorReporter(config.key, config.language, [button], config.options);
   const loadModule = createLazyLoader(config.load);
   const paintLabel = () => {
-    if (button) button.textContent = config.language() === 'zh' ? config.label[0] : config.label[1];
+    if (button) button.textContent = lazyPart(config.language(), config.labelIndex);
   };
   const loader = createLazyMountController({
     buttons: [button],
@@ -207,7 +204,7 @@ export function createLazyModelViewer(hooks: ModelViewerHooks, options?: LazyMod
     key: 'model-viewer',
     buttonId: 'models-open',
     language: hooks.language,
-    label: ['3D 模型图鉴', '3D model gallery'],
+    labelIndex: 1,
     load: () => import('./model-viewer'),
     mount: (mod) => assertMountFn<typeof mountModelViewer>(mod.mountModelViewer, 'mountModelViewer')(hooks),
     options,
@@ -227,7 +224,7 @@ export function createLazySurfaceImagery(hooks: SurfaceImageryHooks, options?: L
     key: 'surface-imagery',
     buttonId: 'surface-open',
     language: hooks.language,
-    label: ['街道影像', 'Street imagery'],
+    labelIndex: 2,
     load: () => import('./surface-imagery'),
     mount: (mod) => assertMountFn<typeof mountSurfaceImagery>(mod.mountSurfaceImagery, 'mountSurfaceImagery')(hooks),
     options,
@@ -251,7 +248,7 @@ export function createLazySolarView(hooks: SolarViewHooks, options?: LazyModalOp
   let pendingBody: SolarBody | undefined;
 
   const paintLabel = () => {
-    if (open) open.textContent = hooks.language() === 'zh' ? '太阳系' : 'Solar system';
+    if (open) open.textContent = lazyPart(hooks.language(), 3);
   };
 
   const loader = createLazyMountController({

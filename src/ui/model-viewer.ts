@@ -4,6 +4,52 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { frameModel, loadModel, MODELS, planetGeometry, type ModelId } from '../scene/model-library';
 import type { Lang } from '../i18n';
 
+const MODEL_LOCALES: Record<Lang, string> = {
+  en: 'en', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR',
+  ru: 'ru-RU', es: 'es-ES', pt: 'pt-PT', fr: 'fr-FR',
+};
+
+const MODEL_UI: Record<Lang, string> = {
+  en: 'WebGL context lost — waiting to restore…|Loading model…|Could not load this model. Choose another, or close and retry.|WebGL is unavailable on this device.|Named real-object reference · not a live configuration|Terrain and imagery reference · relief enhanced for visibility|Representative type · not an exact model of the tracked object|3D model gallery|Close|Model|Front|Top|Side|Reset view|Drag to rotate and scroll or pinch to zoom. Dimensions are mesh bounds (X × Y × Z); each model is individually fitted to the viewport.|Model bounds',
+  zh: 'WebGL 上下文已丢失，等待恢复…|正在加载模型…|模型加载失败。可切换到其他模型，或关闭后重试。|此设备无法开启 WebGL。|具名实物参考 · 非实时构型|地形与影像参考 · 浮雕为便于看清而增强|类别示意 · 并非所选轨道对象的精确模型|3D 模型图鉴|关闭|选择模型|正面|顶面|侧面|重置视角|拖动旋转，滚轮或双指缩放。尺寸是网格外包尺寸（X × Y × Z）；每个模型单独缩放至视窗，不用屏幕大小比较实物尺寸。|模型外包尺寸',
+  ja: 'WebGL コンテキストが失われました。復旧を待っています…|モデルを読み込み中…|モデルを読み込めませんでした。別のモデルを選ぶか、閉じて再試行してください。|この端末では WebGL を利用できません。|実在機体の参考モデル · リアルタイム構成ではありません|地形と画像の参考モデル · 見やすさのため起伏を強調|代表形状 · 追跡対象そのものの正確なモデルではありません|3D モデル図鑑|閉じる|モデル|正面|上面|側面|視点リセット|ドラッグで回転、ホイールまたはピンチで拡大縮小します。寸法はメッシュ境界（X × Y × Z）で、各モデルは個別に枠へ合わせています。|モデル外形寸法',
+  ko: 'WebGL 컨텍스트가 손실되었습니다. 복구 대기 중…|모델 불러오는 중…|이 모델을 불러올 수 없습니다. 다른 모델을 선택하거나 닫고 다시 시도하세요.|이 기기에서는 WebGL을 사용할 수 없습니다.|실제 기체 참고 모델 · 실시간 구성 아님|지형 및 영상 참고 모델 · 가시성을 위해 기복 강조|유형 대표 모델 · 추적 대상의 정확한 모델은 아님|3D 모델 도감|닫기|모델|정면|위쪽|측면|시점 초기화|드래그하여 회전하고 스크롤 또는 핀치로 확대/축소하세요. 치수는 메시 경계(X × Y × Z)이며 각 모델은 개별적으로 화면에 맞춰집니다.|모델 외곽 치수',
+  ru: 'Контекст WebGL потерян — ожидание восстановления…|Загрузка модели…|Не удалось загрузить модель. Выберите другую или закройте и повторите.|WebGL недоступен на этом устройстве.|Справочная модель реального объекта · не текущая конфигурация|Рельеф и снимки · масштаб высот усилен для наглядности|Типовая схема · не точная модель отслеживаемого объекта|Галерея 3D-моделей|Закрыть|Модель|Спереди|Сверху|Сбоку|Сброс вида|Перетаскивайте для вращения, прокручивайте или сводите пальцы для масштаба. Размеры — габариты сетки (X × Y × Z); каждая модель масштабирована отдельно.|Габариты модели',
+  es: 'Contexto WebGL perdido — esperando recuperación…|Cargando modelo…|No se pudo cargar este modelo. Elige otro o cierra y reintenta.|WebGL no está disponible en este dispositivo.|Referencia real con nombre · no es configuración en vivo|Referencia de terreno e imagen · relieve realzado para claridad|Tipo representativo · no es el modelo exacto del objeto|Galería de modelos 3D|Cerrar|Modelo|Frente|Superior|Lateral|Restablecer vista|Arrastra para girar y usa rueda o pellizco para acercar. Las dimensiones son límites de malla (X × Y × Z); cada modelo se ajusta por separado.|Límites del modelo',
+  pt: 'Contexto WebGL perdido — aguardando restauração…|Carregando modelo…|Não foi possível carregar este modelo. Escolha outro ou feche e tente de novo.|WebGL indisponível neste dispositivo.|Referência real nomeada · não é configuração ao vivo|Referência de terreno e imagem · relevo realçado para visibilidade|Tipo representativo · não é o modelo exato do objeto|Galeria de modelos 3D|Fechar|Modelo|Frente|Topo|Lado|Redefinir vista|Arraste para girar e role ou faça pinça para aproximar. As dimensões são limites da malha (X × Y × Z); cada modelo é ajustado separadamente.|Limites do modelo',
+  fr: 'Contexte WebGL perdu — en attente de restauration…|Chargement du modèle…|Impossible de charger ce modèle. Choisissez-en un autre ou fermez et réessayez.|WebGL est indisponible sur cet appareil.|Référence réelle nommée · pas une configuration en direct|Référence terrain et imagerie · relief accentué pour la lisibilité|Type représentatif · pas un modèle exact de l’objet suivi|Galerie de modèles 3D|Fermer|Modèle|Face|Dessus|Côté|Réinitialiser la vue|Faites glisser pour tourner et zoomez à la molette ou au pincement. Les dimensions sont celles du maillage (X × Y × Z) ; chaque modèle est cadré séparément.|Dimensions du modèle',
+};
+
+const MODEL_NAMES: Record<Lang, string> = {
+  en: 'International Space Station|Tiangong|Hubble Space Telescope|Earth|Moon|Starlink · V2 Mini example|Navigation satellite|Communications satellite|Weather satellite|Earth observation satellite|Inactive civil upper stage|3U CubeSat example|Data relay satellite',
+  zh: '国际空间站|中国空间站 · 天宫|哈勃空间望远镜|地球|月球|星链 · V2 Mini 示例|导航卫星|通信卫星|气象卫星|对地观测卫星|退役民用上面级|3U 立方星示例|数据中继卫星',
+  ja: '国際宇宙ステーション|中国宇宙ステーション · 天宮|ハッブル宇宙望遠鏡|地球|月|Starlink · V2 Mini 例|測位衛星|通信衛星|気象衛星|地球観測衛星|退役民間上段ロケット|3U キューブサット例|データ中継衛星',
+  ko: '국제우주정거장|중국 우주정거장 · 톈궁|허블 우주망원경|지구|달|Starlink · V2 Mini 예시|항법 위성|통신 위성|기상 위성|지구관측 위성|퇴역 민간 상단 로켓|3U 큐브위성 예시|데이터 중계 위성',
+  ru: 'Международная космическая станция|Тяньгун|Космический телескоп Хаббл|Земля|Луна|Starlink · пример V2 Mini|Навигационный спутник|Спутник связи|Метеоспутник|Спутник ДЗЗ|Отработавшая гражданская ступень|Пример кубсата 3U|Спутник-ретранслятор',
+  es: 'Estación Espacial Internacional|Tiangong|Telescopio espacial Hubble|Tierra|Luna|Starlink · ejemplo V2 Mini|Satélite de navegación|Satélite de comunicaciones|Satélite meteorológico|Satélite de observación|Etapa superior civil inactiva|Ejemplo CubeSat 3U|Satélite de retransmisión',
+  pt: 'Estação Espacial Internacional|Tiangong|Telescópio Espacial Hubble|Terra|Lua|Starlink · exemplo V2 Mini|Satélite de navegação|Satélite de comunicações|Satélite meteorológico|Satélite de observação|Estágio superior civil inativo|Exemplo CubeSat 3U|Satélite de retransmissão',
+  fr: 'Station spatiale internationale|Tiangong|Télescope spatial Hubble|Terre|Lune|Starlink · exemple V2 Mini|Satellite de navigation|Satellite de télécommunications|Satellite météo|Satellite d’observation|Étage supérieur civil inactif|Exemple CubeSat 3U|Satellite relais',
+};
+
+export function modelViewerLabels(lang: string) {
+  const key = (lang in MODEL_UI ? lang : 'en') as Lang;
+  const p = MODEL_UI[key].split('|');
+  const n = MODEL_NAMES[key].split('|');
+  const names: Record<ModelId, string> = {
+    iss: n[0], tiangong: n[1], hubble: n[2], earth: n[3], moon: n[4],
+    starlink: n[5], navsat: n[6], comsat: n[7], weather: n[8], eo: n[9],
+    rocket: n[10], cubesat: n[11], relay: n[12],
+  };
+  return {
+    locale: MODEL_LOCALES[key],
+    lost: p[0], loading: p[1], loadFailed: p[2], noWebgl: p[3],
+    ref: p[4], planet: p[5], rep: p[6], title: p[7],
+    close: p[8], selectLabel: p[9], front: p[10], top: p[11],
+    side: p[12], reset: p[13], help: p[14], bounds: p[15],
+    names,
+  };
+}
+
 export function mountModelViewer({ language, selected }: { language: () => Lang; selected: () => ModelId }) {
   const get = <T extends HTMLElement>(id: string) => document.getElementById(`models-${id}`) as T;
   const trigger = get<HTMLButtonElement>('open');
@@ -28,7 +74,7 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
   let statusKey: 'lost' | 'loading' | 'load-failed' | 'no-webgl' | null = null;
   let planetMesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
   let serial = 0;
-  const t = (zh: string, en: string) => language() === 'zh' ? zh : en;
+  const labels = () => modelViewerLabels(language());
 
   function render() {
     if (dialog.open && shown) renderer?.render(scene, camera);
@@ -52,19 +98,18 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
   }
 
   function paintStatus() {
-    status.textContent = statusKey === 'lost' ? t('WebGL 上下文已丢失，等待恢复…', 'WebGL context lost — waiting to restore…')
-      : statusKey === 'loading' ? t('正在加载模型…', 'Loading model…')
-      : statusKey === 'load-failed' ? t('模型加载失败。可切换到其他模型，或关闭后重试。', 'Could not load this model. Choose another, or close and retry.')
-      : statusKey === 'no-webgl' ? t('此设备无法开启 WebGL。', 'WebGL is unavailable on this device.')
+    const s = labels();
+    status.textContent = statusKey === 'lost' ? s.lost
+      : statusKey === 'loading' ? s.loading
+      : statusKey === 'load-failed' ? s.loadFailed
+      : statusKey === 'no-webgl' ? s.noWebgl
       : '';
   }
 
   function paintDetails(model: (typeof MODELS)[number]) {
-    details.textContent = model.kind === 'reference'
-      ? t('具名实物参考 · 非实时构型', 'Named real-object reference · not a live configuration')
-      : model.kind === 'planet'
-        ? t('地形与影像参考 · 浮雕为便于看清而增强', 'Terrain and imagery reference · relief enhanced for visibility')
-        : t('类别示意 · 并非所选轨道对象的精确模型', 'Representative type · not an exact model of the tracked object');
+    const s = labels();
+    details.textContent = model.kind === 'reference' ? s.ref
+      : model.kind === 'planet' ? s.planet : s.rep;
   }
 
   function resize() {
@@ -137,36 +182,34 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
     const [x, y, z] = size.toArray().map((n) => n * metresPerUnit);
     const inKm = Math.max(x, y, z) >= 1000;
     const unit = inKm ? 'km' : 'm';
-    const format = new Intl.NumberFormat(t('zh-CN','en'), { maximumFractionDigits: inKm ? 0 : 2 });
+    const format = new Intl.NumberFormat(labels().locale, { maximumFractionDigits: inKm ? 0 : 2 });
     return [x, y, z].map((n) => format.format(inKm ? n / 1000 : n)).join(' × ') + ` ${unit}`;
   }
 
   function translate() {
+    const s = labels();
     const current = chooser.value;
-    trigger.textContent = t('3D 模型图鉴', '3D model gallery');
+    trigger.textContent = s.title;
     title.textContent = trigger.textContent;
-    get('close').setAttribute('aria-label', t('关闭', 'Close'));
-    get('select-label').textContent = t('选择模型', 'Model');
-    get('front').textContent = t('正面', 'Front');
-    get('top').textContent = t('顶面', 'Top');
-    get('side').textContent = t('侧面', 'Side');
-    get('reset').textContent = t('重置视角', 'Reset view');
-    get('help').textContent = t(
-      '拖动旋转，滚轮或双指缩放。尺寸是网格外包尺寸（X × Y × Z）；每个模型单独缩放至视窗，不用屏幕大小比较实物尺寸。',
-      'Drag to rotate and scroll or pinch to zoom. Dimensions are mesh bounds (X × Y × Z); each model is individually fitted to the viewport.',
-    );
+    get('close').setAttribute('aria-label', s.close);
+    get('select-label').textContent = s.selectLabel;
+    get('front').textContent = s.front;
+    get('top').textContent = s.top;
+    get('side').textContent = s.side;
+    get('reset').textContent = s.reset;
+    get('help').textContent = s.help;
     chooser.replaceChildren(...MODELS.map((record) => {
       const option = document.createElement('option');
       option.value = record.id;
-      option.textContent = t(record.zh, record.en);
+      option.textContent = s.names[record.id];
       return option;
     }));
     if (current) chooser.value = current;
     if (dialog.open) {
       if (shownModel) paintDetails(shownModel);
       if (shown && shownModel && shownSize) {
-        dims.textContent = `${t('模型外包尺寸', 'Model bounds')}: ${formatDimensions(shownSize, shownModel.metresPerUnit)}`;
-        renderer?.domElement.setAttribute('aria-label', t(shownModel.zh, shownModel.en));
+        dims.textContent = `${s.bounds}: ${formatDimensions(shownSize, shownModel.metresPerUnit)}`;
+        renderer?.domElement.setAttribute('aria-label', s.names[shownModel.id]);
       }
       paintStatus();
     }
@@ -212,8 +255,9 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
       scene.add(shown);
       statusKey = null;
       paintStatus();
-      dims.textContent = `${t('模型外包尺寸', 'Model bounds')}: ${formatDimensions(size, model.metresPerUnit)}`;
-      renderer?.domElement.setAttribute('aria-label', t(model.zh, model.en));
+      const s = labels();
+      dims.textContent = `${s.bounds}: ${formatDimensions(size, model.metresPerUnit)}`;
+      renderer?.domElement.setAttribute('aria-label', s.names[model.id]);
       controlsGroup.hidden = false;
       resize();
       setView();
