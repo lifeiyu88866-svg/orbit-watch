@@ -2241,7 +2241,7 @@ export async function startApp(): Promise<void> {
     helpOverlay.hidden = force == null ? !helpOverlay.hidden : !force;
     setExpanded(helpBtn, !helpOverlay.hidden);
     if (!wasOpen && !helpOverlay.hidden) focusQuiet(helpClose);
-    else if (wasOpen && helpOverlay.hidden) focusQuiet(helpBtn);
+    else if (wasOpen && helpOverlay.hidden) helpBtn.focus();
   };
   const closeConsole = () => {
     if (elConsolePanel.hidden) return;

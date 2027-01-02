@@ -33,10 +33,6 @@ function compactFromNormal(normal: string): string {
   return normal.replace(COMPACT_RE, '');
 }
 
-export function compactPlace(raw: string): string {
-  return compactFromNormal(normalizePlace(raw));
-}
-
 function cityFromRow(row: unknown): City | null {
   if (!Array.isArray(row) || row.length < 10) return null;
   const [id, name, ascii, country, lat, lon, pop, tz, elev, aliases] = row;
