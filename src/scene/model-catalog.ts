@@ -47,6 +47,7 @@ export const MODELS = [
   { id: 'near', en: 'NEAR Shoemaker', zh: '舒梅克近地小行星探测器', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'themis', en: 'THEMIS (Magnetosphere)', zh: '西弥斯号（磁层探测器）', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'ibex', en: 'IBEX (Heliosphere)', zh: '星际边界探测器（IBEX）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'cluster2', en: 'Cluster II (Magnetosphere)', zh: '星簇二号（Cluster II）', kind: 'deep-space', metresPerUnit: 1 },
 ] as const satisfies readonly ModelInfo[];
 
 export type ModelId = typeof MODELS[number]['id'];

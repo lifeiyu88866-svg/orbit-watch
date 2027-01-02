@@ -21,14 +21,14 @@ const MODEL_UI: Record<Lang, string> = {
 };
 
 const MODEL_NAMES: Record<Lang, string> = {
-  en: 'International Space Station|Tiangong|Hubble Space Telescope|Earth|Moon|Starlink · V2 Mini example|Navigation satellite|Communications satellite|Weather satellite|Earth observation satellite|Inactive civil upper stage|3U CubeSat example|Data relay satellite|James Webb Space Telescope|Voyager 1|Cassini-Huygens|Parker Solar Probe|Juno|OSIRIS-REx|Perseverance Mars Rover|Ingenuity Mars Helicopter|Rosetta (Comet 67P)|InSight Mars Lander|Chandra X-ray Observatory|Dawn (Vesta & Ceres)|MESSENGER (Mercury)|Magellan (Venus)|Pioneer 10|Kepler Space Telescope|Lunar Reconnaissance Orbiter|Stardust (Comet Wild 2)|Deep Space 1|Mars Odyssey|Ulysses|Mars Global Surveyor|Clementine (Moon)|NEAR Shoemaker (433 Eros)|THEMIS (Magnetosphere)|IBEX (Heliosphere)',
-  zh: '国际空间站|中国空间站 · 天宫|哈勃空间望远镜|地球|月球|星链 · V2 Mini 示例|导航卫星|通信卫星|气象卫星|对地观测卫星|退役民用上面级|3U 立方星示例|数据中继卫星|詹姆斯·韦布空间望远镜|旅行者 1 号|卡西尼-惠更斯号|帕克太阳探测器|朱诺号|奥西里斯-雷克斯号|毅力号火星车|机智号火星直升机|罗塞塔号（67P 彗星）|洞察号火星着陆器|钱德拉 X 射线天文台|黎明号（灶神星与谷神星）|信使号（水星探测器）|麦哲伦号（金星探测器）|先驱者 10 号|开普勒太空望远镜|月球勘测轨道器|星尘号（维尔特 2 号彗星）|深空一号|火星奥德赛号|尤利西斯号|火星全球勘测者|克莱门汀号（月球探测器）|舒梅克探测器（爱神星 Eros）|西弥斯号（磁层探测器）|星际边界探测器（IBEX）',
-  ja: '国際宇宙ステーション|中国宇宙ステーション · 天宮|ハッブル宇宙望遠鏡|地球|月|Starlink · V2 Mini 例|測位衛星|通信衛星|気象衛星|地球観測衛星|退役民間上段ロケット|3U キューブサット例|データ中継衛星|ジェイムズ・ウェッブ宇宙望遠鏡|ボイジャー 1 号|カッシーニ・ホイヘンス|パーカー・ソーラー・プローブ|ジュノー|オシリス・レックス|パーサヴィアランス火星探査車|インジェニュイティ火星ヘリコプター|ロゼッタ（67P 彗星）|インサイト火星着陸機|チャンドラ X 線観測衛星|ドーン（ベスタ・ケレス）|メッセンジャー（水星探査機）|マゼラン（金星探査機）|パイオニア 10 号|ケプラー宇宙望遠鏡|月周回衛星 LRO|スターダスト（ヴィルト第 2 彗星）|ディープ・スペース 1 号|マーズ・オデッセイ|ユリシーズ|マーズ・グローバル・サーベイヤー|クレメンタイン（月探査機）|NEAR シューメーカー（エロス）|THEMIS（磁気圏）|IBEX（太陽圏境界）',
-  ko: '국제우주정거장|중국 우주정거장 · 톈궁|허블 우주망원경|지구|달|Starlink · V2 Mini 예시|항법 위성|통신 위성|기상 위성|지구관측 위성|퇴역 민간 상단 로켓|3U 큐브위성 예시|데이터 중계 위성|제임스 웹 우주망원경|보이저 1호|카시니-하위헌스|파커 태양 탐사선|주노|오시리스-렉스|퍼서비어런스 화성 로버|인저뉴어티 화성 헬리콥터|로제타 (67P 혜성)|인사이트 화성 착륙선|찬드라 X선 망원경|돈 (베스타·세레스)|메신저 (수성 탐사선)|마젤란 (금성 탐사선)|파이오니어 10호|케플러 우주망원경|달 정찰 궤도선 (LRO)|스타더스트 (빌트 2 혜성)|딥 스페이스 1호|마스 오디세이|율리시스|마스 글로벌 서베이어|클레멘타인 (달 탐사선)|NEAR 슈메이커 (에로스)|THEMIS (자기권)|IBEX (태양권 경계)',
-  ru: 'Международная космическая станция|Тяньгун|Космический телескоп Хаббл|Земля|Луна|Starlink · пример V2 Mini|Навигационный спутник|Спутник связи|Метеоспутник|Спутник ДЗЗ|Отработавшая гражданская ступень|Пример кубсата 3U|Спутник-ретранслятор|Космический телескоп Джеймс Уэбб|Вояджер-1|Кассини–Гюйгенс|Паркер (солнечный зонд)|Юнона|Осирис-Рекс|Марсоход Персеверанс|Вертолёт Индженьюити|Розетта (комета 67P)|Посадочный модуль InSight|Обсерватория Чандра|Dawn (Веста и Церера)|MESSENGER (Меркурий)|Магеллан (Венера)|Пионер-10|Космический телескоп Кеплер|Лунный разведывательный орбитер (LRO)|Стардаст (комета Вильда 2)|Дип Спейс 1|Марс Одиссей|Улисс|Марс Глобал Сервейор|Клементина (Луна)|NEAR Шумейкер (433 Эрос)|THEMIS (магнитосфера)|IBEX (гелиосфера)',
-  es: 'Estación Espacial Internacional|Tiangong|Telescopio espacial Hubble|Tierra|Luna|Starlink · ejemplo V2 Mini|Satélite de navegación|Satélite de comunicaciones|Satélite meteorológico|Satélite de observación|Etapa superior civil inactiva|Ejemplo CubeSat 3U|Satélite de retransmisión|Telescopio espacial James Webb|Voyager 1|Cassini-Huygens|Sonda solar Parker|Juno|OSIRIS-REx|Rover Perseverance (Marte)|Helicóptero Ingenuity (Marte)|Rosetta (cometa 67P)|Módulo de aterrizaje InSight|Observatorio Chandra|Dawn (Vesta y Ceres)|MESSENGER (Mercurio)|Magallanes (Venus)|Pioneer 10|Telescopio espacial Kepler|Orbitador de Reconocimiento Lunar (LRO)|Stardust (cometa Wild 2)|Sonda Deep Space 1|Mars Odyssey|Ulysses|Mars Global Surveyor|Clementine (Luna)|NEAR Shoemaker (433 Eros)|THEMIS (Magnetosfera)|IBEX (Heliosfera)',
-  pt: 'Estação Espacial Internacional|Tiangong|Telescópio Espacial Hubble|Terra|Lua|Starlink · exemplo V2 Mini|Satélite de navegação|Satélite de comunicações|Satélite meteorológico|Satélite de observação|Estágio superior civil inativo|Exemplo CubeSat 3U|Satélite de retransmissão|Telescópio Espacial James Webb|Voyager 1|Cassini-Huygens|Sonda Solar Parker|Juno|OSIRIS-REx|Rover Perseverance (Marte)|Helicóptero Ingenuity (Marte)|Rosetta (cometa 67P)|Sonda InSight (Marte)|Observatório Chandra|Dawn (Vesta e Ceres)|MESSENGER (Mercúrio)|Magalhães (Vênus)|Pioneer 10|Telescópio Espacial Kepler|Orbitador de Reconhecimento Lunar (LRO)|Stardust (cometa Wild 2)|Sonda Deep Space 1|Mars Odyssey|Ulysses|Mars Global Surveyor|Clementine (Lua)|NEAR Shoemaker (433 Eros)|THEMIS (Magnetosfera)|IBEX (Heliosfera)',
-  fr: 'Station spatiale internationale|Tiangong|Télescope spatial Hubble|Terre|Lune|Starlink · exemple V2 Mini|Satellite de navigation|Satellite de télécommunications|Satellite météo|Satellite d’observation|Étage supérieur civil inactif|Exemple CubeSat 3U|Satellite relais|Télescope spatial James-Webb|Voyager 1|Cassini-Huygens|Sonde solaire Parker|Juno|OSIRIS-REx|Rover Perseverance (Mars)|Hélicoptère Ingenuity (Mars)|Rosetta (comète 67P)|Atterrisseur InSight (Mars)|Observatoire Chandra|Dawn (Vesta et Cérès)|MESSENGER (Mercure)|Magellan (Vénus)|Pioneer 10|Télescope spatial Kepler|Orbiteur de reconnaissance lunaire (LRO)|Stardust (comète Wild 2)|Sonde Deep Space 1|Mars Odyssey|Ulysses|Mars Global Surveyor|Clementine (Lune)|NEAR Shoemaker (433 Eros)|THEMIS (Magnétosphère)|IBEX (Héliosphère)',
+  en: 'International Space Station|Tiangong|Hubble Space Telescope|Earth|Moon|Starlink · V2 Mini example|Navigation satellite|Communications satellite|Weather satellite|Earth observation satellite|Inactive civil upper stage|3U CubeSat example|Data relay satellite|James Webb Space Telescope|Voyager 1|Cassini-Huygens|Parker Solar Probe|Juno|OSIRIS-REx|Perseverance Mars Rover|Ingenuity Mars Helicopter|Rosetta (Comet 67P)|InSight Mars Lander|Chandra X-ray Observatory|Dawn (Vesta & Ceres)|MESSENGER (Mercury)|Magellan (Venus)|Pioneer 10|Kepler Space Telescope|Lunar Reconnaissance Orbiter|Stardust (Comet Wild 2)|Deep Space 1|Mars Odyssey|Ulysses|Mars Global Surveyor|Clementine (Moon)|NEAR Shoemaker (433 Eros)|THEMIS (Magnetosphere)|IBEX (Heliosphere)|Cluster II (Magnetosphere)',
+  zh: '国际空间站|中国空间站 · 天宫|哈勃空间望远镜|地球|月球|星链 · V2 Mini 示例|导航卫星|通信卫星|气象卫星|对地观测卫星|退役民用上面级|3U 立方星示例|数据中继卫星|詹姆斯·韦布空间望远镜|旅行者 1 号|卡西尼-惠更斯号|帕克太阳探测器|朱诺号|奥西里斯-雷克斯号|毅力号火星车|机智号火星直升机|罗塞塔号（67P 彗星）|洞察号火星着陆器|钱德拉 X 射线天文台|黎明号（灶神星与谷神星）|信使号（水星探测器）|麦哲伦号（金星探测器）|先驱者 10 号|开普勒太空望远镜|月球勘测轨道器|星尘号（维尔特 2 号彗星）|深空一号|火星奥德赛号|尤利西斯号|火星全球勘测者|克莱门汀号（月球探测器）|舒梅克探测器（爱神星 Eros）|西弥斯号（磁层探测器）|星际边界探测器（IBEX）|星簇二号（Cluster II）',
+  ja: '国際宇宙ステーション|中国宇宙ステーション · 天宮|ハッブル宇宙望遠鏡|地球|月|Starlink · V2 Mini 例|測位衛星|通信衛星|気象衛星|地球観測衛星|退役民間上段ロケット|3U キューブサット例|データ中継衛星|ジェイムズ・ウェッブ宇宙望遠鏡|ボイジャー 1 号|カッシーニ・ホイヘンス|パーカー・ソーラー・プローブ|ジュノー|オシリス・レックス|パーサヴィアランス火星探査車|インジェニュイティ火星ヘリコプター|ロゼッタ（67P 彗星）|インサイト火星着陸機|チャンドラ X 線観測衛星|ドーン（ベスタ・ケレス）|メッセンジャー（水星探査機）|マゼラン（金星探査機）|パイオニア 10 号|ケプラー宇宙望遠鏡|月周回衛星 LRO|スターダスト（ヴィルト第 2 彗星）|ディープ・スペース 1 号|マーズ・オデッセイ|ユリシーズ|マーズ・グローバル・サーベイヤー|クレメンタイン（月探査機）|NEAR シューメーカー（エロス）|THEMIS（磁気圏）|IBEX（太陽圏境界）|クラスター 2（磁気圏）',
+  ko: '국제우주정거장|중국 우주정거장 · 톈궁|허블 우주망원경|지구|달|Starlink · V2 Mini 예시|항법 위성|통신 위성|기상 위성|지구관측 위성|퇴역 민간 상단 로켓|3U 큐브위성 예시|데이터 중계 위성|제임스 웹 우주망원경|보이저 1호|카시니-하위헌스|파커 태양 탐사선|주노|오시리스-렉스|퍼서비어런스 화성 로버|인저뉴어티 화성 헬리콥터|로제타 (67P 혜성)|인사이트 화성 착륙선|찬드라 X선 망원경|돈 (베스타·세레스)|메신저 (수성 탐사선)|마젤란 (금성 탐사선)|파이오니어 10호|케플러 우주망원경|달 정찰 궤도선 (LRO)|스타더스트 (빌트 2 혜성)|딥 스페이스 1호|마스 오디세이|율리시스|마스 글로벌 서베이어|클레멘타인 (달 탐사선)|NEAR 슈메이커 (에로스)|THEMIS (자기권)|IBEX (태양권 경계)|클러스터 2 (자기권)',
+  ru: 'Международная космическая станция|Тяньгун|Космический телескоп Хаббл|Земля|Луна|Starlink · пример V2 Mini|Навигационный спутник|Спутник связи|Метеоспутник|Спутник ДЗЗ|Отработавшая гражданская ступень|Пример кубсата 3U|Спутник-ретранслятор|Космический телескоп Джеймс Уэбб|Вояджер-1|Кассини–Гюйгенс|Паркер (солнечный зонд)|Юнона|Осирис-Рекс|Марсоход Персеверанс|Вертолёт Индженьюити|Розетта (комета 67P)|Посадочный модуль InSight|Обсерватория Чандра|Dawn (Веста и Церера)|MESSENGER (Меркурий)|Магеллан (Венера)|Пионер-10|Космический телескоп Кеплер|Лунный разведывательный орбитер (LRO)|Стардаст (комета Вильда 2)|Дип Спейс 1|Марс Одиссей|Улисс|Марс Глобал Сервейор|Клементина (Луна)|NEAR Шумейкер (433 Эрос)|THEMIS (магнитосфера)|IBEX (гелиосфера)|Cluster II (магнитосфера)',
+  es: 'Estación Espacial Internacional|Tiangong|Telescopio espacial Hubble|Tierra|Luna|Starlink · ejemplo V2 Mini|Satélite de navegación|Satélite de comunicaciones|Satélite meteorológico|Satélite de observación|Etapa superior civil inactiva|Ejemplo CubeSat 3U|Satélite de retransmisión|Telescopio espacial James Webb|Voyager 1|Cassini-Huygens|Sonda solar Parker|Juno|OSIRIS-REx|Rover Perseverance (Marte)|Helicóptero Ingenuity (Marte)|Rosetta (cometa 67P)|Módulo de aterrizaje InSight|Observatorio Chandra|Dawn (Vesta y Ceres)|MESSENGER (Mercurio)|Magallanes (Venus)|Pioneer 10|Telescopio espacial Kepler|Orbitador de Reconocimiento Lunar (LRO)|Stardust (cometa Wild 2)|Sonda Deep Space 1|Mars Odyssey|Ulysses|Mars Global Surveyor|Clementine (Luna)|NEAR Shoemaker (433 Eros)|THEMIS (Magnetosfera)|IBEX (Heliosfera)|Cluster II (Magnetosfera)',
+  pt: 'Estação Espacial Internacional|Tiangong|Telescópio Espacial Hubble|Terra|Lua|Starlink · exemplo V2 Mini|Satélite de navegação|Satélite de comunicações|Satélite meteorológico|Satélite de observação|Estágio superior civil inativo|Exemplo CubeSat 3U|Satélite de retransmissão|Telescópio Espacial James Webb|Voyager 1|Cassini-Huygens|Sonda Solar Parker|Juno|OSIRIS-REx|Rover Perseverance (Marte)|Helicóptero Ingenuity (Marte)|Rosetta (cometa 67P)|Sonda InSight (Marte)|Observatório Chandra|Dawn (Vesta e Ceres)|MESSENGER (Mercúrio)|Magalhães (Vênus)|Pioneer 10|Telescópio Espacial Kepler|Orbitador de Reconhecimento Lunar (LRO)|Stardust (cometa Wild 2)|Sonda Deep Space 1|Mars Odyssey|Ulysses|Mars Global Surveyor|Clementine (Lua)|NEAR Shoemaker (433 Eros)|THEMIS (Magnetosfera)|IBEX (Heliosfera)|Cluster II (Magnetosfera)',
+  fr: 'Station spatiale internationale|Tiangong|Télescope spatial Hubble|Terre|Lune|Starlink · exemple V2 Mini|Satellite de navigation|Satellite de télécommunications|Satellite météo|Satellite d’observation|Étage supérieur civil inactif|Exemple CubeSat 3U|Satellite relais|Télescope spatial James-Webb|Voyager 1|Cassini-Huygens|Sonde solaire Parker|Juno|OSIRIS-REx|Rover Perseverance (Mars)|Hélicoptère Ingenuity (Mars)|Rosetta (comète 67P)|Atterrisseur InSight (Mars)|Observatoire Chandra|Dawn (Vesta et Cérès)|MESSENGER (Mercure)|Magellan (Vénus)|Pioneer 10|Télescope spatial Kepler|Orbiteur de reconnaissance lunaire (LRO)|Stardust (comète Wild 2)|Sonde Deep Space 1|Mars Odyssey|Ulysses|Mars Global Surveyor|Clementine (Lune)|NEAR Shoemaker (433 Eros)|THEMIS (Magnétosphère)|IBEX (Héliosphère)|Cluster II (Magnétosphère)',
 };
 
 const COMET_67P_LINK: Record<Lang, string> = {
@@ -42,12 +42,13 @@ const COMET_67P_LINK: Record<Lang, string> = {
   fr: 'Voir comète 67P ↗',
 };
 
-type TargetBody = 'comet67p' | 'sun' | 'moon' | 'mercury' | 'venus' | 'mars' | 'ceres' | 'vesta' | 'sgra' | 'observable';
+type TargetBody = 'comet67p' | 'sun' | 'moon' | 'mercury' | 'venus' | 'mars' | 'ceres' | 'vesta' | 'sgra' | 'observable' | 'heliopause';
 const MODEL_BODY_TARGETS: Partial<Record<ModelId, TargetBody>> = {
   hubble: 'observable',
   rosetta: 'comet67p',
   ulysses: 'sun',
   clementine: 'moon',
+  ibex: 'heliopause',
   messenger: 'mercury',
   magellan: 'venus',
   perseverance: 'mars',
@@ -98,6 +99,10 @@ const MODEL_BODY_LABELS: Record<Exclude<TargetBody, 'comet67p'>, Record<Lang, st
     en: 'Observable Universe ↗', zh: '查看可观测宇宙 ↗', ja: '観測可能な宇宙 ↗', ko: '관측 가능한 우주 ↗',
     ru: 'Наблюдаемая Вселенная ↗', es: 'Universo observable ↗', pt: 'Universo observável ↗', fr: 'Univers observable ↗',
   },
+  heliopause: {
+    en: 'View Heliopause ↗', zh: '查看日球层顶 ↗', ja: 'ヘリオポーズを見る ↗', ko: '태양권계면 보기 ↗',
+    ru: 'Открыть гелиопаузу ↗', es: 'Ver heliopausa ↗', pt: 'Ver heliopausa ↗', fr: 'Voir l’héliopause ↗',
+  },
 };
 function bodyLinkLabel(body: TargetBody, lang: Lang) {
   return body === 'comet67p' ? (COMET_67P_LINK[lang] ?? COMET_67P_LINK.en) : (MODEL_BODY_LABELS[body][lang] ?? MODEL_BODY_LABELS[body].en);
@@ -112,6 +117,7 @@ interface ModelCameraPreset {
   obliqueTarget?: [number, number, number];
   obliqueDistScale?: number;
   obliqueDist?: number;
+  minDistance?: number;
 }
 
 const MODEL_CAMERA_PRESETS: Partial<Record<ModelId, ModelCameraPreset>> = {
@@ -255,16 +261,29 @@ const MODEL_CAMERA_PRESETS: Partial<Record<ModelId, ModelCameraPreset>> = {
     closeupDist: 1.02,
   },
   themis: {
-    oblique: [0.58, 0.38, 0.72],
-    obliqueDistScale: 0.95,
-    closeupDir: [0.52, 0.32, 0.79],
-    closeupDist: 1.02,
+    // Frame the octagonal gold/solar bus prominently while Top/Side still reveal all 4 wire booms
+    oblique: [0.58, 0.42, 0.70],
+    obliqueTarget: [0, 0.02, 0],
+    obliqueDist: 0.62,
+    closeupTarget: [0, 0.02, 0],
+    closeupDir: [0.52, 0.34, 0.78],
+    closeupDist: 0.46,
   },
   ibex: {
     oblique: [0.55, 0.42, 0.72],
     obliqueDistScale: 0.94,
     closeupDir: [0.48, 0.35, 0.80],
     closeupDist: 1.00,
+  },
+  cluster2: {
+    // Frame the 2.9 m gold/silver drum & 10.3 m instrument booms instead of the 88 m hair-thin wire booms
+    oblique: [0.56, 0.44, 0.70],
+    obliqueTarget: [0, 0.002, -0.01],
+    obliqueDist: 0.28,
+    closeupTarget: [0, 0, 0],
+    closeupDir: [0.52, 0.36, 0.77],
+    closeupDist: 0.13,
+    minDistance: 0.10,
   },
 };
 
@@ -283,7 +302,7 @@ export function modelViewerLabels(lang: string) {
     stardust: n[30], ds1: n[31],
     odyssey: n[32], ulysses: n[33], mgs: n[34],
     clementine: n[35], near: n[36],
-    themis: n[37], ibex: n[38],
+    themis: n[37], ibex: n[38], cluster2: n[39],
   };
   return {
     locale: MODEL_LOCALES[key],
@@ -643,6 +662,29 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
       requestAnimationFrame(tryObservable);
       return;
     }
+    if (targetBody === 'heliopause') {
+      let cosmicClicked = false;
+      const tryHeliopause = () => {
+        if (!cosmicClicked) {
+          const toggle = document.getElementById('solar-cosmic') as HTMLButtonElement | null;
+          if (toggle) {
+            if (toggle.getAttribute('aria-pressed') !== 'true') toggle.click();
+            cosmicClicked = true;
+          }
+        }
+        if (cosmicClicked) {
+          const outerBtn = document.querySelector('#solar-cosmic-panel button[data-outer="heliopause"]') as HTMLButtonElement | null;
+          if (outerBtn) {
+            outerBtn.click();
+            outerBtn.scrollIntoView({ block: 'nearest' });
+            return;
+          }
+        }
+        if (performance.now() < deadline) requestAnimationFrame(tryHeliopause);
+      };
+      requestAnimationFrame(tryHeliopause);
+      return;
+    }
     const trySelect = () => {
       const chip = document.querySelector(`#solar-dialog button[data-body="${targetBody}"]`) as HTMLButtonElement | null;
       if (chip) {
@@ -780,6 +822,11 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
       shown.rotation.y = t * 0.38;
       shown.rotation.x = Math.sin(t * 0.46) * 0.038;
       shown.rotation.z = Math.cos(t * 0.35) * 0.026;
+    } else if (shownModel.id === 'cluster2') {
+      // Authentic ESA Cluster II spin-stabilized magnetosphere drum (~15 RPM feel, smoothed for inspection)
+      shown.rotation.y = t * 0.42;
+      shown.rotation.x = Math.sin(t * 0.44) * 0.032;
+      shown.rotation.z = Math.cos(t * 0.32) * 0.024;
     } else {
       shown.rotation.y = t * 0.19;
       shown.rotation.x = Math.sin(t * 0.55) * 0.045;
@@ -864,6 +911,7 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
   function setView(view = 'oblique') {
     if (!controls) return;
     const preset = shownModel ? MODEL_CAMERA_PRESETS[shownModel.id] : undefined;
+    controls.minDistance = preset?.minDistance ?? 0.38;
     let dir: THREE.Vector3;
     if (view === 'front') dir = new THREE.Vector3(0, 0.04, 1);
     else if (view === 'top') dir = new THREE.Vector3(0, 1, 0.02);
