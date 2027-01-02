@@ -31,6 +31,7 @@ interface SceneSet {
   targets: Record<OuterSolarTargetId, { pos: THREE.Vector3; camOffset: THREE.Vector3 }>;
   pins: Record<PinId, THREE.Vector3>;
   heliopauseMat: THREE.ShaderMaterial;
+  solarWindMat: THREE.ShaderMaterial;
   kuiper: THREE.Points;
   oort: THREE.Points;
   earthAngle0: number;
@@ -234,6 +235,91 @@ function makeHeliopauseBubble(radius: number, tintHex: string): THREE.Mesh {
   return new THREE.Mesh(new THREE.SphereGeometry(radius, 64, 48), mat);
 }
 
+function makeSolarWindOutflow(innerR: number, outerR: number): THREE.Points {
+  const rng = mulberry32(202701);
+  const count = 900;
+  const dummyPos = new Float32Array(count * 3);
+  const dirs = new Float32Array(count * 3);
+  const phases = new Float32Array(count);
+  const speeds = new Float32Array(count);
+  const sizes = new Float32Array(count);
+  const alphas = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const theta = rng() * Math.PI * 2;
+    // Concentrate ~38% near ecliptic sheet (slow wind) and rest across polar latitudes (fast wind)
+    const sinLat = rng() < 0.38 ? (rng() * 2 - 1) * 0.42 : rng() * 2 - 1;
+    const cosLat = Math.sqrt(Math.max(0, 1 - sinLat * sinLat));
+    dirs[i * 3] = Math.cos(theta) * cosLat;
+    dirs[i * 3 + 1] = sinLat;
+    dirs[i * 3 + 2] = Math.sin(theta) * cosLat;
+    phases[i] = rng();
+    const isPolar = Math.abs(sinLat) > 0.45;
+    speeds[i] = (isPolar ? 0.95 : 0.62) + rng() * 0.45;
+    sizes[i] = 2.2 + Math.pow(rng(), 2.0) * 2.8;
+    alphas[i] = 0.28 + rng() * 0.30;
+  }
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(dummyPos, 3));
+  geom.setAttribute('aDir', new THREE.BufferAttribute(dirs, 3));
+  geom.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+  geom.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
+  geom.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+  geom.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
+  // Ensure frustum culling never drops the radial shell regardless of camera target
+  geom.boundingSphere = new THREE.Sphere(new THREE.Vector3(), outerR * 1.1);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uInnerR: { value: innerR },
+      uOuterR: { value: outerR },
+      uDpr: { value: Math.min(window.devicePixelRatio || 1, 2) },
+      uInnerColor: { value: new THREE.Color('#ffda8c') },
+      uOuterColor: { value: new THREE.Color('#74c8f2') },
+    },
+    vertexShader: `
+      attribute vec3 aDir;
+      attribute float aPhase;
+      attribute float aSpeed;
+      attribute float aSize;
+      attribute float aAlpha;
+      uniform float uTime;
+      uniform float uInnerR;
+      uniform float uOuterR;
+      uniform float uDpr;
+      uniform vec3 uInnerColor;
+      uniform vec3 uOuterColor;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        float frac = fract(aPhase + uTime * aSpeed * 0.14);
+        float r = mix(uInnerR, uOuterR, frac);
+        vec3 p = aDir * r;
+        float fadeIn = smoothstep(0.0, 0.14, frac);
+        float fadeOut = 1.0 - smoothstep(0.68, 1.0, frac);
+        vColor = mix(uInnerColor, uOuterColor, smoothstep(0.04, 0.82, frac));
+        vAlpha = aAlpha * fadeIn * fadeOut;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = aSize * uDpr * (0.75 + 0.45 * (1.0 - frac));
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
+        if (d > 1.0) discard;
+        float glow = exp(-d * d * 3.1) * (1.0 - smoothstep(0.68, 1.0, d));
+        gl_FragColor = vec4(vColor, vAlpha * glow);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  return new THREE.Points(geom, mat);
+}
+
 function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
   const group = new THREE.Group();
   const radiusFor = (au: number) => (mode === 'true' ? au : outerSolarSceneRadius(au, LOG_MAX_R));
@@ -298,6 +384,9 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
 
   // Heliopause (~120 AU) soft Fresnel translucent plasma bubble (zero wireframe!)
   const helioBubble = makeHeliopauseBubble(helioR, OUTER_SOLAR_BANDS.heliopause.color);
+  const solarWind = makeSolarWindOutflow(Math.max(sunR * 1.8, mode === 'true' ? 1.5 : 1.0), helioR * 1.04);
+  group.add(solarWind);
+  const solarWindMat = solarWind.material as THREE.ShaderMaterial;
   const heliopauseMat = helioBubble.material as THREE.ShaderMaterial;
   group.add(helioBubble);
 
@@ -509,7 +598,7 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
   const l2Offset = Math.max(jwstVec.length() - earthVec.length(), mode === 'true' ? 0.01 : 0.9);
   return {
     group, targets, pins,
-    heliopauseMat, kuiper, oort,
+    heliopauseMat, solarWindMat, kuiper, oort,
     earthAngle0, earthR: earthVec.length(), l2Offset,
     earthMesh, earthHalo, jwstMesh, jwstHalo, l2Line,
     pulses,
@@ -761,6 +850,7 @@ export function mountOuterSolar3D(
   function advanceScene(dt: number) {
     simTime += dt;
     currentSet.heliopauseMat.uniforms.uTime.value = simTime;
+    currentSet.solarWindMat.uniforms.uTime.value = simTime;
     currentSet.kuiper.rotation.y = simTime * 0.085;
     currentSet.oort.rotation.y = simTime * 0.012;
     currentSet.oort.rotation.x = Math.sin(simTime * 0.06) * 0.025;
