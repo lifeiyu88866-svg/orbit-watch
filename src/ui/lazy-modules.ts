@@ -89,6 +89,32 @@ export function createLatestSlot<T>(): LatestSlot<T> {
   };
 }
 
+/**
+ * Block automatic background retries after a lazy chunk fails,
+ * while still allowing explicit user actions to reset and retry.
+ */
+export function createRetryGate() {
+  let failed = false;
+  return {
+    skip(retry = false) {
+      if (retry) {
+        failed = false;
+        return false;
+      }
+      return failed;
+    },
+    fail() {
+      failed = true;
+    },
+    ok() {
+      failed = false;
+    },
+    get failed() {
+      return failed;
+    },
+  };
+}
+
 /** Matches STALE in src/scene/radar.ts; asserted equal in tests/lazy-modules.test.ts. */
 export const RADAR_STALE_MS = 20 * 60_000;
 

@@ -69,6 +69,7 @@ import {
   createIdleScheduler,
   createLatestSlot,
   createLazyLoader,
+  createRetryGate,
   loadChartsModule,
   loadCompareModule,
   loadCsvModule,
@@ -408,6 +409,22 @@ export async function startApp(): Promise<void> {
     liveMsgs.set(el, { text, render });
   };
   const moduleFail = (key: I18nKey) => translate(lang, 'moduleLoadFail').replace('{name}', translate(lang, key));
+  const lazyOnce = <T>(
+    gate: ReturnType<typeof createRetryGate>,
+    load: () => Promise<T>,
+    onOk: (mod: T) => void,
+    onFail?: () => void,
+  ) => {
+    let busy = false;
+    return () => {
+      if (busy || gate.skip()) return;
+      busy = true;
+      void load()
+        .then((mod) => { gate.ok(); onOk(mod); })
+        .catch(() => { gate.fail(); onFail?.(); })
+        .finally(() => { busy = false; });
+    };
+  };
   let formatOmmFieldsFn: typeof FormatOmmFieldsFn | null = null;
   let formatSatcatFieldsFn: typeof FormatSatcatFieldsFn | null = null;
   let stationLoad: StationLoad | null = null;
@@ -1253,43 +1270,55 @@ export async function startApp(): Promise<void> {
   void loadKp();
   const kpTimer = window.setInterval(() => void loadKp(), 30 * 60 * 1000);
   let radarOn = false;
+  const radarBtn = document.querySelector<HTMLButtonElement>('[data-layer=radar]');
   const radarPanel = must<HTMLElement>('radar-note');
+  const radarStatus = must('radar-status');
+  const radarKey = must('radar-key');
+  const radarCredit = must('radar-credit');
   const radarRetry = must<HTMLButtonElement>('radar-retry');
   let radarRequest: AbortController | undefined;
   let radarState = '';
   let radarTime = 0;
   let radarTimer = 0;
   let radarCopy: typeof import('../scene/radar').formatRadarCopy | undefined;
-  let radarCopyLoading = false;
-  const ensureRadarCopy = () => {
-    if (radarCopy || radarCopyLoading) return;
-    radarCopyLoading = true;
-    void loadRadarModule().then(({ formatRadarCopy }) => {
+  const radarCopyGate = createRetryGate();
+  const ensureRadarCopy = lazyOnce(
+    radarCopyGate,
+    loadRadarModule,
+    ({ formatRadarCopy }) => {
       radarCopy = formatRadarCopy;
       if (!disposed && radarOn) paintRadar();
-    }).catch(() => {}).finally(() => { radarCopyLoading = false; });
-  };
+    },
+    () => { if (!disposed && radarOn) paintRadar(); },
+  );
   const paintRadar = () => {
     radarPanel.hidden = !radarOn;
     if (!radarOn) return;
     const stale = Boolean(radarTime && Date.now() - radarTime >= RADAR_STALE_MS);
     radarRetry.hidden = radarState !== 'failed' && !stale;
     if (!radarCopy) {
-      must('radar-status').textContent = '';
-      must('radar-key').textContent = '';
-      must('radar-credit').textContent = '';
+      if (radarCopyGate.failed) {
+        const label = (radarBtn?.textContent?.trim() || 'Radar').replace(/\s+[A-Z]$/, '');
+        radarStatus.textContent = translate(lang, 'moduleLoadFail').replace('{name}', label);
+        radarRetry.textContent = `${label} ↻`;
+      } else {
+        radarStatus.textContent = '';
+      }
+      radarKey.textContent = '';
+      radarCredit.textContent = '';
       ensureRadarCopy();
       return;
     }
     const copy = radarCopy({ mode: radarState, time: radarTime, stale, utc: radarTime ? formatUtc(radarTime) : '' }, lang);
-    must('radar-status').textContent = copy.status;
-    must('radar-key').textContent = copy.key;
-    must('radar-credit').textContent = copy.credit;
+    radarStatus.textContent = copy.status;
+    radarKey.textContent = copy.key;
+    radarCredit.textContent = copy.credit;
     radarRetry.textContent = copy.retry;
   };
   const syncRadar = (retry = false) => {
     const mode = !radarOn ? '' : !earth ? 'unsupported' : mapOn || lunarMode() !== 'globe' ? 'globe' : 'load';
     if (!retry && (mode === radarState || (mode === 'load' && radarState === 'failed'))) return;
+    if (retry) radarCopyGate.ok();
     radarState = mode;
     radarTime = 0;
     clearTimeout(radarTimer);
@@ -1302,6 +1331,7 @@ export async function startApp(): Promise<void> {
     radarTimer = window.setTimeout(() => request.abort(), 25_000);
     void loadRadarModule().then(({ loadRadar, formatRadarCopy }) => {
       radarCopy = formatRadarCopy;
+      radarCopyGate.ok();
       if (!disposed && radarOn) paintRadar();
       return loadRadar(request.signal);
     }).then(layer => {
@@ -1316,16 +1346,18 @@ export async function startApp(): Promise<void> {
       if (disposed || request !== radarRequest) return;
       clearTimeout(radarTimer);
       request.abort();
+      if (!radarCopy) radarCopyGate.fail();
       radarState = 'failed';
       paintRadar();
     });
   };
   onClick(radarRetry, () => {
-    focusQuiet(document.querySelector<HTMLButtonElement>('[data-layer=radar]'));
+    focusQuiet(radarBtn);
     syncRadar(true);
   });
   let contextLost = false;
   let feedCopyFn: typeof import('../data/point-feeds')['formatFeedCopy'] | null = null;
+  const feedCopyGate = createRetryGate();
   function pointFeed(key: Feed) {
     const note = must<HTMLElement>(key + '-note');
     let mode = '';
@@ -1366,11 +1398,14 @@ export async function startApp(): Promise<void> {
       earth?.setFeedPoints(key);
       paint();
       if (mode !== 'load') {
-        if (mode && !feedCopyFn) {
+        if (mode && !feedCopyFn && !feedCopyGate.skip()) {
           void loadPointFeedsModule().then((mod) => {
             feedCopyFn = mod.formatFeedCopy;
+            feedCopyGate.ok();
             if (!disposed) paint();
-          }).catch(() => {});
+          }).catch(() => {
+            feedCopyGate.fail();
+          });
         }
         return;
       }
@@ -1387,6 +1422,7 @@ export async function startApp(): Promise<void> {
       timer = window.setTimeout(fail, 15000);
       void loadPointFeedsModule().then((mod) => {
         feedCopyFn = mod.formatFeedCopy;
+        feedCopyGate.ok();
         if (!disposed && current === request) paint();
         return mod.loadFeed(key, current.signal);
       }).then(({ points, ...times }: { points: FeedPoint[]; time?: number; valid?: number; staleAt: number }) => {
@@ -1401,7 +1437,10 @@ export async function startApp(): Promise<void> {
         const interval = key === 'flights' ? 60000 : 600000;
         if (delay > 0 && delay < interval) staleTimer = window.setTimeout(paint, delay + 50);
         timer = window.setTimeout(() => sync(true), interval);
-      }).catch(fail);
+      }).catch((err) => {
+        if (!feedCopyFn) feedCopyGate.fail();
+        fail(err);
+      });
     };
     const dispose = () => {
       clearTimeout(staleTimer);
@@ -1459,10 +1498,11 @@ export async function startApp(): Promise<void> {
   };
   const toggleLayer = (name: string) => {
     if (name === 'labels' || name === 'clouds' || name === 'stars' || name === 'graticule') sceneToggles.toggle(name, false);
-    if (name === 'radar') { radarOn = !radarOn; syncRadar(); }
+    if (name === 'radar') { radarOn = !radarOn; if (radarOn) radarCopyGate.ok(); syncRadar(); }
     if (name === 'quakes' || name === 'flights' || name === 'aurora') {
       const feed = pointLayers[name];
       feed.on = !feed.on;
+      if (feed.on) feedCopyGate.ok();
       feed.sync();
     }
     syncLayers();
@@ -2315,42 +2355,21 @@ export async function startApp(): Promise<void> {
     schedulePasses();
   });
 
-  onClick(els.viewGlobe, () => {
-    if (lunarMode() !== 'globe') earth?.setLunarView('globe');
-    mapOn = false;
-    densityOn = false;
-    trackOn = false;
-    els.distro.hidden = true;
+  const setView = (mode: 'globe' | 'distro' | 'density' | 'track', gate?: ReturnType<typeof createRetryGate>) => {
+    if (mode === 'globe' && lunarMode() !== 'globe') earth?.setLunarView('globe');
+    mapOn = mode !== 'globe';
+    densityOn = mode === 'density';
+    trackOn = mode === 'track';
+    gate?.ok();
+    els.distro.hidden = !mapOn;
+    if (mapOn) drawMap();
     paintLayers();
     paintLunar();
-  });
-  onClick(els.viewDistro, () => {
-    mapOn = true;
-    densityOn = false;
-    trackOn = false;
-    els.distro.hidden = false;
-    drawMap();
-    paintLayers();
-    paintLunar();
-  });
-  onClick(els.viewDensity, () => {
-    mapOn = true;
-    densityOn = true;
-    trackOn = false;
-    els.distro.hidden = false;
-    drawMap();
-    paintLayers();
-    paintLunar();
-  });
-  onClick(els.viewTrack, () => {
-    mapOn = true;
-    densityOn = false;
-    trackOn = true;
-    els.distro.hidden = false;
-    drawMap();
-    paintLayers();
-    paintLunar();
-  });
+  };
+  onClick(els.viewGlobe, () => setView('globe'));
+  onClick(els.viewDistro, () => setView('distro', distributionGate));
+  onClick(els.viewDensity, () => setView('density', densityViewGate));
+  onClick(els.viewTrack, () => setView('track', trackMapGate));
   const moduleNodes: Record<ConsoleModule, HTMLElement> = {
     metrics: must<HTMLElement>('module-metrics'),
     passes: must<HTMLElement>('module-passes'),
@@ -2916,11 +2935,13 @@ export async function startApp(): Promise<void> {
     speed = 300;
     els.speed.value = '300';
     ensureSpan();
+    historyModGate.ok();
     lastHistoryKey = '';
     paintChrome();
     schedulePasses();
   });
   onChange(els.historyWindow, () => {
+    historyModGate.ok();
     lastHistoryKey = '';
   });
 
@@ -3083,7 +3104,7 @@ export async function startApp(): Promise<void> {
     if (formatOmmFieldsFn) {
       for (const [name, value] of formatOmmFieldsFn(entry, unknown, formatUtc, formatNumber, asNumber)) field(name, value);
     }
-    if (satcatFor !== entry.noradId || satcatState === 'idle') {
+    if (!satcatFailed && (satcatFor !== entry.noradId || satcatState === 'idle')) {
       els.libraryStatus.textContent = 'SATCAT…';
     } else if (satcatState === 'unavailable') {
       els.libraryStatus.textContent = `CelesTrak SATCAT unavailable. ${satcatFailed ? moduleFail('libraryTitle') : (satcatError ?? '')} OMM fields above are from the element set.`;
@@ -3121,6 +3142,7 @@ export async function startApp(): Promise<void> {
     satcatFor = id;
     satcat = null;
     satcatState = 'idle';
+    satcatFailed = false;
     paintLibrary();
     void loadLibraryModule().then(({ fetchSatcat, formatOmmFields, formatSatcatFields }) => {
       formatOmmFieldsFn = formatOmmFields;
@@ -3179,26 +3201,25 @@ export async function startApp(): Promise<void> {
     syncToggleState(els.viewGlobe, !mapOn && lunarMode() === 'globe');
   };
 
+  let renderTrackMapFn: ((canvas: HTMLCanvasElement, entryName: string | null, satrec: ReturnType<typeof catalog.satrecFor>, simMs: number, view: { lat: number; lon: number; label: string } | null, lang: Lang) => void) | null = null;
+  const trackMapGate = createRetryGate();
+  let trackReq: { name: string | null; satrec: ReturnType<typeof catalog.satrecFor>; ms: number } | null = null;
+  const ensureTrackMap = lazyOnce(trackMapGate, loadChartsModule, ({ renderTrackMap }) => {
+    renderTrackMapFn = renderTrackMap;
+    if (!disposed && trackOn && trackReq) {
+      renderTrackMap(els.distro, trackReq.name, trackReq.satrec, trackReq.ms, placeOf(), lang);
+    }
+  });
   const drawTrackMap = () => {
     const entry = catalog.byId.get(selectedId);
     const satrec = catalog.satrecFor(selectedId);
-    const view = placeOf();
     if (renderTrackMapFn) {
-      renderTrackMapFn(els.distro, entry?.name ?? null, satrec ?? null, simMs, view, lang);
+      renderTrackMapFn(els.distro, entry?.name ?? null, satrec ?? null, simMs, placeOf(), lang);
       return;
     }
-    if (trackMapLoading) return;
-    trackMapLoading = true;
-    void loadChartsModule()
-      .then(({ renderTrackMap }) => {
-        renderTrackMapFn = renderTrackMap;
-        if (!disposed && trackOn) renderTrackMap(els.distro, entry?.name ?? null, satrec ?? null, simMs, placeOf(), lang);
-      })
-      .catch(() => {})
-      .finally(() => { trackMapLoading = false; });
+    trackReq = { name: entry?.name ?? null, satrec: satrec ?? null, ms: simMs };
+    ensureTrackMap();
   };
-  let renderTrackMapFn: ((canvas: HTMLCanvasElement, entryName: string | null, satrec: ReturnType<typeof catalog.satrecFor>, simMs: number, view: { lat: number; lon: number; label: string } | null, lang: Lang) => void) | null = null;
-  let trackMapLoading = false;
 
   const drawMap = () => {
     if (!mapOn) return;
@@ -3302,8 +3323,13 @@ export async function startApp(): Promise<void> {
   };
 
   let drawDensityFn: typeof DrawDensityFn | null = null;
-  let densityViewLoading = false;
+  const densityViewGate = createRetryGate();
   const pendingDensity = createLatestSlot<{ cells: DensityCell[]; title: string }>();
+  const ensureDensityView = lazyOnce(densityViewGate, loadDensityViewModule, ({ drawDensity }) => {
+    drawDensityFn = drawDensity;
+    const latest = pendingDensity.take();
+    if (!disposed && densityOn && latest) drawDensity(els.distro, latest.cells, latest.title, 10, 10, lang);
+  });
   const paintDensity = (cells: DensityCell[], title: string) => {
     pendingDensity.set({ cells, title });
     if (drawDensityFn) {
@@ -3311,20 +3337,18 @@ export async function startApp(): Promise<void> {
       if (latest) drawDensityFn(els.distro, latest.cells, latest.title, 10, 10, lang);
       return;
     }
-    if (densityViewLoading) return;
-    densityViewLoading = true;
-    void loadDensityViewModule()
-      .then(({ drawDensity }) => {
-        drawDensityFn = drawDensity;
-        const latest = pendingDensity.take();
-        if (!disposed && densityOn && latest) drawDensity(els.distro, latest.cells, latest.title, 10, 10, lang);
-      })
-      .catch(() => {})
-      .finally(() => { densityViewLoading = false; });
+    ensureDensityView();
   };
   let drawDistributionFn: typeof DrawDistributionFn | null = null;
-  let distributionLoading = false;
+  const distributionGate = createRetryGate();
   const pendingDistribution = createLatestSlot<{ points: DistroPoint[]; title: string }>();
+  const ensureDistribution = lazyOnce(distributionGate, loadDistributionModule, ({ drawDistribution }) => {
+    drawDistributionFn = drawDistribution;
+    const latest = pendingDistribution.take();
+    if (!disposed && mapOn && !densityOn && !trackOn && latest) {
+      drawDistribution(els.distro, latest.points, latest.title);
+    }
+  });
   const paintDistribution = (points: DistroPoint[], title: string) => {
     pendingDistribution.set({ points, title });
     if (drawDistributionFn) {
@@ -3332,21 +3356,14 @@ export async function startApp(): Promise<void> {
       if (latest) drawDistributionFn(els.distro, latest.points, latest.title);
       return;
     }
-    if (distributionLoading) return;
-    distributionLoading = true;
-    void loadDistributionModule()
-      .then(({ drawDistribution }) => {
-        drawDistributionFn = drawDistribution;
-        const latest = pendingDistribution.take();
-        if (!disposed && mapOn && !densityOn && !trackOn && latest) {
-          drawDistribution(els.distro, latest.points, latest.title);
-        }
-      })
-      .catch(() => {})
-      .finally(() => { distributionLoading = false; });
+    ensureDistribution();
   };
   let sampleHistoryFn: typeof SampleHistoryFn | null = null;
-  let historyLoading = false;
+  const historyModGate = createRetryGate();
+  const ensureHistoryMod = lazyOnce(historyModGate, loadHistoryModule, ({ sampleHistory }) => {
+    sampleHistoryFn = sampleHistory;
+    lastHistoryKey = '';
+  });
 
   paintChrome();
   exportPasses.disabled = remindPass.disabled = true;
@@ -3407,15 +3424,8 @@ export async function startApp(): Promise<void> {
         const minutes = Math.max(1, (simMs - start) / 60_000);
         if (sampleHistoryFn) {
           earth?.setHistory(sampleHistoryFn(satrec, date, minutes));
-        } else if (!historyLoading) {
-          historyLoading = true;
-          void loadHistoryModule()
-            .then(({ sampleHistory }) => {
-              sampleHistoryFn = sampleHistory;
-              lastHistoryKey = '';
-            })
-            .catch(() => {})
-            .finally(() => { historyLoading = false; });
+        } else {
+          ensureHistoryMod();
         }
       }
     }

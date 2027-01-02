@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLatestSlot, createLazyLoader, extractRetryAssetUrl, RADAR_STALE_MS } from '../src/ui/lazy-modules';
+import { createLatestSlot, createLazyLoader, createRetryGate, extractRetryAssetUrl, RADAR_STALE_MS } from '../src/ui/lazy-modules';
 import { LANGS } from '../src/i18n';
 import { formatRadarCopy, STALE } from '../src/scene/radar';
 import { formatFeedCopy } from '../src/data/point-feeds';
@@ -111,6 +111,24 @@ describe('createLazyLoader', () => {
       .toContain('快照 1000Z（位置可能更早）');
     expect(formatFeedCopy({ key: 'quakes', mode: 'load', failure: '', snapshot: { staleAt: now + 1000, count: 3 }, now, formatUtc: utc }, 'zh').text)
       .toContain('时间未知');
+  });
+
+  it('blocks background retries after failure until explicitly reset', () => {
+    const gate = createRetryGate();
+    expect(gate.failed).toBe(false);
+    expect(gate.skip()).toBe(false);
+    gate.fail();
+    expect(gate.failed).toBe(true);
+    expect(gate.skip()).toBe(true);
+    expect(gate.skip(false)).toBe(true);
+    // Explicit user retry clears failure and allows one attempt.
+    expect(gate.skip(true)).toBe(false);
+    expect(gate.failed).toBe(false);
+    gate.fail();
+    expect(gate.skip()).toBe(true);
+    gate.ok();
+    expect(gate.failed).toBe(false);
+    expect(gate.skip()).toBe(false);
   });
 
   it('extracts only same-origin /assets/*.js URLs and strips prior query params', () => {
