@@ -9,9 +9,9 @@ import { modelViewerLabels } from '../src/ui/model-viewer';
 
 describe('the model library', () => {
   it('lists every asset once and labels named models separately from representative types', () => {
-    expect(new Set(MODELS.map((model) => model.id)).size).toBe(32);
+    expect(new Set(MODELS.map((model) => model.id)).size).toBe(35);
     expect(MODELS.filter((model) => model.kind === 'reference').map((model) => model.id)).toEqual(['iss', 'tiangong', 'hubble']);
-    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1', 'cassini', 'parker', 'juno', 'osirisrex', 'perseverance', 'ingenuity', 'rosetta', 'insight', 'chandra', 'dawn', 'messenger', 'magellan', 'pioneer10', 'kepler', 'lro', 'stardust', 'ds1']);
+    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1', 'cassini', 'parker', 'juno', 'osirisrex', 'perseverance', 'ingenuity', 'rosetta', 'insight', 'chandra', 'dawn', 'messenger', 'magellan', 'pioneer10', 'kepler', 'lro', 'stardust', 'ds1', 'odyssey', 'ulysses', 'mgs']);
     expect(spacecraftModelFor(25544, 'ISS')).toBe('iss');
     expect(spacecraftModelFor(20580, 'HST')).toBe('hubble');
     expect(spacecraftModelFor(48274, 'CSS (TIANHE)')).toBe('tiangong');
@@ -90,6 +90,9 @@ describe('the model library', () => {
       ['lro', 5.0, 6.5, 7_500, 550_000, 5],
       ['stardust', 5.8, 7.2, 12_000, 750_000, 5],
       ['ds1', 10.8, 12.6, 12_000, 350_000, 4],
+      ['odyssey', 5.2, 6.4, 7_500, 900_000, 8],
+      ['ulysses', 6.8, 8.2, 6_000, 500_000, 8],
+      ['mgs', 10.8, 12.8, 5_500, 450_000, 5],
     ] as const) {
       const bytes = await readFile(`public/models/${id}.glb`);
       expect(bytes.byteLength, `${id}.glb Meshopt budget`).toBeLessThan(maxBytes);
@@ -128,7 +131,7 @@ describe('the model library', () => {
     }
   });
 
-  it('localizes model viewer controls and all 32 model names across 8 locales with en fallback', () => {
+  it('localizes model viewer controls and all 35 model names across 8 locales with en fallback', () => {
     const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
     const en = modelViewerLabels('en');
     expect(modelViewerLabels('xx')).toEqual(en);
@@ -176,10 +179,13 @@ describe('the model library', () => {
         }
         expect(labels.names.kepler, `${lang}.names.kepler`).not.toBe(en.names.kepler);
         expect(labels.names.lro, `${lang}.names.lro`).not.toBe(en.names.lro);
-        if (!['es', 'pt', 'fr'].includes(lang)) {
-          expect(labels.names.stardust, `${lang}.names.stardust`).not.toBe(en.names.stardust);
-        }
+        expect(labels.names.stardust, `${lang}.names.stardust`).not.toBe(en.names.stardust);
         expect(labels.names.ds1, `${lang}.names.ds1`).not.toBe(en.names.ds1);
+        if (!['es', 'pt', 'fr'].includes(lang)) {
+          expect(labels.names.odyssey, `${lang}.names.odyssey`).not.toBe(en.names.odyssey);
+          expect(labels.names.ulysses, `${lang}.names.ulysses`).not.toBe(en.names.ulysses);
+          expect(labels.names.mgs, `${lang}.names.mgs`).not.toBe(en.names.mgs);
+        }
         if (!['es', 'pt'].includes(lang)) {
           expect(labels.cometLink, `${lang}.cometLink`).not.toBe(en.cometLink);
         }
