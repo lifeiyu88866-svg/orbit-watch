@@ -23,6 +23,8 @@ export const MODELS = [
   { id: 'relay', en: 'Data relay satellite', zh: '数据中继卫星', kind: 'representative', metresPerUnit: 1 },
   { id: 'jwst', en: 'James Webb Space Telescope', zh: '詹姆斯·韦布空间望远镜', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'voyager1', en: 'Voyager 1', zh: '旅行者 1 号', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'cassini', en: 'Cassini-Huygens', zh: '卡西尼-惠更斯号', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'parker', en: 'Parker Solar Probe', zh: '帕克太阳探测器', kind: 'deep-space', metresPerUnit: 1 },
 ] as const satisfies readonly ModelInfo[];
 
 export type ModelId = typeof MODELS[number]['id'];

@@ -1365,6 +1365,9 @@ body.solid #city-go, body.solid .step {
   color: #fff2cc;
 }
 .cosmic-3d-pin[hidden] { display: none; }
+.cosmic-3d-pin-static { pointer-events: none; max-width: min(260px, 78vw); border-color: rgba(153, 246, 228, 0.42); }
+.cosmic-deep-section { padding-top: 8px; border-top: 1px solid rgba(106, 239, 255, 0.16); }
+.cosmic-layer-tabs .cosmic-chip { min-height: 32px; padding: 4px 8px; font-size: 11px; }
 .cosmic-3d-desc { margin: 0; font-size: 12px; color: #c9dfee; line-height: 1.4; }
 .cosmic-3d-hint { margin: 0; font-size: 11px; color: #87a7bf; line-height: 1.35; }
 .cosmic-inspect-btn {

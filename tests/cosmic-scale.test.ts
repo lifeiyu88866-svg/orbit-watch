@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   COSMIC_MAX_AU,
   COSMIC_MIN_AU,
+  COSMIC_DEEP_OBJECTS,
+  COSMIC_LAYERS,
   COSMIC_STOPS,
   DEEP_SPACE_PROBES,
   EARTH_REF_J2000,
@@ -10,10 +12,13 @@ import {
   OUTER_SOLAR_BANDS,
   OUTER_SOLAR_MAX_AU,
   cosmicAUForSlider,
+  cosmicDeepLabels,
   cosmicLabels,
+  cosmicLayerPosition,
   cosmicLogRadius,
   cosmicSliderForAU,
   formatCosmicDistance,
+  icrsToSceneVec,
   j2000EclipticToSceneVec,
   outerSolarLabels,
   outerSolarScenePosition,
@@ -115,9 +120,16 @@ describe('cosmic-scale', () => {
     expect(OUTER_SOLAR_BANDS.oort.outerAU).toBe(OUTER_SOLAR_MAX_AU);
 
     const jwst = DEEP_SPACE_PROBES.find((p) => p.id === 'jwst')!;
+    const nh = DEEP_SPACE_PROBES.find((p) => p.id === 'newhorizons')!;
+    const voy2 = DEEP_SPACE_PROBES.find((p) => p.id === 'voyager2')!;
     const voy = DEEP_SPACE_PROBES.find((p) => p.id === 'voyager1')!;
     expect(jwst.radiusAU).toBeCloseTo(Math.hypot(jwst.vecAU.x, jwst.vecAU.y, jwst.vecAU.z), 3);
+    expect(nh.radiusAU).toBeCloseTo(Math.hypot(nh.vecAU.x, nh.vecAU.y, nh.vecAU.z), 3);
+    expect(voy2.radiusAU).toBeCloseTo(Math.hypot(voy2.vecAU.x, voy2.vecAU.y, voy2.vecAU.z), 3);
     expect(voy.radiusAU).toBeCloseTo(Math.hypot(voy.vecAU.x, voy.vecAU.y, voy.vecAU.z), 3);
+    expect(nh.radiusAU).toBeGreaterThan(OUTER_SOLAR_BANDS.kuiper.outerAU);
+    expect(voy2.radiusAU).toBeGreaterThan(OUTER_SOLAR_BANDS.heliopause.radiusAU);
+    expect(voy2.vecAU.z).toBeLessThan(0);
     expect(voy.radiusAU).toBeGreaterThan(OUTER_SOLAR_BANDS.heliopause.radiusAU);
 
     // JWST sits ~0.011 AU anti-sunward from Earth at L2
@@ -171,5 +183,53 @@ describe('cosmic-scale', () => {
         expect(l.targets.heliopause).not.toBe(en.targets.heliopause);
       }
     }
+  });
+
+  it('maps real ICRS deep cosmic objects in both log and proportional modes across 8 locales', () => {
+    expect(COSMIC_LAYERS).toEqual(['stars', 'milky-way', 'local-group', 'observable']);
+    const v = icrsToSceneVec(90, 0, 10);
+    expect(v.x).toBeCloseTo(0, 6);
+    expect(v.y).toBeCloseTo(0, 6);
+    expect(v.z).toBeCloseTo(-10, 6);
+
+    const proxima = COSMIC_DEEP_OBJECTS.find((o) => o.id === 'proxima')!;
+    const polaris = COSMIC_DEEP_OBJECTS.find((o) => o.id === 'polaris')!;
+    const pProxTrue = cosmicLayerPosition(proxima, 'stars', 'true', 48);
+    const pPolTrue = cosmicLayerPosition(polaris, 'stars', 'true', 48);
+    expect(Math.hypot(pPolTrue.x, pPolTrue.y, pPolTrue.z)).toBeGreaterThan(Math.hypot(pProxTrue.x, pProxTrue.y, pProxTrue.z) * 50);
+    const pProxLog = cosmicLayerPosition(proxima, 'stars', 'log', 48);
+    expect(Math.hypot(pProxLog.x, pProxLog.y, pProxLog.z)).toBeGreaterThan(10);
+
+    const en = cosmicDeepLabels('en');
+    expect(cosmicDeepLabels('xx')).toEqual(en);
+    for (const lang of LANGS) {
+      const l = cosmicDeepLabels(lang);
+      const strings = [
+        l.title,
+        l.scaleLog,
+        l.scaleTrue,
+        l.hintLog,
+        l.hintTrue,
+        l.noWebgl,
+        ...Object.values(l.layers),
+        ...Object.values(l.layerDescs),
+        ...Object.values(l.objects),
+      ];
+      for (const s of strings) {
+        expect(s.trim().length).toBeGreaterThan(0);
+        expect(s).not.toContain('  ');
+        expect(s).not.toContain('。 ');
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(HAN.test(s), `${lang}: unexpected Han in "${s}"`).toBe(false);
+        }
+      }
+      if (lang !== 'en') {
+        expect(l.title).not.toBe(en.title);
+        expect(l.layers['milky-way']).not.toBe(en.layers['milky-way']);
+        expect(l.layers.observable).not.toBe(en.layers.observable);
+      }
+    }
+    expect(cosmicDeepLabels('zh').objects.cmb).toBe('CMB 视界');
+    expect(cosmicDeepLabels('zh').layerDescs.observable).toContain('465 亿光年');
   });
 });

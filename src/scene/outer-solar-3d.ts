@@ -22,7 +22,7 @@ export interface OuterSolar3DApi {
   dispose(): void;
 }
 
-type PinId = 'earth' | 'jwst' | 'voyager1' | 'heliopause' | 'oort';
+type PinId = 'earth' | 'jwst' | 'newhorizons' | 'voyager2' | 'voyager1' | 'heliopause' | 'oort';
 
 interface SceneSet {
   group: THREE.Group;
@@ -240,15 +240,21 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
     depthWrite: false,
   })));
 
-  // Exact J2000/ICRF positions for Earth, JWST, and Voyager 1
+  // Exact J2000/ICRF positions for Earth, JWST, New Horizons, Voyager 2, and Voyager 1
   const earthP = outerSolarScenePosition(EARTH_REF_J2000, mode, LOG_MAX_R);
   const earthVec = new THREE.Vector3(earthP.x, earthP.y, earthP.z);
 
   const jwstProbe = DEEP_SPACE_PROBES.find((p) => p.id === 'jwst')!;
+  const nhProbe = DEEP_SPACE_PROBES.find((p) => p.id === 'newhorizons')!;
+  const voy2Probe = DEEP_SPACE_PROBES.find((p) => p.id === 'voyager2')!;
   const voyagerProbe = DEEP_SPACE_PROBES.find((p) => p.id === 'voyager1')!;
   const jwstP = outerSolarScenePosition(jwstProbe.vecAU, mode, LOG_MAX_R);
+  const nhP = outerSolarScenePosition(nhProbe.vecAU, mode, LOG_MAX_R);
+  const voy2P = outerSolarScenePosition(voy2Probe.vecAU, mode, LOG_MAX_R);
   const voyagerP = outerSolarScenePosition(voyagerProbe.vecAU, mode, LOG_MAX_R);
   const jwstVec = new THREE.Vector3(jwstP.x, jwstP.y, jwstP.z);
+  const nhVec = new THREE.Vector3(nhP.x, nhP.y, nhP.z);
+  const voy2Vec = new THREE.Vector3(voy2P.x, voy2P.y, voy2P.z);
   const voyagerVec = new THREE.Vector3(voyagerP.x, voyagerP.y, voyagerP.z);
 
   // Earth marker
@@ -282,6 +288,34 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
   );
   group.add(l2Line);
 
+  // New Horizons (66.4 AU) & Voyager 2 (144.9 AU) markers + trajectory rays
+  const addOuterProbe = (vec: THREE.Vector3, color: string, rTrue: number, rLog: number) => {
+    const r = mode === 'true' ? rTrue : rLog;
+    const mesh = new THREE.Mesh(
+      new THREE.OctahedronGeometry(r),
+      new THREE.MeshBasicMaterial({ color }),
+    );
+    mesh.position.copy(vec);
+    group.add(mesh);
+    const halo = makeGlowSprite(color, r * 7.2, 0.96);
+    halo.position.copy(vec);
+    group.add(halo);
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), vec]),
+      new THREE.LineDashedMaterial({
+        color,
+        transparent: true,
+        opacity: 0.58,
+        dashSize: mode === 'true' ? 5 : 0.85,
+        gapSize: mode === 'true' ? 3.5 : 0.55,
+      }),
+    );
+    line.computeLineDistances();
+    group.add(line);
+  };
+  addOuterProbe(nhVec, nhProbe.color, 1.35, 0.44);
+  addOuterProbe(voy2Vec, voy2Probe.color, 1.65, 0.5);
+
   // Voyager 1 marker + heliocentric trajectory ray passing through Heliopause
   const voyMarkerR = mode === 'true' ? 1.8 : 0.55;
   const voyMesh = new THREE.Mesh(
@@ -311,6 +345,10 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
   // Compute Voyager outward camera normal from real J2000 direction
   const voyDir = j2000EclipticToSceneVec(voyagerProbe.vecAU);
   const voyUnit = new THREE.Vector3(voyDir.x, voyDir.y, voyDir.z).normalize();
+  const nhDir = j2000EclipticToSceneVec(nhProbe.vecAU);
+  const nhUnit = new THREE.Vector3(nhDir.x, nhDir.y, nhDir.z).normalize();
+  const voy2Dir = j2000EclipticToSceneVec(voy2Probe.vecAU);
+  const voy2Unit = new THREE.Vector3(voy2Dir.x, voy2Dir.y, voy2Dir.z).normalize();
 
   const targets: SceneSet['targets'] = {
     jwst: {
@@ -321,9 +359,21 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
       pos: new THREE.Vector3(0, 0, 0),
       camOffset: mode === 'true' ? new THREE.Vector3(0, 68, 92) : new THREE.Vector3(0, 26, 36),
     },
+    newhorizons: {
+      pos: nhVec.clone(),
+      camOffset: mode === 'true'
+        ? nhUnit.clone().multiplyScalar(32).add(new THREE.Vector3(24, 18, 22))
+        : nhUnit.clone().multiplyScalar(11).add(new THREE.Vector3(9, 7, 10)),
+    },
     heliopause: {
       pos: new THREE.Vector3(0, 0, 0),
       camOffset: mode === 'true' ? new THREE.Vector3(-125, 115, 225) : new THREE.Vector3(-22, 24, 52),
+    },
+    voyager2: {
+      pos: voy2Vec.clone(),
+      camOffset: mode === 'true'
+        ? voy2Unit.clone().multiplyScalar(58).add(new THREE.Vector3(34, -22, 32))
+        : voy2Unit.clone().multiplyScalar(13).add(new THREE.Vector3(10, -7, 11)),
     },
     voyager1: {
       pos: voyagerVec.clone(),
@@ -341,6 +391,8 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
   const pins: SceneSet['pins'] = {
     earth: earthVec.clone(),
     jwst: jwstVec.clone(),
+    newhorizons: nhVec.clone(),
+    voyager2: voy2Vec.clone(),
     voyager1: voyagerVec.clone(),
     heliopause: new THREE.Vector3(helioR * 0.92, helioR * 0.36, 0),
     oort: new THREE.Vector3(-oortOut * 0.65, oortOut * 0.42, oortOut * 0.25),
@@ -395,6 +447,8 @@ export function mountOuterSolar3D(
   const pinButtons: Record<PinId, HTMLButtonElement> = {
     earth: document.createElement('button'),
     jwst: document.createElement('button'),
+    newhorizons: document.createElement('button'),
+    voyager2: document.createElement('button'),
     voyager1: document.createElement('button'),
     heliopause: document.createElement('button'),
     oort: document.createElement('button'),
@@ -441,6 +495,8 @@ export function mountOuterSolar3D(
     const l = outerSolarLabels(lang);
     pinButtons.earth.textContent = l.earthRef;
     pinButtons.jwst.textContent = l.targets.jwst;
+    pinButtons.newhorizons.textContent = l.targets.newhorizons;
+    pinButtons.voyager2.textContent = l.targets.voyager2;
     pinButtons.voyager1.textContent = l.targets.voyager1;
     pinButtons.heliopause.textContent = l.targets.heliopause;
     pinButtons.oort.textContent = l.targets.oort;

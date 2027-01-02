@@ -219,7 +219,7 @@ export function mountSolarView(hooks: Hooks) {
   let cosmicToken = 0;
   const cosmicNotice = createLocaleNotice('solar-cosmic-notice', () => ensureCosmic(true));
   cosmicPanel.before(cosmicNotice.el);
-  function openModelGallery(id: 'jwst' | 'voyager1') {
+  function openModelGallery(id: 'jwst' | 'voyager1' | 'cassini' | 'parker') {
     const trigger = document.getElementById('models-open') as HTMLButtonElement | null;
     if (!trigger) return;
     handingOff = true;

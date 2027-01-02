@@ -194,6 +194,10 @@ describe('createLazyLoader', () => {
     expect(resolveModuleExport({ D: 1, c: synthetic }, 'mountCosmicView')).toBe(mount);
     expect(resolveModuleExport({ D: 1, c: { mountCosmicView: mount } }, 'mountCosmicView')).toBeNull();
     expect(resolveModuleExport(null, 'mountCosmicView')).toBeNull();
+    const syntheticTonight = Object.freeze(
+      Object.defineProperty({ __proto__: null, mountTonight: mount }, Symbol.toStringTag, { value: 'Module' }),
+    );
+    expect(resolveModuleExport({ D: 1, c: syntheticTonight }, 'mountTonight')).toBe(mount);
   });
 });
 

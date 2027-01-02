@@ -9,9 +9,9 @@ import { modelViewerLabels } from '../src/ui/model-viewer';
 
 describe('the model library', () => {
   it('lists every asset once and labels named models separately from representative types', () => {
-    expect(new Set(MODELS.map((model) => model.id)).size).toBe(15);
+    expect(new Set(MODELS.map((model) => model.id)).size).toBe(17);
     expect(MODELS.filter((model) => model.kind === 'reference').map((model) => model.id)).toEqual(['iss', 'tiangong', 'hubble']);
-    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1']);
+    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1', 'cassini', 'parker']);
     expect(spacecraftModelFor(25544, 'ISS')).toBe('iss');
     expect(spacecraftModelFor(20580, 'HST')).toBe('hubble');
     expect(spacecraftModelFor(48274, 'CSS (TIANHE)')).toBe('tiangong');
@@ -62,7 +62,7 @@ describe('the model library', () => {
     expect(Array.from(result.getAttribute('uv').array)).toEqual([.5, 1]);
   });
 
-  it('parses official NASA JWST and Voyager 1 GLB meshes with finite bounds, high detail, and metric proportions', async () => {
+  it('parses official NASA deep-space GLB meshes with finite bounds, high detail, and metric proportions', async () => {
     // Node lacks self.URL / ImageBitmap for decoding embedded JPEG textures during GLB parsing.
     const loader = new GLTFLoader()
       .setMeshoptDecoder(MeshoptDecoder)
@@ -73,6 +73,8 @@ describe('the model library', () => {
     for (const [id, minSpan, maxSpan, minTris, maxBytes, minImages] of [
       ['jwst', 18, 23, 80_000, 1_200_000, 0],
       ['voyager1', 12, 17.5, 15_000, 600_000, 2],
+      ['cassini', 11, 15, 20_000, 500_000, 2],
+      ['parker', 5, 8, 30_000, 500_000, 2],
     ] as const) {
       const bytes = await readFile(`public/models/${id}.glb`);
       expect(bytes.byteLength, `${id}.glb Meshopt budget`).toBeLessThan(maxBytes);
@@ -111,7 +113,7 @@ describe('the model library', () => {
     }
   });
 
-  it('localizes model viewer controls and all 15 model names across 8 locales with en fallback', () => {
+  it('localizes model viewer controls and all 17 model names across 8 locales with en fallback', () => {
     const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
     const en = modelViewerLabels('en');
     expect(modelViewerLabels('xx')).toEqual(en);
@@ -138,7 +140,9 @@ describe('the model library', () => {
         expect(labels.names.iss, `${lang}.names.iss`).not.toBe(en.names.iss);
         expect(labels.names.earth, `${lang}.names.earth`).not.toBe(en.names.earth);
         expect(labels.names.jwst, `${lang}.names.jwst`).not.toBe(en.names.jwst);
+        expect(labels.names.parker, `${lang}.names.parker`).not.toBe(en.names.parker);
         if (!['es', 'pt', 'fr'].includes(lang)) {
+          expect(labels.names.cassini, `${lang}.names.cassini`).not.toBe(en.names.cassini);
           expect(labels.names.voyager1, `${lang}.names.voyager1`).not.toBe(en.names.voyager1);
         }
       }

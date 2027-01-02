@@ -54,7 +54,7 @@ function offlineShell(): Plugin {
       // Defer conditional 3D assets (high-quality SMAA pass + 3D model atlas loader/decoder/viewer)
       // to src/sw.js immutableInBuild runtime caching. Trade-off: opening the 3D model library for
       // the very first time while offline requires network once; subsequent offline visits hit cache.
-      const optional3dAsset = /^assets\/(?:SMAAPass|GLTFLoader|meshopt_decoder\.module|model-viewer|cosmic-view|cosmic-scale|outer-solar-3d)-.*\.js$/;
+      const optional3dAsset = /^assets\/(?:SMAAPass|GLTFLoader|meshopt_decoder\.module|model-viewer|cosmic-view|cosmic-scale|outer-solar-3d|cosmic-3d)-.*\.js$/;
       const assets = Object.entries(bundle)
         .filter(([p, item]) =>
           /^assets\/.*\.(js|css)$/.test(p)

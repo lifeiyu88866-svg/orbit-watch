@@ -1,20 +1,24 @@
 import {
   COSMIC_EPOCH_ISO,
+  COSMIC_LAYERS,
   COSMIC_STOPS,
   DEEP_SPACE_PROBES,
   cosmicAUForSlider,
+  cosmicDeepLabels,
   cosmicLabels,
   cosmicLogRadius,
   cosmicSliderForAU,
   formatCosmicDistance,
   outerSolarLabels,
   suggestedCosmicCameraFar,
+  type CosmicLayerId,
   type CosmicStop,
   type OuterSolarScaleMode,
   type OuterSolarTargetId,
 } from '../orbit/cosmic-scale';
+import type { Cosmic3DApi } from '../scene/cosmic-3d';
 import type { OuterSolar3DApi } from '../scene/outer-solar-3d';
-import { createLazyLoader, createLocaleNotice, createRetryGate } from './lazy-modules';
+import { createLazyLoader, createLocaleNotice, createRetryGate, resolveModuleExport } from './lazy-modules';
 import type { Lang } from '../i18n';
 
 export interface CosmicViewOptions {
@@ -29,7 +33,7 @@ export interface CosmicViewApi {
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const OUTER_TARGETS: readonly OuterSolarTargetId[] = ['jwst', 'kuiper', 'heliopause', 'voyager1', 'oort'];
+const OUTER_TARGETS: readonly OuterSolarTargetId[] = ['jwst', 'kuiper', 'newhorizons', 'heliopause', 'voyager2', 'voyager1', 'oort'];
 
 function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string>) {
   const el = document.createElementNS(SVG_NS, tag);
@@ -47,6 +51,8 @@ export function mountCosmicView(
   let sliderValue = cosmicSliderForAU(activeStop.radiusAU);
   let activeOuterTarget: OuterSolarTargetId = 'heliopause';
   let scaleMode: OuterSolarScaleMode = 'log';
+  let deepLayer: CosmicLayerId = 'milky-way';
+  let deepScaleMode: OuterSolarScaleMode = 'log';
   let destroyed = false;
 
   host.replaceChildren();
@@ -106,9 +112,8 @@ export function mountCosmicView(
   inspectBtn.className = 'ghost cosmic-inspect-btn';
   inspectBtn.hidden = true;
   inspectBtn.addEventListener('click', () => {
-    if (activeOuterTarget === 'jwst' || activeOuterTarget === 'voyager1') {
-      opts.onInspectModel?.(activeOuterTarget);
-    }
+    const probe = DEEP_SPACE_PROBES.find((p) => p.id === activeOuterTarget);
+    if (probe?.modelId) opts.onInspectModel?.(probe.modelId);
   });
 
   outerSection.append(outerHead, outerNotice.el, outerWrap, outerChips, outerStatus, inspectBtn, outerHint);
@@ -134,12 +139,17 @@ export function mountCosmicView(
     outerNotice.setBusy(true);
     void loadOuter3D()
       .then((mod) => {
+        const mountOuter = resolveModuleExport<typeof import('../scene/outer-solar-3d').mountOuterSolar3D>(
+          mod,
+          'mountOuterSolar3D',
+        );
+        if (!mountOuter) throw new Error('mountOuterSolar3D export missing');
         outerGate.ok();
         outerLoading = false;
         outerNotice.setBusy(false);
         if (destroyed || token !== outerToken) return;
         outerNotice.hide();
-        outerApi = mod.mountOuterSolar3D(outerWrap, lang, {
+        outerApi = mountOuter(outerWrap, lang, {
           initialMode: scaleMode,
           onSelectTarget: (target) => {
             activeOuterTarget = target;
@@ -175,10 +185,141 @@ export function mountCosmicView(
   function selectOuterTarget(target: OuterSolarTargetId) {
     activeOuterTarget = target;
     outerApi?.focus(target);
-    if (target === 'kuiper') select('pluto');
-    else if (target === 'heliopause' || target === 'voyager1') select('heliopause');
+    if (target === 'kuiper' || target === 'newhorizons') select('pluto');
+    else if (target === 'heliopause' || target === 'voyager2' || target === 'voyager1') select('heliopause');
     else if (target === 'oort') select('oort');
     paintOuter();
+  }
+
+  // Lazy-loaded Deep Cosmic 3D extension (Nearby Stars → Milky Way → Local Group → Observable Universe)
+  const deepSection = document.createElement('section');
+  deepSection.className = 'cosmic-3d-section cosmic-deep-section';
+  const deepHead = document.createElement('div');
+  deepHead.className = 'cosmic-3d-head';
+  const deepTitle = document.createElement('h4');
+  const deepModeGroup = document.createElement('div');
+  deepModeGroup.className = 'cosmic-scale-toggle';
+  deepModeGroup.setAttribute('role', 'group');
+  const deepLogBtn = document.createElement('button');
+  deepLogBtn.type = 'button';
+  deepLogBtn.className = 'ghost cosmic-mode-btn';
+  deepLogBtn.dataset.deepMode = 'log';
+  const deepTrueBtn = document.createElement('button');
+  deepTrueBtn.type = 'button';
+  deepTrueBtn.className = 'ghost cosmic-mode-btn';
+  deepTrueBtn.dataset.deepMode = 'true';
+  deepModeGroup.append(deepLogBtn, deepTrueBtn);
+  deepHead.append(deepTitle, deepModeGroup);
+
+  const deepLayerTabs = document.createElement('div');
+  deepLayerTabs.className = 'cosmic-chips cosmic-layer-tabs';
+  deepLayerTabs.setAttribute('role', 'group');
+  const deepLayerButtons = new Map<CosmicLayerId, HTMLButtonElement>();
+  for (const layerId of COSMIC_LAYERS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ghost cosmic-chip';
+    btn.dataset.layer = layerId;
+    btn.addEventListener('click', () => {
+      deepLayer = layerId;
+      deepApi?.setLayer(layerId);
+      if (layerId === 'stars') select('proxima');
+      else if (layerId === 'milky-way') select('milky-way');
+      else if (layerId === 'local-group') select('andromeda');
+      else select('observable-universe');
+      paintDeep();
+    });
+    deepLayerTabs.append(btn);
+    deepLayerButtons.set(layerId, btn);
+  }
+
+  const deepWrap = document.createElement('div');
+  deepWrap.className = 'cosmic-3d-wrap';
+  const deepNotice = createLocaleNotice('cosmic-deep-notice', () => ensureDeep3D(true));
+  const deepStatus = document.createElement('p');
+  deepStatus.className = 'cosmic-3d-desc';
+  deepStatus.setAttribute('role', 'status');
+  const deepHint = document.createElement('p');
+  deepHint.className = 'cosmic-3d-hint';
+  deepSection.append(deepHead, deepLayerTabs, deepNotice.el, deepWrap, deepStatus, deepHint);
+
+  const loadDeep3D = createLazyLoader<typeof import('../scene/cosmic-3d')>(
+    () => import('../scene/cosmic-3d'),
+  );
+  const deepGate = createRetryGate();
+  let deepApi: Cosmic3DApi | null = null;
+  let deepLoading = false;
+  let deepNoWebgl = false;
+  let deepToken = 0;
+
+  function ensureDeep3D(retry = false) {
+    if (deepApi || deepNoWebgl || deepLoading || destroyed) return;
+    const retryText = opts.retryLabel?.() ?? 'Retry';
+    if (deepGate.skip(retry)) {
+      deepNotice.show(cosmicDeepLabels(lang).noWebgl, retryText);
+      return;
+    }
+    deepLoading = true;
+    const token = ++deepToken;
+    deepNotice.setBusy(true);
+    void loadDeep3D()
+      .then((mod) => {
+        const mountDeep = resolveModuleExport<typeof import('../scene/cosmic-3d').mountCosmic3D>(
+          mod,
+          'mountCosmic3D',
+        );
+        if (!mountDeep) throw new Error('mountCosmic3D export missing');
+        deepGate.ok();
+        deepLoading = false;
+        deepNotice.setBusy(false);
+        if (destroyed || token !== deepToken) return;
+        deepNotice.hide();
+        deepApi = mountDeep(deepWrap, lang, {
+          initialLayer: deepLayer,
+          initialMode: deepScaleMode,
+          onUnavailable: () => {
+            deepNoWebgl = true;
+            deepWrap.hidden = true;
+            paintDeep();
+          },
+        });
+        paintDeep();
+      })
+      .catch(() => {
+        deepGate.fail();
+        deepLoading = false;
+        deepNotice.setBusy(false);
+        if (destroyed || token !== deepToken) return;
+        deepNotice.show(cosmicDeepLabels(lang).noWebgl, opts.retryLabel?.() ?? 'Retry');
+      });
+  }
+
+  const setDeepScaleMode = (next: OuterSolarScaleMode) => {
+    deepScaleMode = next;
+    deepApi?.setScaleMode(next);
+    paintDeep();
+  };
+  deepLogBtn.addEventListener('click', () => setDeepScaleMode('log'));
+  deepTrueBtn.addEventListener('click', () => setDeepScaleMode('true'));
+
+  function paintDeep() {
+    const l = cosmicDeepLabels(lang);
+    deepTitle.textContent = l.title;
+    deepModeGroup.setAttribute('aria-label', l.title);
+    deepLayerTabs.setAttribute('aria-label', l.title);
+    deepLogBtn.textContent = l.scaleLog;
+    deepLogBtn.setAttribute('aria-pressed', String(deepScaleMode === 'log'));
+    deepTrueBtn.textContent = l.scaleTrue;
+    deepTrueBtn.setAttribute('aria-pressed', String(deepScaleMode === 'true'));
+    for (const layerId of COSMIC_LAYERS) {
+      const btn = deepLayerButtons.get(layerId)!;
+      btn.textContent = l.layers[layerId];
+      btn.setAttribute('aria-pressed', String(layerId === deepLayer));
+    }
+    deepStatus.textContent = deepNoWebgl ? l.noWebgl : l.layerDescs[deepLayer];
+    deepHint.textContent = deepScaleMode === 'true' ? l.hintTrue : l.hintLog;
+    if (!deepNotice.el.hidden) deepNotice.show(l.noWebgl, opts.retryLabel?.() ?? 'Retry');
+    deepApi?.localize(lang);
   }
 
   const stage = document.createElement('div');
@@ -266,7 +407,7 @@ export function mountCosmicView(
   const note = document.createElement('p');
   note.className = 'cosmic-note';
 
-  host.append(header, outerSection, stage, control, chips, note);
+  host.append(header, outerSection, deepSection, stage, control, chips, note);
 
   function nearestStop(au: number): CosmicStop {
     const target = cosmicSliderForAU(au);
@@ -302,9 +443,10 @@ export function mountCosmicView(
       btn.setAttribute('aria-pressed', String(target === activeOuterTarget));
     }
 
-    const isProbe = activeOuterTarget === 'jwst' || activeOuterTarget === 'voyager1';
-    inspectBtn.hidden = !isProbe || !opts.onInspectModel;
-    if (isProbe) inspectBtn.textContent = `${l.inspectModel}: ${l.targets[activeOuterTarget]}`;
+    const activeProbe = DEEP_SPACE_PROBES.find((p) => p.id === activeOuterTarget);
+    const modelId = activeProbe?.modelId;
+    inspectBtn.hidden = !modelId || !opts.onInspectModel;
+    if (modelId) inspectBtn.textContent = `${l.inspectModel}: ${l.targets[modelId]}`;
     if (!outerNotice.el.hidden) outerNotice.show(l.noWebgl, opts.retryLabel?.() ?? 'Retry');
     outerApi?.localize(lang);
   }
@@ -343,6 +485,7 @@ export function mountCosmicView(
       dotNodes.get(stop.id)!.setAttribute('r', isCurrent ? '6' : '3.8');
     }
     paintOuter();
+    paintDeep();
   }
 
   function select(stopId: CosmicStop['id']) {
@@ -362,6 +505,7 @@ export function mountCosmicView(
 
   paint();
   ensureOuter3D(false);
+  ensureDeep3D(false);
 
   return {
     localize(nextLang: Lang) {
@@ -372,8 +516,11 @@ export function mountCosmicView(
     destroy() {
       destroyed = true;
       outerToken += 1;
+      deepToken += 1;
       outerApi?.dispose();
       outerApi = null;
+      deepApi?.dispose();
+      deepApi = null;
       host.replaceChildren();
     },
   };

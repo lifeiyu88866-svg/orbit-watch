@@ -2,7 +2,7 @@ import { translate, type Lang } from '../i18n';
 import type { SolarBody } from '../orbit/solar-system';
 import { isUpcoming, OBSERVING_LIST_KEY, parseObservingList } from '../orbit/observing-list';
 import { readStorage } from './format';
-import { createLazyLoader } from './lazy-modules';
+import { createLazyLoader, resolveModuleExport } from './lazy-modules';
 import type { mountModelViewer } from './model-viewer';
 import type { mountSurfaceImagery } from './surface-imagery';
 import type { mountSolarView } from './solar-view';
@@ -344,7 +344,7 @@ export function createLazyTonight(hooks: TonightHooks, options?: LazyModalOption
   const loader = createLazyMountController({
     buttons: triggers,
     load: loadModule,
-    mount: (mod) => assertMountFn<typeof mountTonight>(mod.mountTonight, 'mountTonight')(hooks),
+    mount: (mod) => assertMountFn<typeof mountTonight>(resolveModuleExport<typeof mountTonight>(mod, 'mountTonight'), 'mountTonight')(hooks),
     reporter,
     onMounted: () => {
       for (const button of triggers) button.removeEventListener('click', onFirstClick);
