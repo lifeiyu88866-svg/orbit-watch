@@ -574,9 +574,7 @@ export async function startApp(): Promise<void> {
     const inMs = nextPassInMs(shown(result.forecast), Date.now());
     els.passCountdown.textContent = inMs == null
       ? ''
-      : lang === 'zh'
-        ? `下一次过境倒计时：${formatDuration(inMs / 1000, lang)}`
-        : `Next pass in ${formatDuration(inMs / 1000, lang)}`;
+      : translate(lang, 'nextPassIn').replace('{time}', formatDuration(inMs / 1000, lang));
   };
   const passCountdownTimer = window.setInterval(paintPassCountdown, 1000);
   const paintPasses = () => {
@@ -604,7 +602,7 @@ export async function startApp(): Promise<void> {
     }
     const shownPasses = shown(forecast);
     els.passMeta.textContent = els.visibleOnly.checked
-      ? `${head}\n${lang === 'zh' ? `只显示可能可见：${shownPasses.length}/${forecast.passes.length} 次。` : `Likely visible only: ${shownPasses.length} of ${forecast.passes.length} passes.`}`
+      ? `${head}\n${translate(lang, 'visibleFilter').replace('{shown}', String(shownPasses.length)).replace('{total}', String(forecast.passes.length))}`
       : head;
     const sky = forecast.mode === 'sky';
     shownPasses.forEach((pass, index) => {
@@ -646,7 +644,7 @@ export async function startApp(): Promise<void> {
         : !pass.sunlit
           ? translate(lang, 'eclipsed')
           : translate(lang, 'daylight');
-      addRow(translate(lang, 'visibility'), `${visText} · ${lang === 'zh' ? '太阳高度' : 'sun'} ${formatNumber(pass.observerSunElDeg, 1)}°`);
+      addRow(translate(lang, 'visibility'), `${visText} · ${translate(lang, 'sunEl')} ${formatNumber(pass.observerSunElDeg, 1)}°`);
       if (!sky) addRow(translate(lang, 'minRange'), `${formatNumber(pass.minGroundKm, 0)} km`);
       els.passList.append(card);
     });

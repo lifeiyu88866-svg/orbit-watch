@@ -81,6 +81,16 @@ describe('i18n tables', () => {
     expect(translate('en', 'noLeave')).toMatch(/region.*exit/i);
     expect(translate('zh', 'noEnter')).toContain('区域');
     expect(translate('zh', 'noLeave')).toContain('区域');
+    for (const lang of LANGS) {
+      expect(translate(lang, 'nextPassIn'), `${lang}.nextPassIn`).toContain('{time}');
+      expect(translate(lang, 'visibleFilter'), `${lang}.visibleFilter`).toContain('{shown}');
+      expect(translate(lang, 'visibleFilter'), `${lang}.visibleFilter`).toContain('{total}');
+      if (lang !== 'en') {
+        expect(translate(lang, 'nextPassIn'), `${lang}.nextPassIn localized`).not.toBe(translate('en', 'nextPassIn'));
+        expect(translate(lang, 'visibleFilter'), `${lang}.visibleFilter localized`).not.toBe(translate('en', 'visibleFilter'));
+        expect(translate(lang, 'sunEl'), `${lang}.sunEl localized`).not.toBe(translate('en', 'sunEl'));
+      }
+    }
   });
 
   it('synchronizes aria-label for previously unlabeled form controls across en, zh, and ja', () => {
