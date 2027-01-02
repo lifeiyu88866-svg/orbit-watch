@@ -335,4 +335,9 @@ describe('setPressed and runKeyAction', () => {
       expect(closeBlock, `${file} close focus should call scrollIntoView`).toContain("scrollIntoView({ block: 'nearest' })");
     }
   });
+
+  it('keeps .tonight-pass p.observe-save-note full-width with flex-basis auto on narrow screens', () => {
+    const css = readFileSync(resolve('src/style.css'), 'utf8');
+    expect(css).toMatch(/@media\s*\(max-width:\s*555px\)\s*\{[^}]*\.tonight-pass\s+p\.observe-save-note\s*\{[^}]*width:\s*100%[^}]*flex-basis:\s*auto/);
+  });
 });

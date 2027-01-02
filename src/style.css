@@ -1122,6 +1122,9 @@ body.solid #city-go, body.solid .step {
 #observe-open { min-height: 44px; padding: 5px 8px; white-space: nowrap; font-size: 13px; }
 .tonight-pass-actions button[data-saved="true"] { color: #ace7d7; border-color: #609a91; }
 .tonight-pass p.observe-save-note { flex: 1 0 100%; color: #a8e4d1; font-size: 12px; }
+@media (max-width: 555px) {
+  .tonight-pass p.observe-save-note { width: 100%; flex-basis: auto; }
+}
 .observe-save-note[hidden] { display: none; }
 #observe-dialog {
   width: min(600px, calc(100% - 18px)); max-height: calc(100dvh - 18px);
