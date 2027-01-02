@@ -9,9 +9,9 @@ import { modelViewerLabels } from '../src/ui/model-viewer';
 
 describe('the model library', () => {
   it('lists every asset once and labels named models separately from representative types', () => {
-    expect(new Set(MODELS.map((model) => model.id)).size).toBe(56);
+    expect(new Set(MODELS.map((model) => model.id)).size).toBe(58);
     expect(MODELS.filter((model) => model.kind === 'reference').map((model) => model.id)).toEqual(['iss', 'tiangong', 'hubble']);
-    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1', 'cassini', 'parker', 'juno', 'osirisrex', 'perseverance', 'ingenuity', 'rosetta', 'insight', 'chandra', 'dawn', 'messenger', 'magellan', 'pioneer10', 'kepler', 'lro', 'stardust', 'ds1', 'odyssey', 'ulysses', 'mgs', 'clementine', 'near', 'themis', 'ibex', 'cluster2', 'maven', 'sentinel6', 'cloudsat', 'aquarius', 'gateway', 'icesat2', 'apollo-soyuz', 'dsn70', 'mro', 'gemini', 'quikscat', 'tess', 'aqua', 'aura', 'tdrs', 'landsat45']);
+    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1', 'cassini', 'parker', 'juno', 'osirisrex', 'perseverance', 'ingenuity', 'rosetta', 'insight', 'chandra', 'dawn', 'messenger', 'magellan', 'pioneer10', 'kepler', 'lro', 'stardust', 'ds1', 'odyssey', 'ulysses', 'mgs', 'clementine', 'near', 'themis', 'ibex', 'cluster2', 'maven', 'sentinel6', 'cloudsat', 'aquarius', 'gateway', 'icesat2', 'apollo-soyuz', 'dsn70', 'mro', 'gemini', 'quikscat', 'tess', 'aqua', 'aura', 'tdrs', 'landsat45', 'dsn34', 'landsat123']);
     expect(spacecraftModelFor(25544, 'ISS')).toBe('iss');
     expect(spacecraftModelFor(20580, 'HST')).toBe('hubble');
     expect(spacecraftModelFor(48274, 'CSS (TIANHE)')).toBe('tiangong');
@@ -70,7 +70,7 @@ describe('the model library', () => {
         name: 'node-texture-stub',
         loadTexture: () => Promise.resolve(new THREE.Texture()),
       }));
-    for (const [id, minSpan, maxSpan, minTris, maxBytes, minImages] of [
+    for (const [id, minSpan, maxSpan, minTris, maxBytes, minImages, minMeshes] of [
       ['jwst', 18, 23, 80_000, 1_800_000, 4],
       ['voyager1', 12, 17.5, 15_000, 700_000, 2],
       ['cassini', 11, 15, 20_000, 900_000, 4],
@@ -113,8 +113,10 @@ describe('the model library', () => {
       ['aqua', 16.5, 19.0, 45_000, 600_000, 4],
       ['aura', 17.5, 20.0, 80_000, 1_050_000, 4],
       ['tdrs', 20.0, 23.0, 18_000, 520_000, 3],
-      ['landsat45', 2.8, 3.6, 28_000, 1_350_000, 7],
-    ] as const) {
+      ['landsat45', 7.2, 8.0, 28_000, 1_350_000, 7],
+      ['dsn34', 33.0, 38.0, 30_000, 1_350_000, 5],
+      ['landsat123', 4.2, 4.9, 25_000, 950_000, 3, 1],
+    ] as ReadonlyArray<readonly [string, number, number, number, number, number, number?]>) {
       const bytes = await readFile(`public/models/${id}.glb`);
       expect(bytes.byteLength, `${id}.glb Meshopt budget`).toBeLessThan(maxBytes);
       const parsed = await loader.parseAsync(Uint8Array.from(bytes).buffer, '');
@@ -143,7 +145,7 @@ describe('the model library', () => {
           expect(Number.isFinite(pos.getX(i)) && Number.isFinite(pos.getY(i)) && Number.isFinite(pos.getZ(i))).toBe(true);
         }
       });
-      expect(meshes, `${id} mesh count`).toBeGreaterThanOrEqual(3);
+      expect(meshes, `${id} mesh count`).toBeGreaterThanOrEqual(minMeshes ?? 3);
       expect(tris, `${id} triangle count`).toBeGreaterThanOrEqual(minTris);
       const size = new THREE.Box3().setFromObject(scene, true).getSize(new THREE.Vector3());
       const span = Math.max(size.x, size.y, size.z);
@@ -152,7 +154,7 @@ describe('the model library', () => {
     }
   });
 
-  it('localizes model viewer controls and all 56 model names across 8 locales with en fallback', () => {
+  it('localizes model viewer controls and all 58 model names across 8 locales with en fallback', () => {
     const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
     const en = modelViewerLabels('en');
     expect(modelViewerLabels('xx')).toEqual(en);
@@ -227,6 +229,8 @@ describe('the model library', () => {
           expect(labels.names.aura, `${lang}.names.aura`).not.toBe(en.names.aura);
           expect(labels.names.tdrs, `${lang}.names.tdrs`).not.toBe(en.names.tdrs);
           expect(labels.names.landsat45, `${lang}.names.landsat45`).not.toBe(en.names.landsat45);
+          expect(labels.names.dsn34, `${lang}.names.dsn34`).not.toBe(en.names.dsn34);
+          expect(labels.names.landsat123, `${lang}.names.landsat123`).not.toBe(en.names.landsat123);
         }
         if (!['es', 'pt'].includes(lang)) {
           expect(labels.cometLink, `${lang}.cometLink`).not.toBe(en.cometLink);
