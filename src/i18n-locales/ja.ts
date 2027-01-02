@@ -206,4 +206,10 @@ export default {
   remindSet: '{time} の通過 5 分前に通知を設定しました。このページを開いたままにしてください。',
   lunarOpen: '地球・月',
   lunarLoadError: '地球・月の暦データを読み込めませんでした。再度開くかページを再読み込みしてください。',
+  noSelectedSat: '衛星が選択されていません。',
+  screeningBusy: 'スクリーニング中…',
+  planBusy: '計画を作成中…',
+  watchlistEmpty: 'ウォッチリストは空です。先にカタログで星を付けてください。',
+  historyBusy: '履歴軌道要素を読み込み中…',
+  moduleLoadFail: '読み込みに失敗しました：{name}。もう一度クリックして再試行してください。',
 }

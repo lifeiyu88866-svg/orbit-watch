@@ -30,7 +30,7 @@ import { CONSOLE_KEY, CONSOLE_MODULES, loadConsole, saveConsole, type ConsoleMod
 import type { drawDensity as DrawDensityFn } from './density-view';
 import type { drawDistribution as DrawDistributionFn, DistroPoint } from './distribution';
 import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } from '../data/status';
-import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, translate, type Lang } from '../i18n';
+import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, translate, type I18nKey, type Lang } from '../i18n';
 import type { IpLocation } from '../data/ip-location';
 import { createTogglePrefs, formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, readJsonStorage, readStorage, reminderDelayMs, resolveEscapePanel, resolveFocusTarget, runKeyAction, setExpanded, setPressed, syncToggleState, triggerBlobDownload, writeStorage } from './format';
 import type { Feed, FeedPoint } from '../data/point-feeds';
@@ -400,9 +400,18 @@ export async function startApp(): Promise<void> {
   let satcatFor = 0;
   let satcatState: 'idle' | 'live' | 'unavailable' = 'idle';
   let satcatError: string | null = null;
+  let satcatFailed = false;
+  const liveMsgs = new Map<HTMLElement, { text: string; render: () => string }>();
+  const showMsg = (el: HTMLElement, render: () => string) => {
+    const text = render();
+    el.textContent = text;
+    liveMsgs.set(el, { text, render });
+  };
+  const moduleFail = (key: I18nKey) => translate(lang, 'moduleLoadFail').replace('{name}', translate(lang, key));
   let formatOmmFieldsFn: typeof FormatOmmFieldsFn | null = null;
   let formatSatcatFieldsFn: typeof FormatSatcatFieldsFn | null = null;
   let stationLoad: StationLoad | null = null;
+  let stationsFailed = false;
   let stationsOn = false;
   let mapOn = false;
   let densityOn = false;
@@ -1166,7 +1175,7 @@ export async function startApp(): Promise<void> {
       const [body, name] = build(mod);
       mod.triggerFileDownload(body, name, 'text/csv;charset=utf-8');
     } catch {
-      statusEl.textContent = lang === 'zh' ? 'CSV 导出模块加载失败，请重试。' : 'CSV export module failed to load. Click again to retry.';
+      showMsg(statusEl, () => moduleFail('exportCsv'));
     }
   };
   onClick(els.catalogCsv, () => void exportCsv(els.layerNote, (m) => [m.catalogToCsv(currentFiltered()), 'orbit-watch-catalog.csv']));
@@ -1497,7 +1506,7 @@ export async function startApp(): Promise<void> {
         );
       })
       .catch(() => {
-        els.listMeta.textContent = lang === 'zh' ? '设置导出模块加载失败，请重试。' : 'Settings export module failed to load. Click again to retry.';
+        showMsg(els.listMeta, () => moduleFail('prefsExport'));
       });
   });
   let prefsImportToken = 0;
@@ -1639,7 +1648,7 @@ export async function startApp(): Promise<void> {
         `orbit-watch-passes-${entry.noradId}.ics`,
       );
     } catch {
-      els.passMeta.textContent = lang === 'zh' ? '日历导出模块加载失败，请重试。' : 'Calendar export module failed to load. Click again to retry.';
+      showMsg(els.passMeta, () => moduleFail('exportIcs'));
     }
   });
   onClick(remindPass, async () => {
@@ -1867,6 +1876,12 @@ export async function startApp(): Promise<void> {
     else els.stationTitle.textContent = translate(lang, 'stations');
     renderConsole();
     if (!pinned.length) paintCompare();
+    if (satcatFailed) paintLibrary();
+    if (stationsFailed) paintLayers();
+    for (const [el, entry] of liveMsgs) {
+      if (el.textContent === entry.text) showMsg(el, entry.render);
+      else liveMsgs.delete(el);
+    }
     paintChrome();
     paintBanner();
     paintResolved();
@@ -2398,25 +2413,31 @@ export async function startApp(): Promise<void> {
   onClick(els.consoleClose, closeConsole);
   applyConsole();
   let compareToken = 0;
-  const paintCompare = () => {
+  let compareFailed = false;
+  const paintCompare = (retry = false) => {
     const rows = pinned.map((id) => snapshotOf(id)).filter((row): row is OrbitSnapshot => !!row);
     if (!rows.length) {
       compareToken += 1;
+      compareFailed = false;
       els.compareBody.textContent = translate(lang, 'compareEmpty');
       drawCompareChart([]);
       return;
     }
+    if (compareFailed && !retry) return;
+    if (retry) compareFailed = false;
     const token = ++compareToken;
     void loadCompareModule()
       .then(({ compareOrbits, formatCompareReport }) => {
         if (disposed || token !== compareToken) return;
+        compareFailed = false;
         const compared = compareOrbits(rows);
         els.compareBody.textContent = formatCompareReport(compared.rows, compared.pairs);
         drawCompareChart(compared.rows);
       })
       .catch(() => {
         if (disposed || token !== compareToken) return;
-        els.compareBody.textContent = lang === 'zh' ? '对比模块加载失败，请重试。' : 'Compare module failed to load.';
+        compareFailed = true;
+        showMsg(els.compareBody, () => moduleFail('compareTitle'));
       });
   };
   const drawCompareChart = (rows: OrbitSnapshot[]) => {
@@ -2458,13 +2479,13 @@ export async function startApp(): Promise<void> {
   onClick(els.historyExport, () => downloadText('history', els.historyBody.textContent ?? ''));
   onClick(els.comparePin, () => {
     if (!selectedId || pinned.includes(selectedId)) {
-      paintCompare();
+      paintCompare(true);
       return;
     }
     pinned = [...pinned, selectedId].slice(-4);
     savePrefs();
     trackKey = '';
-    paintCompare();
+    paintCompare(true);
   });
   onClick(els.compareCsv, () => {
     const rows = pinned.map((id) => snapshotOf(id)).filter((row): row is OrbitSnapshot => !!row);
@@ -2476,7 +2497,7 @@ export async function startApp(): Promise<void> {
     savePrefs();
     trackKey = '';
     earth?.setCompareTracks([]);
-    paintCompare();
+    paintCompare(true);
   });
   document.querySelectorAll<HTMLButtonElement>('.screen-preset').forEach((button) => {
     onClick(button, () => {
@@ -2511,19 +2532,19 @@ export async function startApp(): Promise<void> {
       if (!disposed) renderScreenChart(canvas, els.screenLegend, event, series, startMs, windowMinutes, thresholdKm, lang);
     } catch {
       canvas.hidden = true;
-      els.screenLegend.textContent = lang === 'zh' ? '距离曲线模块加载失败。' : 'Separation chart module failed to load.';
+      showMsg(els.screenLegend, () => moduleFail('screenTitle'));
     }
   };
   onClick(els.screenGo, () => {
     const entry = catalog.byId.get(selectedId);
     if (!entry) {
-      els.screenList.textContent = lang === 'zh' ? '没有选中的卫星。' : 'No satellite is selected.';
+      showMsg(els.screenList, () => translate(lang, 'noSelectedSat'));
       return;
     }
     const thresholdKm = Number(els.screenKm.value) || 50;
     const hours = Number(els.screenHours.value) || 3;
     const pool = catalog.entries.filter((item) => item.group !== 'starlink' && item.noradId !== entry.noradId);
-    els.screenList.textContent = lang === 'zh' ? '正在筛选…' : 'Screening…';
+    showMsg(els.screenList, () => translate(lang, 'screeningBusy'));
     void (async () => {
       const primary = { id: entry.noradId, name: entry.name, omm: entry.omm, epochMs: entry.epochMs };
       const poolObjects = pool.map((item) => ({ id: item.noradId, name: item.name, omm: item.omm, epochMs: item.epochMs }));
@@ -2591,7 +2612,7 @@ export async function startApp(): Promise<void> {
   const buildPlanFor = (requestedIds: number[]) => {
     const view = placeOf();
     const ids = requestedIds.slice(0, 20);
-    els.planBody.textContent = lang === 'zh' ? '正在计算计划…' : 'Building the plan…';
+    showMsg(els.planBody, () => translate(lang, 'planBusy'));
     void (async () => {
       const items = ids.flatMap((id) => {
         const entry = catalog.byId.get(id);
@@ -2652,7 +2673,7 @@ export async function startApp(): Promise<void> {
   });
   onClick(els.planWatch, () => {
     if (!watchlist.length) {
-      els.planBody.textContent = lang === 'zh' ? '收藏名单是空的，先在目录里点星标收藏卫星。' : 'Watchlist is empty; star satellites in the catalog first.';
+      showMsg(els.planBody, () => translate(lang, 'watchlistEmpty'));
       return;
     }
     buildPlanFor(watchlist);
@@ -2709,10 +2730,10 @@ export async function startApp(): Promise<void> {
   onClick(els.historyCompare, async () => {
     const entry = catalog.byId.get(selectedId);
     if (!entry) {
-      els.historyBody.textContent = lang === 'zh' ? '没有选中的卫星。' : 'No satellite is selected.';
+      showMsg(els.historyBody, () => translate(lang, 'noSelectedSat'));
       return;
     }
-    els.historyBody.textContent = lang === 'zh' ? '正在读取历史根数…' : 'Loading historical elements…';
+    showMsg(els.historyBody, () => translate(lang, 'historyBusy'));
     let legacy: typeof import('../orbit/legacy');
     try {
       legacy = await loadLegacyModule();
@@ -2720,9 +2741,7 @@ export async function startApp(): Promise<void> {
       els.historyChart.hidden = true;
       els.historyLegend.textContent = '';
       const detail = error instanceof Error ? error.message : String(error);
-      els.historyBody.textContent = lang === 'zh'
-        ? `历史档案模块加载失败，请重试。\nError: ${detail}`
-        : `Failed to load the historical archive module. Click again to retry.\nError: ${detail}`;
+      showMsg(els.historyBody, () => `${moduleFail('historyTitle')}\nError: ${detail}`);
       return;
     }
     const load = await legacy.loadLegacyArchive(entry.noradId);
@@ -2852,6 +2871,7 @@ export async function startApp(): Promise<void> {
   });
   onClick(els.stationsBtn, async () => {
     if (!stationLoad) {
+      stationsFailed = false;
       els.layerNote.textContent = 'SatNOGS…';
       try {
         const stationsMod = await loadStationsModule();
@@ -2860,7 +2880,8 @@ export async function startApp(): Promise<void> {
         formatStationRowLabelFn = stationsMod.formatStationRowLabel;
         stationLoad = await stationsMod.loadStations();
       } catch {
-        els.layerNote.textContent = lang === 'zh' ? '地面站模块加载失败，请重试。' : 'Ground stations module failed to load. Click again to retry.';
+        stationsFailed = true;
+        paintLayers();
         return;
       }
     }
@@ -3065,7 +3086,7 @@ export async function startApp(): Promise<void> {
     if (satcatFor !== entry.noradId || satcatState === 'idle') {
       els.libraryStatus.textContent = 'SATCAT…';
     } else if (satcatState === 'unavailable') {
-      els.libraryStatus.textContent = `CelesTrak SATCAT unavailable. ${satcatError ?? ''} OMM fields above are from the element set.`;
+      els.libraryStatus.textContent = `CelesTrak SATCAT unavailable. ${satcatFailed ? moduleFail('libraryTitle') : (satcatError ?? '')} OMM fields above are from the element set.`;
     } else {
       els.libraryStatus.textContent = 'CelesTrak SATCAT · live';
     }
@@ -3111,12 +3132,14 @@ export async function startApp(): Promise<void> {
       satcat = result.record;
       satcatState = result.state;
       satcatError = result.error;
+      satcatFailed = false;
       paintLibrary();
     }).catch(() => {
       if (satcatFor !== id) return;
       satcatFor = 0;
       satcatState = 'unavailable';
-      satcatError = lang === 'zh' ? '资料模块加载失败。' : 'Record module failed to load.';
+      satcatFailed = true;
+      satcatError = null;
       paintLibrary();
     });
   };
@@ -3145,7 +3168,9 @@ export async function startApp(): Promise<void> {
           : `${stationLoad.source} · ${stationLoad.origin} · ${stationLoad.stations.length} · ${when}${stationLoad.error ? ` · ${stationLoad.error}` : ''}`,
       );
     }
-    els.layerNote.textContent = parts.join('  ·  ');
+    if (stationsFailed) parts.push(moduleFail('stations'));
+    const nextNote = parts.join('  ·  ');
+    if (els.layerNote.textContent !== nextNote) els.layerNote.textContent = nextNote;
     syncToggleState(els.starlinkBtn, enabled.has('starlink') && starlinkIds.length > 0);
     syncToggleState(els.stationsBtn, stationsOn);
     syncToggleState(els.viewDistro, mapOn && !densityOn && !trackOn);

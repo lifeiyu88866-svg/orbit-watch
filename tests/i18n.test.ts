@@ -85,6 +85,7 @@ describe('i18n tables', () => {
       expect(translate(lang, 'nextPassIn'), `${lang}.nextPassIn`).toContain('{time}');
       expect(translate(lang, 'visibleFilter'), `${lang}.visibleFilter`).toContain('{shown}');
       expect(translate(lang, 'visibleFilter'), `${lang}.visibleFilter`).toContain('{total}');
+      expect(translate(lang, 'moduleLoadFail'), `${lang}.moduleLoadFail`).toContain('{name}');
       if (lang !== 'en') {
         expect(translate(lang, 'nextPassIn'), `${lang}.nextPassIn localized`).not.toBe(translate('en', 'nextPassIn'));
         expect(translate(lang, 'visibleFilter'), `${lang}.visibleFilter localized`).not.toBe(translate('en', 'visibleFilter'));
@@ -94,6 +95,7 @@ describe('i18n tables', () => {
           'densitySummary', 'densityStarlinkReady', 'densityStarlinkOff',
           'remindNoPass', 'remindUnsupported', 'remindDenied', 'remindBody', 'remindSet',
           'lunarOpen', 'lunarLoadError',
+          'noSelectedSat', 'screeningBusy', 'planBusy', 'watchlistEmpty', 'historyBusy', 'moduleLoadFail',
         ] as const) {
           expect(translate(lang, k), `${lang}.${k} localized`).not.toBe(translate('en', k));
         }

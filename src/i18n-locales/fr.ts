@@ -206,4 +206,10 @@ export default {
   remindSet: 'Rappel défini 5 minutes avant le passage de {time}. Gardez cette page ouverte.',
   lunarOpen: 'Terre–Lune',
   lunarLoadError: 'Impossible de charger les éphémérides lunaires. Rouvrez ou rechargez la page.',
+  noSelectedSat: 'Aucun satellite sélectionné.',
+  screeningBusy: 'Analyse en cours…',
+  planBusy: 'Calcul du plan…',
+  watchlistEmpty: 'La liste de suivi est vide ; ajoutez d’abord des satellites dans le catalogue.',
+  historyBusy: 'Chargement des éléments historiques…',
+  moduleLoadFail: 'Échec du chargement : {name}. Cliquez à nouveau pour réessayer.',
 }

@@ -206,4 +206,10 @@ export default {
   remindSet: '{time} 통과 5분 전 알림을 설정했습니다. 이 페이지를 열어 두세요.',
   lunarOpen: '지구·달',
   lunarLoadError: '지구·달 역서 데이터를 불러오지 못했습니다. 다시 열거나 페이지를 새로고침하세요.',
+  noSelectedSat: '선택된 위성이 없습니다.',
+  screeningBusy: '선별 중…',
+  planBusy: '계획 계산 중…',
+  watchlistEmpty: '관심 목록이 비어 있습니다. 먼저 카탈로그에서 별표를 눌러 추가하세요.',
+  historyBusy: '과거 궤도 요소 불러오는 중…',
+  moduleLoadFail: '불러오기 실패: {name}. 다시 클릭하여 재시도하세요.',
 }

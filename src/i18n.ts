@@ -212,6 +212,12 @@ const en = {
   remindSet: 'Reminder set for 5 minutes before the {time} pass. Keep this page open.',
   lunarOpen: 'Earth–Moon',
   lunarLoadError: 'Failed to load lunar ephemeris. Reopen or reload the page.',
+  noSelectedSat: 'No satellite is selected.',
+  screeningBusy: 'Screening…',
+  planBusy: 'Building the plan…',
+  watchlistEmpty: 'Watchlist is empty; star satellites in the catalog first.',
+  historyBusy: 'Loading historical elements…',
+  moduleLoadFail: 'Failed to load: {name}. Click again to retry.',
 } as const;
 
 const zh = {
@@ -422,6 +428,12 @@ const zh = {
   remindSet: '已设置提醒：{time} 过境前 5 分钟。页面需保持打开。',
   lunarOpen: '地月系统',
   lunarLoadError: '地月星历加载失败，请再次打开或刷新页面。',
+  noSelectedSat: '没有选中的卫星。',
+  screeningBusy: '正在筛选…',
+  planBusy: '正在计算计划…',
+  watchlistEmpty: '收藏名单是空的，先在目录里点星标收藏卫星。',
+  historyBusy: '正在读取历史根数…',
+  moduleLoadFail: '加载失败：{name}。请重试。',
 } as const satisfies Record<keyof typeof en, string>;
 
 export type I18nKey = keyof typeof en;

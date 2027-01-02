@@ -206,4 +206,10 @@ export default {
   remindSet: 'Recordatorio fijado 5 minutos antes del paso de las {time}. Mantén esta página abierta.',
   lunarOpen: 'Tierra–Luna',
   lunarLoadError: 'No se pudieron cargar las efemérides lunares. Vuelve a abrir o recarga la página.',
+  noSelectedSat: 'No hay ningún satélite seleccionado.',
+  screeningBusy: 'Analizando…',
+  planBusy: 'Calculando el plan…',
+  watchlistEmpty: 'La lista de seguimiento está vacía; marca satélites en el catálogo primero.',
+  historyBusy: 'Cargando elementos históricos…',
+  moduleLoadFail: 'No se pudo cargar: {name}. Pulsa de nuevo para reintentar.',
 }
