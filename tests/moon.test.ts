@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { moonPhase } from '../src/orbit/moon';
-import { buildMoonGeometry, cloudLayersVisible, disposeObjectTree, initialQualityTier, postProcessProfile } from '../src/scene/earth';
+import {
+  SMAA_AUTO_MIN_WIDTH,
+  buildMoonGeometry,
+  cloudLayersVisible,
+  disposeObjectTree,
+  initialQualityTier,
+  postProcessProfile,
+  shouldEnableSpacecraftModelsOnIdle,
+  shouldLoadSmaaPass,
+} from '../src/scene/earth';
 
 describe('moonPhase', () => {
   it('is dark at a known new moon and bright half a cycle later', () => {
@@ -95,6 +104,29 @@ describe('cloudLayersVisible', () => {
     expect(cloudLayersVisible(true, 1)).toBe(false);
     expect(cloudLayersVisible(true, 2)).toBe(false);
     expect(cloudLayersVisible(false, 2)).toBe(false);
+  });
+});
+
+describe('shouldLoadSmaaPass', () => {
+  it('defers SMAA on narrow viewports in auto mode while keeping desktop and 4K enabled', () => {
+    expect(shouldLoadSmaaPass({ smaa: true }, false, 320)).toBe(false);
+    expect(shouldLoadSmaaPass({ smaa: true }, false, SMAA_AUTO_MIN_WIDTH - 1)).toBe(false);
+    expect(shouldLoadSmaaPass({ smaa: true }, false, SMAA_AUTO_MIN_WIDTH)).toBe(true);
+    expect(shouldLoadSmaaPass({ smaa: true }, false, 1280)).toBe(true);
+    expect(shouldLoadSmaaPass({ smaa: true }, true, 320)).toBe(true);
+    expect(shouldLoadSmaaPass({ smaa: false }, false, 1280)).toBe(false);
+    expect(shouldLoadSmaaPass({ smaa: false }, true, 320)).toBe(false);
+  });
+});
+
+describe('shouldEnableSpacecraftModelsOnIdle', () => {
+  it('runs idle GLB upgrades only on desktop-width devices without saveData or low memory', () => {
+    expect(shouldEnableSpacecraftModelsOnIdle(320, {})).toBe(false);
+    expect(shouldEnableSpacecraftModelsOnIdle(SMAA_AUTO_MIN_WIDTH - 1, {})).toBe(false);
+    expect(shouldEnableSpacecraftModelsOnIdle(SMAA_AUTO_MIN_WIDTH, {})).toBe(true);
+    expect(shouldEnableSpacecraftModelsOnIdle(1280, { deviceMemory: 8 })).toBe(true);
+    expect(shouldEnableSpacecraftModelsOnIdle(1280, { saveData: true })).toBe(false);
+    expect(shouldEnableSpacecraftModelsOnIdle(1280, { deviceMemory: 2 })).toBe(false);
   });
 });
 

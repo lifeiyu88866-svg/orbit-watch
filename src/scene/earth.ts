@@ -187,6 +187,24 @@ export function cloudLayersVisible(cloudsOn: boolean, qualityTier: number): bool
   return cloudsOn && qualityTier < 1;
 }
 
+/** Auto-mode SMAA and idle GLB spacecraft upgrades target desktop-width
+ *  viewports (>= 900px, matching the mobile CSS breakpoint). Narrow screens keep
+ *  WebGL antialiasing + bloom/vignette + the animated fallback spacecraft on
+ *  boot and fetch SMAA/GLTFLoader/meshopt lazily on zoom-in, 4K, or model view. */
+export const SMAA_AUTO_MIN_WIDTH = 900;
+
+export function shouldLoadSmaaPass(
+  profile: { smaa: boolean },
+  highQuality: boolean,
+  viewportWidth: number,
+): boolean {
+  return profile.smaa && (highQuality || viewportWidth >= SMAA_AUTO_MIN_WIDTH);
+}
+
+export function shouldEnableSpacecraftModelsOnIdle(viewportWidth: number, hints: QualityHints): boolean {
+  return viewportWidth >= SMAA_AUTO_MIN_WIDTH && initialQualityTier(hints) === 0;
+}
+
 interface Disposable {
   dispose: () => void;
 }
@@ -672,6 +690,7 @@ export class EarthView {
   private selectedFlags: boolean[] = [];
   private resizeObserver: ResizeObserver;
   private disposed = false;
+  private spacecraftIdleScheduled = false;
   private readonly onCanvasDblClick: (event: MouseEvent) => void;
 
   constructor(canvas: HTMLCanvasElement, labelRoot: HTMLElement) {
@@ -898,6 +917,22 @@ export class EarthView {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.stage);
     this.resize();
+    this.maybeScheduleSpacecraftModels();
+  }
+
+  private smaaViewportWidth(): number {
+    if (typeof window !== 'undefined' && window.innerWidth > 0) return window.innerWidth;
+    return this.canvas.clientWidth || SMAA_AUTO_MIN_WIDTH;
+  }
+
+  private smaaEnabledNow(tier = this.qualityTier): boolean {
+    return shouldLoadSmaaPass(postProcessProfile(tier, this.highQuality), this.highQuality, this.smaaViewportWidth());
+  }
+
+  private maybeScheduleSpacecraftModels(): void {
+    if (this.spacecraftModelsReady || this.spacecraftIdleScheduled || this.disposed) return;
+    if (!shouldEnableSpacecraftModelsOnIdle(this.smaaViewportWidth(), readQualityHints())) return;
+    this.spacecraftIdleScheduled = true;
     const enableSpacecraftModels = () => {
       this.spacecraftModelsReady = true;
     };
@@ -1618,6 +1653,8 @@ export class EarthView {
     this.renderer.setSize(width, height, false);
     this.composer?.setSize(width, height);
     this.labels.setSize(width, height);
+    if (this.smaaPass) this.smaaPass.enabled = this.smaaEnabledNow();
+    this.maybeScheduleSpacecraftModels();
   }
 
   private flyFrom: THREE.Vector3 | null = null;
@@ -1781,7 +1818,7 @@ export class EarthView {
     this.cloudMesh2.visible = showClouds;
     this.atmosMesh.visible = this.atmosOn && this.qualityTier < 2;
     if (high) this.smaaCooldown.reset();
-    if (this.smaaPass) this.smaaPass.enabled = postProcessProfile(this.qualityTier, this.highQuality).smaa;
+    if (this.smaaPass) this.smaaPass.enabled = this.smaaEnabledNow();
     this.resize();
   }
 
@@ -1977,7 +2014,7 @@ export class EarthView {
       .then(({ SMAAPass: SmaaPassCtor }) => {
         if (this.disposed || !this.composer || this.smaaPass) return;
         const pass = new SmaaPassCtor();
-        pass.enabled = postProcessProfile(this.qualityTier, this.highQuality).smaa;
+        pass.enabled = this.smaaEnabledNow();
         this.smaaPass = pass;
         this.composer.addPass(pass);
       })
@@ -2018,7 +2055,7 @@ export class EarthView {
           this.cloudMesh.visible = showClouds;
           this.cloudMesh2.visible = showClouds;
           this.atmosMesh.visible = tier < 2 && this.atmosOn;
-          if (this.smaaPass) this.smaaPass.enabled = postProcessProfile(tier, this.highQuality).smaa;
+          if (this.smaaPass) this.smaaPass.enabled = this.smaaEnabledNow(tier);
         }
         if (next !== this.pixelRatio) {
           this.pixelRatio = next;
@@ -2043,7 +2080,10 @@ export class EarthView {
         this.camera.updateProjectionMatrix();
       }
     }
-    if (globe && (this.highQuality || this.camera.position.length() < 2.15)) this.loadEarthDetail();
+    if (globe && (this.highQuality || this.camera.position.length() < 2.15)) {
+      this.spacecraftModelsReady = true;
+      this.loadEarthDetail();
+    }
     this.sats.visible = globe;
     this.shellPoints.visible = globe && this.shellCount > 0;
     this.ground.visible = globe;
@@ -2111,7 +2151,7 @@ export class EarthView {
       });
       this.composer.addPass(vignette);
     }
-    if (pp.smaa && !this.smaaPass) this.ensureSmaaPass(now);
+    if (this.smaaEnabledNow() && !this.smaaPass) this.ensureSmaaPass(now);
     this.composer.render();
     this.labels.render(this.scene, this.camera);
   }
