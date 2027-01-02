@@ -1558,7 +1558,7 @@ export function mountCosmic3D(
         else if (entry.id === 'sun') { x -= 40; y += 22; }
         else if (entry.id === 'proxima') { x -= 58; y += 28; }
         else if (entry.id === 'alphacen') { x += 60; y += 32; }
-        else if (entry.id === 'barnard') { x -= 62; y += 4; }
+        else if (entry.id === 'barnard') { x -= 76; y += 6; }
         else if (entry.id === 'epseri') { x += 68; y -= 2; }
       } else if (layer === 'milky-way') {
         if (entry.id === 'sgra') { x -= 118; y += 36; }

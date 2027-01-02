@@ -3,7 +3,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { ModelId, ModelInfo } from './model-catalog';
 
 export type { ModelId, ModelInfo };
-export type SpacecraftId = Exclude<ModelId, 'earth' | 'moon' | 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex' | 'perseverance' | 'ingenuity' | 'rosetta' | 'insight' | 'chandra' | 'dawn' | 'messenger' | 'magellan' | 'pioneer10' | 'kepler' | 'lro' | 'stardust' | 'ds1' | 'odyssey' | 'ulysses' | 'mgs' | 'clementine' | 'near' | 'themis' | 'ibex' | 'cluster2' | 'maven' | 'sentinel6' | 'cloudsat' | 'aquarius' | 'gateway' | 'icesat2' | 'apollo-soyuz' | 'dsn70' | 'mro' | 'gemini' | 'quikscat' | 'tess' | 'aqua' | 'aura' | 'tdrs' | 'landsat45' | 'dsn34' | 'landsat123' | 'sev' | 'grace'>;
+export type SpacecraftId = Exclude<ModelId, 'earth' | 'moon' | 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex' | 'perseverance' | 'ingenuity' | 'rosetta' | 'insight' | 'chandra' | 'dawn' | 'messenger' | 'magellan' | 'pioneer10' | 'kepler' | 'lro' | 'stardust' | 'ds1' | 'odyssey' | 'ulysses' | 'mgs' | 'clementine' | 'near' | 'themis' | 'ibex' | 'cluster2' | 'maven' | 'sentinel6' | 'cloudsat' | 'aquarius' | 'gateway' | 'icesat2' | 'apollo-soyuz' | 'dsn70' | 'mro' | 'gemini' | 'quikscat' | 'tess' | 'aqua' | 'aura' | 'tdrs' | 'landsat45' | 'dsn34' | 'landsat123' | 'sev' | 'grace' | 'cygnss' | 'acrimsat'>;
 
 export function spacecraftModelFor(noradId: number, name = ''): SpacecraftId {
   const upper = name.toUpperCase();
