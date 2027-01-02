@@ -1400,6 +1400,32 @@ body.solid #city-go, body.solid .step {
   border-color: #6aefff;
   background: rgba(10, 32, 52, 0.94);
 }
+.cosmic-3d-play {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  pointer-events: auto;
+  min-height: 26px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(106, 239, 255, 0.42);
+  background: rgba(4, 14, 28, 0.8);
+  color: #dff7ff;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cosmic-3d-play:hover {
+  border-color: #6aefff;
+  background: rgba(12, 38, 62, 0.92);
+}
+.cosmic-3d-play[aria-pressed="false"] {
+  border-color: rgba(148, 179, 204, 0.42);
+  color: #b7d1e3;
+}
 .cosmic-3d-scalebar {
   position: absolute;
   left: 8px;

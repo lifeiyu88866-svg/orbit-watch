@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { MODELS, type ModelId } from '../scene/model-catalog';
-import { frameModel, loadModel, planetGeometry } from '../scene/model-library';
+import { frameModel, loadModelWithClips, planetGeometry } from '../scene/model-library';
 import type { Lang } from '../i18n';
 
 const MODEL_LOCALES: Record<Lang, string> = {
@@ -10,25 +10,25 @@ const MODEL_LOCALES: Record<Lang, string> = {
 };
 
 const MODEL_UI: Record<Lang, string> = {
-  en: 'WebGL context lost — waiting to restore…|Loading model…|Could not load this model. Choose another, or close and retry.|WebGL is unavailable on this device.|Named real-object reference · not a live configuration|Terrain and imagery reference · relief enhanced for visibility|Representative type · not an exact model of the tracked object|3D model gallery|Close|Model|Front|Top|Side|Reset view|Drag to rotate and scroll or pinch to zoom. Dimensions are mesh bounds (X × Y × Z); each model is individually fitted to the viewport.|Model bounds|Deep-space & planetary spacecraft · NASA 3D Resources public-domain 1:1 metric model|Close-up',
-  zh: 'WebGL 上下文已丢失，等待恢复…|正在加载模型…|模型加载失败。可切换到其他模型，或关闭后重试。|此设备无法开启 WebGL。|具名实物参考 · 非实时构型|地形与影像参考 · 浮雕为便于看清而增强|类别示意 · 并非所选轨道对象的精确模型|3D 模型图鉴|关闭|选择模型|正面|顶面|侧面|重置视角|拖动旋转，滚轮或双指缩放。尺寸是网格外包尺寸（X × Y × Z）；每个模型单独缩放至视窗，不用屏幕大小比较实物尺寸。|模型外包尺寸|深空与行星探测器 · NASA 3D Resources 公有领域 1:1 公制模型|特写',
-  ja: 'WebGL コンテキストが失われました。復旧を待っています…|モデルを読み込み中…|モデルを読み込めませんでした。別のモデルを選ぶか、閉じて再試行してください。|この端末では WebGL を利用できません。|実在機体の参考モデル · リアルタイム構成ではありません|地形と画像の参考モデル · 見やすさのため起伏を強調|代表形状 · 追跡対象そのものの正確なモデルではありません|3D モデル図鑑|閉じる|モデル|正面|上面|側面|視点リセット|ドラッグで回転、ホイールまたはピンチで拡大縮小します。寸法はメッシュ境界（X × Y × Z）で、各モデルは個別に枠へ合わせています。|モデル外形寸法|深宇宙・惑星探査機 · NASA 3D Resources パブリックドメイン 1:1 モデル|クローズアップ',
-  ko: 'WebGL 컨텍스트가 손실되었습니다. 복구 대기 중…|모델 불러오는 중…|이 모델을 불러올 수 없습니다. 다른 모델을 선택하거나 닫고 다시 시도하세요.|이 기기에서는 WebGL을 사용할 수 없습니다.|실제 기체 참고 모델 · 실시간 구성 아님|지형 및 영상 참고 모델 · 가시성을 위해 기복 강조|유형 대표 모델 · 추적 대상의 정확한 모델은 아님|3D 모델 도감|닫기|모델|정면|위쪽|측면|시점 초기화|드래그하여 회전하고 스크롤 또는 핀치로 확대/축소하세요. 치수는 메시 경계(X × Y × Z)이며 각 모델은 개별적으로 화면에 맞춰집니다.|모델 외곽 치수|심우주·행성 탐사선 · NASA 3D Resources 퍼블릭 도메인 1:1 모델|확대 보기',
-  ru: 'Контекст WebGL потерян — ожидание восстановления…|Загрузка модели…|Не удалось загрузить модель. Выберите другую или закройте и повторите.|WebGL недоступен на этом устройстве.|Справочная модель реального объекта · не текущая конфигурация|Рельеф и снимки · масштаб высот усилен для наглядности|Типовая схема · не точная модель отслеживаемого объекта|Галерея 3D-моделей|Закрыть|Модель|Спереди|Сверху|Сбоку|Сброс вида|Перетаскивайте для вращения, прокручивайте или сводите пальцы для масштаба. Размеры — габариты сетки (X × Y × Z); каждая модель масштабирована отдельно.|Габариты модели|Дальний космос и планеты · общественная 3D-модель NASA 3D Resources (1:1)|Крупный план',
-  es: 'Contexto WebGL perdido — esperando recuperación…|Cargando modelo…|No se pudo cargar este modelo. Elige otro o cierra y reintenta.|WebGL no está disponible en este dispositivo.|Referencia real con nombre · no es configuración en vivo|Referencia de terreno e imagen · relieve realzado para claridad|Tipo representativo · no es el modelo exacto del objeto|Galería de modelos 3D|Cerrar|Modelo|Frente|Superior|Lateral|Restablecer vista|Arrastra para girar y usa rueda o pellizco para acercar. Las dimensiones son límites de malla (X × Y × Z); cada modelo se ajusta por separado.|Límites del modelo|Sonda espacial y planetaria · modelo métrico 1:1 de NASA 3D Resources|Primer plano',
-  pt: 'Contexto WebGL perdido — aguardando restauração…|Carregando modelo…|Não foi possível carregar este modelo. Escolha outro ou feche e tente de novo.|WebGL indisponível neste dispositivo.|Referência real nomeada · não é configuração ao vivo|Referência de terreno e imagem · relevo realçado para visibilidade|Tipo representativo · não é o modelo exacto do objeto|Galeria de modelos 3D|Fechar|Modelo|Frente|Topo|Lado|Redefinir vista|Arraste para girar e role ou faça pinça para aproximar. As dimensões são limites da malha (X × Y × Z); cada modelo é ajustado separadamente.|Limites da malha|Sonda espacial e planetaria · modelo métrico 1:1 de NASA 3D Resources|Detalhe',
-  fr: 'Contexte WebGL perdu — en attente de restauration…|Chargement du modèle…|Impossible de charger ce modèle. Choisissez-en un autre ou fermez et réessayez.|WebGL est indisponible sur cet appareil.|Référence réelle nommée · pas une configuration en direct|Référence terrain et imagerie · relief accentué pour la lisibilité|Type représentatif · pas un modèle exact de l’objet suivi|Galerie de modèles 3D|Fermer|Modèle|Face|Dessus|Côté|Réinitialiser la vue|Faites glisser pour tourner et zoomez à la molette ou au pincement. Les dimensions sont celles du maillage (X × Y × Z) ; chaque modèle est cadré séparément.|Dimensions du modèle|Sonde spatiale et planétaire · modèle métrique 1:1 NASA 3D Resources|Gros plan',
+  en: 'WebGL context lost — waiting to restore…|Loading model…|Could not load this model. Choose another, or close and retry.|WebGL is unavailable on this device.|Named real-object reference · not a live configuration|Terrain and imagery reference · relief enhanced for visibility|Representative type · not an exact model of the tracked object|3D model gallery|Close|Model|Front|Top|Side|Reset view|Drag to rotate and scroll or pinch to zoom. Dimensions are mesh bounds (X × Y × Z); each model is individually fitted to the viewport.|Model bounds|Deep-space & planetary spacecraft · NASA 3D Resources public-domain 1:1 metric model|Close-up|Play|Pause',
+  zh: 'WebGL 上下文已丢失，等待恢复…|正在加载模型…|模型加载失败。可切换到其他模型，或关闭后重试。|此设备无法开启 WebGL。|具名实物参考 · 非实时构型|地形与影像参考 · 浮雕为便于看清而增强|类别示意 · 并非所选轨道对象的精确模型|3D 模型图鉴|关闭|选择模型|正面|顶面|侧面|重置视角|拖动旋转，滚轮或双指缩放。尺寸是网格外包尺寸（X × Y × Z）；每个模型单独缩放至视窗，不用屏幕大小比较实物尺寸。|模型外包尺寸|深空与行星探测器 · NASA 3D Resources 公有领域 1:1 公制模型|特写|播放|暂停',
+  ja: 'WebGL コンテキストが失われました。復旧を待っています…|モデルを読み込み中…|モデルを読み込めませんでした。別のモデルを選ぶか、閉じて再試行してください。|この端末では WebGL を利用できません。|実在機体の参考モデル · リアルタイム構成ではありません|地形と画像の参考モデル · 見やすさのため起伏を強調|代表形状 · 追跡対象そのものの正確なモデルではありません|3D モデル図鑑|閉じる|モデル|正面|上面|側面|視点リセット|ドラッグで回転、ホイールまたはピンチで拡大縮小します。寸法はメッシュ境界（X × Y × Z）で、各モデルは個別に枠へ合わせています。|モデル外形寸法|深宇宙・惑星探査機 · NASA 3D Resources パブリックドメイン 1:1 モデル|クローズアップ|再生|一時停止',
+  ko: 'WebGL 컨텍스트가 손실되었습니다. 복구 대기 중…|모델 불러오는 중…|이 모델을 불러올 수 없습니다. 다른 모델을 선택하거나 닫고 다시 시도하세요.|이 기기에서는 WebGL을 사용할 수 없습니다.|실제 기체 참고 모델 · 실시간 구성 아님|지형 및 영상 참고 모델 · 가시성을 위해 기복 강조|유형 대표 모델 · 추적 대상의 정확한 모델은 아님|3D 모델 도감|닫기|모델|정면|위쪽|측면|시점 초기화|드래그하여 회전하고 스크롤 또는 핀치로 확대/축소하세요. 치수는 메시 경계(X × Y × Z)이며 각 모델은 개별적으로 화면에 맞춰집니다.|모델 외곽 치수|심우주·행성 탐사선 · NASA 3D Resources 퍼블릭 도메인 1:1 모델|확대 보기|재생|일시정지',
+  ru: 'Контекст WebGL потерян — ожидание восстановления…|Загрузка модели…|Не удалось загрузить модель. Выберите другую или закройте и повторите.|WebGL недоступен на этом устройстве.|Справочная модель реального объекта · не текущая конфигурация|Рельеф и снимки · масштаб высот усилен для наглядности|Типовая схема · не точная модель отслеживаемого объекта|Галерея 3D-моделей|Закрыть|Модель|Спереди|Сверху|Сбоку|Сброс вида|Перетаскивайте для вращения, прокручивайте или сводите пальцы для масштаба. Размеры — габариты сетки (X × Y × Z); каждая модель масштабирована отдельно.|Габариты модели|Дальний космос и планеты · общественная 3D-модель NASA 3D Resources (1:1)|Крупный план|Воспроизвести|Пауза',
+  es: 'Contexto WebGL perdido — esperando recuperación…|Cargando modelo…|No se pudo cargar este modelo. Elige otro o cierra y reintenta.|WebGL no está disponible en este dispositivo.|Referencia real con nombre · no es configuración en vivo|Referencia de terreno e imagen · relieve realzado para claridad|Tipo representativo · no es el modelo exacto del objeto|Galería de modelos 3D|Cerrar|Modelo|Frente|Superior|Lateral|Restablecer vista|Arrastra para girar y usa rueda o pellizco para acercar. Las dimensiones son límites de malla (X × Y × Z); cada modelo se ajusta por separado.|Límites del modelo|Sonda espacial y planetaria · modelo métrico 1:1 de NASA 3D Resources|Primer plano|Reproducir|Pausa',
+  pt: 'Contexto WebGL perdido — aguardando restauração…|Carregando modelo…|Não foi possível carregar este modelo. Escolha outro ou feche e tente de novo.|WebGL indisponível neste dispositivo.|Referência real nomeada · não é configuração ao vivo|Referência de terreno e imagem · relevo realçado para visibilidade|Tipo representativo · não é o modelo exacto do objeto|Galeria de modelos 3D|Fechar|Modelo|Frente|Topo|Lado|Redefinir vista|Arraste para girar e role ou faça pinça para aproximar. As dimensões são limites da malha (X × Y × Z); cada modelo é ajustado separadamente.|Limites da malha|Sonda espacial e planetaria · modelo métrico 1:1 de NASA 3D Resources|Detalhe|Reproduzir|Pausar',
+  fr: 'Contexte WebGL perdu — en attente de restauration…|Chargement du modèle…|Impossible de charger ce modèle. Choisissez-en un autre ou fermez et réessayez.|WebGL est indisponible sur cet appareil.|Référence réelle nommée · pas une configuration en direct|Référence terrain et imagerie · relief accentué pour la lisibilité|Type représentatif · pas un modèle exact de l’objet suivi|Galerie de modèles 3D|Fermer|Modèle|Face|Dessus|Côté|Réinitialiser la vue|Faites glisser pour tourner et zoomez à la molette ou au pincement. Les dimensions sont celles du maillage (X × Y × Z) ; chaque modèle est cadré séparément.|Dimensions du modèle|Sonde spatiale et planétaire · modèle métrique 1:1 NASA 3D Resources|Gros plan|Lecture|Pause',
 };
 
 const MODEL_NAMES: Record<Lang, string> = {
-  en: 'International Space Station|Tiangong|Hubble Space Telescope|Earth|Moon|Starlink · V2 Mini example|Navigation satellite|Communications satellite|Weather satellite|Earth observation satellite|Inactive civil upper stage|3U CubeSat example|Data relay satellite|James Webb Space Telescope|Voyager 1|Cassini-Huygens|Parker Solar Probe|Juno|OSIRIS-REx|Perseverance Mars Rover|Ingenuity Mars Helicopter|Rosetta (Comet 67P)|InSight Mars Lander|Chandra X-ray Observatory|Dawn (Vesta & Ceres)|MESSENGER (Mercury)|Magellan (Venus)|Pioneer 10|Kepler Space Telescope',
-  zh: '国际空间站|中国空间站 · 天宫|哈勃空间望远镜|地球|月球|星链 · V2 Mini 示例|导航卫星|通信卫星|气象卫星|对地观测卫星|退役民用上面级|3U 立方星示例|数据中继卫星|詹姆斯·韦布空间望远镜|旅行者 1 号|卡西尼-惠更斯号|帕克太阳探测器|朱诺号|奥西里斯-雷克斯号|毅力号火星车|机智号火星直升机|罗塞塔号（67P 彗星）|洞察号火星着陆器|钱德拉 X 射线天文台|黎明号（灶神星与谷神星）|信使号（水星探测器）|麦哲伦号（金星探测器）|先驱者 10 号|开普勒太空望远镜',
-  ja: '国際宇宙ステーション|中国宇宙ステーション · 天宮|ハッブル宇宙望遠鏡|地球|月|Starlink · V2 Mini 例|測位衛星|通信衛星|気象衛星|地球観測衛星|退役民間上段ロケット|3U キューブサット例|データ中継衛星|ジェイムズ・ウェッブ宇宙望遠鏡|ボイジャー 1 号|カッシーニ・ホイヘンス|パーカー・ソーラー・プローブ|ジュノー|オシリス・レックス|パーサヴィアランス火星探査車|インジェニュイティ火星ヘリコプター|ロゼッタ（67P 彗星）|インサイト火星着陸機|チャンドラ X 線観測衛星|ドーン（ベスタ・ケレス）|メッセンジャー（水星探査機）|マゼラン（金星探査機）|パイオニア 10 号|ケプラー宇宙望遠鏡',
-  ko: '국제우주정거장|중국 우주정거장 · 톈궁|허블 우주망원경|지구|달|Starlink · V2 Mini 예시|항법 위성|통신 위성|기상 위성|지구관측 위성|퇴역 민간 상단 로켓|3U 큐브위성 예시|데이터 중계 위성|제임스 웹 우주망원경|보이저 1호|카시니-하위헌스|파커 태양 탐사선|주노|오시리스-렉스|퍼서비어런스 화성 로버|인저뉴어티 화성 헬리콥터|로제타 (67P 혜성)|인사이트 화성 착륙선|찬드라 X선 망원경|돈 (베스타·세레스)|메신저 (수성 탐사선)|마젤란 (금성 탐사선)|파이오니어 10호|케플러 우주망원경',
-  ru: 'Международная космическая станция|Тяньгун|Космический телескоп Хаббл|Земля|Луна|Starlink · пример V2 Mini|Навигационный спутник|Спутник связи|Метеоспутник|Спутник ДЗЗ|Отработавшая гражданская ступень|Пример кубсата 3U|Спутник-ретранслятор|Космический телескоп Джеймс Уэбб|Вояджер-1|Кассини–Гюйгенс|Паркер (солнечный зонд)|Юнона|Осирис-Рекс|Марсоход Персеверанс|Вертолёт Индженьюити|Розетта (комета 67P)|Посадочный модуль InSight|Обсерватория Чандра|Dawn (Веста и Церера)|MESSENGER (Меркурий)|Магеллан (Венера)|Пионер-10|Космический телескоп Кеплер',
-  es: 'Estación Espacial Internacional|Tiangong|Telescopio espacial Hubble|Tierra|Luna|Starlink · ejemplo V2 Mini|Satélite de navegación|Satélite de comunicaciones|Satélite meteorológico|Satélite de observación|Etapa superior civil inactiva|Ejemplo CubeSat 3U|Satélite de retransmisión|Telescopio espacial James Webb|Voyager 1|Cassini-Huygens|Sonda solar Parker|Juno|OSIRIS-REx|Rover Perseverance (Marte)|Helicóptero Ingenuity (Marte)|Rosetta (cometa 67P)|Módulo de aterrizaje InSight|Observatorio Chandra|Dawn (Vesta y Ceres)|MESSENGER (Mercurio)|Magallanes (Venus)|Pioneer 10|Telescopio espacial Kepler',
-  pt: 'Estação Espacial Internacional|Tiangong|Telescópio Espacial Hubble|Terra|Lua|Starlink · exemplo V2 Mini|Satélite de navegação|Satélite de comunicações|Satélite meteorológico|Satélite de observação|Estágio superior civil inativo|Exemplo CubeSat 3U|Satélite de retransmissão|Telescópio Espacial James Webb|Voyager 1|Cassini-Huygens|Sonda Solar Parker|Juno|OSIRIS-REx|Rover Perseverance (Marte)|Helicóptero Ingenuity (Marte)|Rosetta (cometa 67P)|Sonda InSight (Marte)|Observatório Chandra|Dawn (Vesta e Ceres)|MESSENGER (Mercúrio)|Magalhães (Vênus)|Pioneer 10|Telescópio Espacial Kepler',
-  fr: 'Station spatiale internationale|Tiangong|Télescope spatial Hubble|Terre|Lune|Starlink · exemple V2 Mini|Satellite de navigation|Satellite de télécommunications|Satellite météo|Satellite d’observation|Étage supérieur civil inactif|Exemple CubeSat 3U|Satellite relais|Télescope spatial James-Webb|Voyager 1|Cassini-Huygens|Sonde solaire Parker|Juno|OSIRIS-REx|Rover Perseverance (Mars)|Hélicoptère Ingenuity (Mars)|Rosetta (comète 67P)|Atterrisseur InSight (Mars)|Observatoire Chandra|Dawn (Vesta et Cérès)|MESSENGER (Mercure)|Magellan (Vénus)|Pioneer 10|Télescope spatial Kepler',
+  en: 'International Space Station|Tiangong|Hubble Space Telescope|Earth|Moon|Starlink · V2 Mini example|Navigation satellite|Communications satellite|Weather satellite|Earth observation satellite|Inactive civil upper stage|3U CubeSat example|Data relay satellite|James Webb Space Telescope|Voyager 1|Cassini-Huygens|Parker Solar Probe|Juno|OSIRIS-REx|Perseverance Mars Rover|Ingenuity Mars Helicopter|Rosetta (Comet 67P)|InSight Mars Lander|Chandra X-ray Observatory|Dawn (Vesta & Ceres)|MESSENGER (Mercury)|Magellan (Venus)|Pioneer 10|Kepler Space Telescope|Lunar Reconnaissance Orbiter',
+  zh: '国际空间站|中国空间站 · 天宫|哈勃空间望远镜|地球|月球|星链 · V2 Mini 示例|导航卫星|通信卫星|气象卫星|对地观测卫星|退役民用上面级|3U 立方星示例|数据中继卫星|詹姆斯·韦布空间望远镜|旅行者 1 号|卡西尼-惠更斯号|帕克太阳探测器|朱诺号|奥西里斯-雷克斯号|毅力号火星车|机智号火星直升机|罗塞塔号（67P 彗星）|洞察号火星着陆器|钱德拉 X 射线天文台|黎明号（灶神星与谷神星）|信使号（水星探测器）|麦哲伦号（金星探测器）|先驱者 10 号|开普勒太空望远镜|月球勘测轨道器',
+  ja: '国際宇宙ステーション|中国宇宙ステーション · 天宮|ハッブル宇宙望遠鏡|地球|月|Starlink · V2 Mini 例|測位衛星|通信衛星|気象衛星|地球観測衛星|退役民間上段ロケット|3U キューブサット例|データ中継衛星|ジェイムズ・ウェッブ宇宙望遠鏡|ボイジャー 1 号|カッシーニ・ホイヘンス|パーカー・ソーラー・プローブ|ジュノー|オシリス・レックス|パーサヴィアランス火星探査車|インジェニュイティ火星ヘリコプター|ロゼッタ（67P 彗星）|インサイト火星着陸機|チャンドラ X 線観測衛星|ドーン（ベスタ・ケレス）|メッセンジャー（水星探査機）|マゼラン（金星探査機）|パイオニア 10 号|ケプラー宇宙望遠鏡|月周回衛星 LRO',
+  ko: '국제우주정거장|중국 우주정거장 · 톈궁|허블 우주망원경|지구|달|Starlink · V2 Mini 예시|항법 위성|통신 위성|기상 위성|지구관측 위성|퇴역 민간 상단 로켓|3U 큐브위성 예시|데이터 중계 위성|제임스 웹 우주망원경|보이저 1호|카시니-하위헌스|파커 태양 탐사선|주노|오시리스-렉스|퍼서비어런스 화성 로버|인저뉴어티 화성 헬리콥터|로제타 (67P 혜성)|인사이트 화성 착륙선|찬드라 X선 망원경|돈 (베스타·세레스)|메신저 (수성 탐사선)|마젤란 (금성 탐사선)|파이오니어 10호|케플러 우주망원경|달 정찰 궤도선 (LRO)',
+  ru: 'Международная космическая станция|Тяньгун|Космический телескоп Хаббл|Земля|Луна|Starlink · пример V2 Mini|Навигационный спутник|Спутник связи|Метеоспутник|Спутник ДЗЗ|Отработавшая гражданская ступень|Пример кубсата 3U|Спутник-ретранслятор|Космический телескоп Джеймс Уэбб|Вояджер-1|Кассини–Гюйгенс|Паркер (солнечный зонд)|Юнона|Осирис-Рекс|Марсоход Персеверанс|Вертолёт Индженьюити|Розетта (комета 67P)|Посадочный модуль InSight|Обсерватория Чандра|Dawn (Веста и Церера)|MESSENGER (Меркурий)|Магеллан (Венера)|Пионер-10|Космический телескоп Кеплер|Лунный разведывательный орбитер (LRO)',
+  es: 'Estación Espacial Internacional|Tiangong|Telescopio espacial Hubble|Tierra|Luna|Starlink · ejemplo V2 Mini|Satélite de navegación|Satélite de comunicaciones|Satélite meteorológico|Satélite de observación|Etapa superior civil inactiva|Ejemplo CubeSat 3U|Satélite de retransmisión|Telescopio espacial James Webb|Voyager 1|Cassini-Huygens|Sonda solar Parker|Juno|OSIRIS-REx|Rover Perseverance (Marte)|Helicóptero Ingenuity (Marte)|Rosetta (cometa 67P)|Módulo de aterrizaje InSight|Observatorio Chandra|Dawn (Vesta y Ceres)|MESSENGER (Mercurio)|Magallanes (Venus)|Pioneer 10|Telescopio espacial Kepler|Orbitador de Reconocimiento Lunar (LRO)',
+  pt: 'Estação Espacial Internacional|Tiangong|Telescópio Espacial Hubble|Terra|Lua|Starlink · exemplo V2 Mini|Satélite de navegação|Satélite de comunicações|Satélite meteorológico|Satélite de observação|Estágio superior civil inativo|Exemplo CubeSat 3U|Satélite de retransmissão|Telescópio Espacial James Webb|Voyager 1|Cassini-Huygens|Sonda Solar Parker|Juno|OSIRIS-REx|Rover Perseverance (Marte)|Helicóptero Ingenuity (Marte)|Rosetta (cometa 67P)|Sonda InSight (Marte)|Observatório Chandra|Dawn (Vesta e Ceres)|MESSENGER (Mercúrio)|Magalhães (Vênus)|Pioneer 10|Telescópio Espacial Kepler|Orbitador de Reconhecimento Lunar (LRO)',
+  fr: 'Station spatiale internationale|Tiangong|Télescope spatial Hubble|Terre|Lune|Starlink · exemple V2 Mini|Satellite de navigation|Satellite de télécommunications|Satellite météo|Satellite d’observation|Étage supérieur civil inactif|Exemple CubeSat 3U|Satellite relais|Télescope spatial James-Webb|Voyager 1|Cassini-Huygens|Sonde solaire Parker|Juno|OSIRIS-REx|Rover Perseverance (Mars)|Hélicoptère Ingenuity (Mars)|Rosetta (comète 67P)|Atterrisseur InSight (Mars)|Observatoire Chandra|Dawn (Vesta et Cérès)|MESSENGER (Mercure)|Magellan (Vénus)|Pioneer 10|Télescope spatial Kepler|Orbiteur de reconnaissance lunaire (LRO)',
 };
 
 const COMET_67P_LINK: Record<Lang, string> = {
@@ -42,8 +42,9 @@ const COMET_67P_LINK: Record<Lang, string> = {
   fr: 'Voir comète 67P ↗',
 };
 
-type TargetBody = 'comet67p' | 'mercury' | 'venus' | 'mars' | 'ceres' | 'vesta' | 'sgra';
+type TargetBody = 'comet67p' | 'mercury' | 'venus' | 'mars' | 'ceres' | 'vesta' | 'sgra' | 'observable';
 const MODEL_BODY_TARGETS: Partial<Record<ModelId, TargetBody>> = {
+  hubble: 'observable',
   rosetta: 'comet67p',
   messenger: 'mercury',
   magellan: 'venus',
@@ -80,6 +81,10 @@ const MODEL_BODY_LABELS: Record<Exclude<TargetBody, 'comet67p'>, Record<Lang, st
   sgra: {
     en: 'View Sgr A* ↗', zh: '查看银心 Sgr A* ↗', ja: 'いて座 A* を見る ↗', ko: '궁수자리 A* 보기 ↗',
     ru: 'Открыть Sgr A* ↗', es: 'Ver Sgr A* ↗', pt: 'Ver Sgr A* ↗', fr: 'Voir Sgr A* ↗',
+  },
+  observable: {
+    en: 'Observable Universe ↗', zh: '查看可观测宇宙 ↗', ja: '観測可能な宇宙 ↗', ko: '관측 가능한 우주 ↗',
+    ru: 'Наблюдаемая Вселенная ↗', es: 'Universo observable ↗', pt: 'Universo observável ↗', fr: 'Univers observable ↗',
   },
 };
 function bodyLinkLabel(body: TargetBody, lang: Lang) {
@@ -173,6 +178,13 @@ const MODEL_CAMERA_PRESETS: Partial<Record<ModelId, ModelCameraPreset>> = {
     closeupDir: [0.46, 0.30, 0.84],
     closeupDist: 1.48,
   },
+  lro: {
+    // Frame blue 3-panel solar array, gold propulsion collar, articulated HGA dish & white radiator
+    oblique: [0.64, -0.30, -0.71],
+    obliqueDistScale: 0.96,
+    closeupDir: [0.58, -0.22, -0.78],
+    closeupDist: 1.15,
+  },
 };
 
 export function modelViewerLabels(lang: string) {
@@ -186,14 +198,14 @@ export function modelViewerLabels(lang: string) {
     cassini: n[15], parker: n[16], juno: n[17], osirisrex: n[18],
     perseverance: n[19], ingenuity: n[20], rosetta: n[21], insight: n[22],
     chandra: n[23], dawn: n[24], messenger: n[25], magellan: n[26],
-    pioneer10: n[27], kepler: n[28],
+    pioneer10: n[27], kepler: n[28], lro: n[29],
   };
   return {
     locale: MODEL_LOCALES[key],
     lost: p[0], loading: p[1], loadFailed: p[2], noWebgl: p[3],
     ref: p[4], planet: p[5], rep: p[6], title: p[7],
     close: p[8], selectLabel: p[9], front: p[10], top: p[11],
-    side: p[12], reset: p[13], help: p[14], bounds: p[15], deepSpace: p[16], closeup: p[17],
+    side: p[12], reset: p[13], help: p[14], bounds: p[15], deepSpace: p[16], closeup: p[17], play: p[18], pause: p[19],
     cometLink: COMET_67P_LINK[key],
     names,
   };
@@ -240,6 +252,154 @@ function disposeEnvScene(env: THREE.Scene) {
   });
 }
 
+function makeViewerStarfield(): THREE.Points {
+  let a = 20270109 >>> 0;
+  const rng = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const count = 420;
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const sizes = new Float32Array(count);
+  const phases = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const theta = rng() * Math.PI * 2;
+    const phi = Math.acos(2 * rng() - 1);
+    const r = 11.5 + rng() * 9.0;
+    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    pos[i * 3 + 1] = r * Math.cos(phi);
+    pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    const temp = rng();
+    const lum = 0.55 + rng() * 0.45;
+    col[i * 3] = lum * (temp < 0.25 ? 1.0 : temp > 0.72 ? 0.80 : 0.94);
+    col[i * 3 + 1] = lum * (temp < 0.25 ? 0.88 : temp > 0.72 ? 0.90 : 0.96);
+    col[i * 3 + 2] = lum * (temp < 0.25 ? 0.72 : 1.0);
+    sizes[i] = 1.4 + Math.pow(rng(), 2.6) * 3.0;
+    phases[i] = rng() * Math.PI * 2;
+  }
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geom.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+  geom.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uDpr: { value: Math.min(window.devicePixelRatio || 1, 2) },
+    },
+    vertexShader: `
+      attribute vec3 color;
+      attribute float aSize;
+      attribute float aPhase;
+      uniform float uTime;
+      uniform float uDpr;
+      varying vec3 vColor;
+      varying float vTwinkle;
+      void main() {
+        vColor = color;
+        vTwinkle = 0.62 + 0.38 * sin(uTime * 1.45 + aPhase);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = aSize * uDpr;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vColor;
+      varying float vTwinkle;
+      void main() {
+        float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
+        if (d > 1.0) discard;
+        float a = exp(-d * d * 3.2) * (1.0 - smoothstep(0.7, 1.0, d));
+        gl_FragColor = vec4(vColor, a * 0.72 * vTwinkle);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+  });
+  return new THREE.Points(geom, mat);
+}
+
+function makeIonPlume(): { group: THREE.Group; update: (t: number) => void } {
+  const group = new THREE.Group();
+  const gc = document.createElement('canvas');
+  gc.width = 4;
+  gc.height = 64;
+  const gctx = gc.getContext('2d');
+  if (gctx) {
+    const grad = gctx.createLinearGradient(0, 0, 0, 64);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.28, '#c8c8c8');
+    grad.addColorStop(0.68, '#383838');
+    grad.addColorStop(1, '#000000');
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, 4, 64);
+  }
+  const alphaTex = new THREE.CanvasTexture(gc);
+  const coneMat = new THREE.MeshBasicMaterial({
+    color: '#4fc3ff',
+    alphaMap: alphaTex,
+    transparent: true,
+    opacity: 0.62,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.24, 0.95, 24, 1, true), coneMat);
+  cone.position.y = -0.475;
+  group.add(cone);
+  const innerMat = new THREE.MeshBasicMaterial({
+    color: '#d8f6ff',
+    alphaMap: alphaTex,
+    transparent: true,
+    opacity: 0.85,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.11, 0.54, 20, 1, true), innerMat);
+  inner.position.y = -0.27;
+  group.add(inner);
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+    g.addColorStop(0, '#e8fbff');
+    g.addColorStop(0.32, '#49c5ff');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const glowMat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    opacity: 0.88,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const glow = new THREE.Sprite(glowMat);
+  glow.scale.set(0.62, 0.62, 1);
+  glow.position.y = -0.06;
+  group.add(glow);
+  return {
+    group,
+    update: (t: number) => {
+      const pulse = 0.82 + 0.18 * Math.sin(t * 7.5) + 0.08 * Math.sin(t * 17.3);
+      cone.scale.set(1, pulse, 1);
+      coneMat.opacity = 0.56 * pulse;
+      inner.scale.set(1, 0.9 + 0.15 * Math.cos(t * 11.2), 1);
+      innerMat.opacity = 0.78 * pulse;
+      glow.scale.set(0.54 * pulse, 0.54 * pulse, 1);
+      glowMat.opacity = 0.78 * pulse;
+    },
+  };
+}
+
 export function mountModelViewer({ language, selected }: { language: () => Lang; selected: () => ModelId }) {
   const get = <T extends HTMLElement>(id: string) => document.getElementById(`models-${id}`) as T;
   const trigger = get<HTMLButtonElement>('open');
@@ -251,6 +411,10 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
   const dims = get('dimensions');
   const details = get('details');
   const controlsGroup = get('controls');
+  const playBtn = document.createElement('button');
+  playBtn.id = 'models-play';
+  playBtn.type = 'button';
+  playBtn.className = 'ghost';
   const cometLink = document.createElement('button');
   cometLink.id = 'models-comet-link';
   cometLink.type = 'button';
@@ -261,7 +425,19 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
   secondaryLink.type = 'button';
   secondaryLink.className = 'ghost';
   secondaryLink.hidden = true;
-  controlsGroup.append(cometLink, secondaryLink);
+  controlsGroup.append(playBtn, cometLink, secondaryLink);
+  const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  let playing = !reducedMotion();
+  let userDragging = false;
+  let dragResumeAt = 0;
+  let animRaf = 0;
+  let lastFrameMs = 0;
+  let elapsedAnim = 0;
+  let mixer: THREE.AnimationMixer | null = null;
+  let starfield: THREE.Points | null = null;
+  let rotorPivots: Array<{ obj: THREE.Object3D; speed: number }> = [];
+  let ionPlume: { group: THREE.Group; update: (t: number) => void } | null = null;
+  let contextLost = false;
   let handingOff = false;
   const jumpToTarget = (targetBody: TargetBody | undefined) => {
     if (!targetBody) return;
@@ -303,6 +479,29 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
       requestAnimationFrame(tryCosmic);
       return;
     }
+    if (targetBody === 'observable') {
+      let cosmicClicked = false;
+      const tryObservable = () => {
+        if (!cosmicClicked) {
+          const toggle = document.getElementById('solar-cosmic') as HTMLButtonElement | null;
+          if (toggle) {
+            if (toggle.getAttribute('aria-pressed') !== 'true') toggle.click();
+            cosmicClicked = true;
+          }
+        }
+        if (cosmicClicked) {
+          const layerBtn = document.querySelector('#solar-cosmic-panel button[data-layer="observable"]') as HTMLButtonElement | null;
+          if (layerBtn) {
+            layerBtn.click();
+            layerBtn.scrollIntoView({ block: 'nearest' });
+            return;
+          }
+        }
+        if (performance.now() < deadline) requestAnimationFrame(tryObservable);
+      };
+      requestAnimationFrame(tryObservable);
+      return;
+    }
     const trySelect = () => {
       const chip = document.querySelector(`#solar-dialog button[data-body="${targetBody}"]`) as HTMLButtonElement | null;
       if (chip) {
@@ -334,8 +533,90 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
     if (dialog.open && shown) renderer?.render(scene, camera);
   }
 
+  function syncPlayButton() {
+    const s = labels();
+    playBtn.textContent = playing ? s.pause : s.play;
+    playBtn.setAttribute('aria-pressed', String(playing));
+    playBtn.setAttribute('aria-label', playing ? s.pause : s.play);
+  }
+
+  function stopLoop() {
+    if (animRaf) {
+      cancelAnimationFrame(animRaf);
+      animRaf = 0;
+    }
+    lastFrameMs = 0;
+  }
+
+  function stepAnimation(dt: number, now: number) {
+    if (!shown || !shownModel || userDragging || now < dragResumeAt) return;
+    elapsedAnim += dt;
+    const t = elapsedAnim;
+    if (mixer) mixer.update(dt);
+    // Moving specular lights so gold foils & solar arrays visibly glint
+    const keyAngle = Math.atan2(4.8, 4.5) + Math.sin(t * 0.42) * 0.48;
+    const keyRad = Math.hypot(4.5, 4.8);
+    key.position.set(Math.cos(keyAngle) * keyRad, 5.2 + Math.sin(t * 0.31) * 0.55, Math.sin(keyAngle) * keyRad);
+    const rimAngle = Math.atan2(-5.5, -1.8) - Math.sin(t * 0.36) * 0.4;
+    const rimRad = Math.hypot(-1.8, -5.5);
+    rim.position.set(Math.cos(rimAngle) * rimRad, 1.2 + Math.cos(t * 0.28) * 0.4, Math.sin(rimAngle) * rimRad);
+    if (starfield) {
+      starfield.rotation.y = t * 0.015;
+      starfield.rotation.x = Math.sin(t * 0.008) * 0.03;
+      const sMat = starfield.material as THREE.ShaderMaterial;
+      if ('uTime' in sMat.uniforms) sMat.uniforms.uTime.value = t;
+    }
+    for (const r of rotorPivots) {
+      r.obj.rotation.y += dt * r.speed;
+    }
+    if (ionPlume) ionPlume.update(t);
+    if (shownModel.id === 'earth') {
+      shown.rotation.y = t * 0.16;
+      shown.rotation.z = THREE.MathUtils.degToRad(23.4);
+    } else if (shownModel.id === 'moon') {
+      shown.rotation.y = t * 0.09;
+      shown.rotation.z = THREE.MathUtils.degToRad(6.7);
+    } else if (shownModel.id === 'pioneer10') {
+      shown.rotation.y = t * 0.38;
+      shown.rotation.x = Math.sin(t * 0.8) * 0.04;
+    } else {
+      shown.rotation.y = t * 0.19;
+      shown.rotation.x = Math.sin(t * 0.55) * 0.045;
+      shown.rotation.z = Math.cos(t * 0.42) * 0.028;
+    }
+  }
+
+  function animLoop(now: number) {
+    animRaf = 0;
+    if (!dialog.open || !shown || !playing || contextLost) {
+      lastFrameMs = 0;
+      return;
+    }
+    const dt = lastFrameMs ? Math.min(0.05, (now - lastFrameMs) / 1000) : 0.016;
+    lastFrameMs = now;
+    stepAnimation(dt, now);
+    render();
+    animRaf = requestAnimationFrame(animLoop);
+  }
+
+  function startLoop() {
+    if (dialog.open && shown && playing && !contextLost && !animRaf) {
+      lastFrameMs = 0;
+      animRaf = requestAnimationFrame(animLoop);
+    }
+  }
+
+  playBtn.addEventListener('click', () => {
+    playing = !playing;
+    syncPlayButton();
+    if (playing) startLoop();
+    else stopLoop();
+  });
+
   function onContextLost(event: Event) {
     if (!dialog.open || event.target !== renderer?.domElement) return;
+    contextLost = true;
+    stopLoop();
     controlsGroup.hidden = true;
     statusKey = 'lost';
     paintStatus();
@@ -343,11 +624,13 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
 
   function onContextRestored(event: Event) {
     if (!dialog.open || event.target !== renderer?.domElement) return;
+    contextLost = false;
     if (shown) {
       statusKey = null;
       paintStatus();
       controlsGroup.hidden = false;
       render();
+      startLoop();
     }
   }
 
@@ -452,6 +735,10 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
     controls.minDistance = 0.38;
     controls.maxDistance = 10;
     controls.addEventListener('change', render);
+    controls.addEventListener('start', () => { userDragging = true; });
+    controls.addEventListener('end', () => { userDragging = false; dragResumeAt = performance.now() + 900; });
+    starfield = makeViewerStarfield();
+    scene.add(starfield);
     resize();
   }
 
@@ -466,9 +753,37 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
   scene.add(key, fill, rim, under, new THREE.HemisphereLight(0xd4e8ff, 0x141d2e, 0.55));
 
   function discard() {
+    stopLoop();
+    if (mixer) {
+      mixer.stopAllAction();
+      if (shown) mixer.uncacheRoot(shown);
+      mixer = null;
+    }
+    rotorPivots = [];
+    if (ionPlume) {
+      const seenAlpha = new Set<THREE.Texture>();
+      ionPlume.group.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+          const mat = obj.material as THREE.MeshBasicMaterial;
+          if (mat.alphaMap && !seenAlpha.has(mat.alphaMap)) {
+            seenAlpha.add(mat.alphaMap);
+            mat.alphaMap.dispose();
+          }
+          mat.dispose();
+        } else if (obj instanceof THREE.Sprite) {
+          obj.material.map?.dispose();
+          obj.material.dispose();
+        }
+      });
+      ionPlume = null;
+    }
     if (shown) scene.remove(shown);
     shown = null;
     shownSize = null;
+    elapsedAnim = 0;
+    key.position.set(4.5, 5.2, 4.8);
+    rim.position.set(-1.8, 1.2, -5.5);
     if (planetMesh) {
       planetMesh.material.dispose();
       planetMesh.geometry.dispose();
@@ -497,6 +812,7 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
     get('side').textContent = s.side;
     get('closeup').textContent = s.closeup;
     get('reset').textContent = s.reset;
+    syncPlayButton();
     const primaryTarget = cometLink.dataset.body as TargetBody | undefined;
     cometLink.textContent = primaryTarget ? bodyLinkLabel(primaryTarget, language()) : s.cometLink;
     const secTarget = secondaryLink.dataset.body as TargetBody | undefined;
@@ -532,7 +848,7 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
     paintDetails(model);
     try {
       ensureRenderer();
-      const raw = await loadModel(model.id);
+      const { scene: raw, animations } = await loadModelWithClips(model.id);
       if (ticket !== serial || !dialog.open) return;
       let object: THREE.Object3D = raw;
       if (model.kind === 'planet') {
@@ -554,6 +870,36 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
         object = planetMesh;
       }
       const { wrapper, size } = frameModel(object, 1.85);
+      // Bind verified real part-level animations inside the framed wrapper
+      wrapper.updateMatrixWorld(true);
+      if (model.id === 'ingenuity') {
+        for (const [nodeName, speed] of [['rotors_01', 15], ['rotors_02', -15]] as const) {
+          const rotor = wrapper.getObjectByName(nodeName);
+          if (!rotor) continue;
+          const box = new THREE.Box3().setFromObject(rotor);
+          const worldCenter = box.getCenter(new THREE.Vector3());
+          const pivot = new THREE.Group();
+          pivot.position.copy(wrapper.worldToLocal(worldCenter));
+          wrapper.add(pivot);
+          pivot.attach(rotor);
+          rotorPivots.push({ obj: pivot, speed });
+        }
+      } else if (model.id === 'dawn') {
+        const baseObj = raw.getObjectByName('base');
+        if (baseObj) {
+          const box = new THREE.Box3().setFromObject(baseObj);
+          const worldAnchor = new THREE.Vector3((box.min.x + box.max.x) * 0.5, box.min.y + 0.015, (box.min.z + box.max.z) * 0.5);
+          const plume = makeIonPlume();
+          plume.group.position.copy(wrapper.worldToLocal(worldAnchor));
+          plume.group.scale.setScalar((1 / wrapper.scale.x) * 0.44);
+          wrapper.add(plume.group);
+          ionPlume = plume;
+        }
+      }
+      if (animations.length > 0) {
+        mixer = new THREE.AnimationMixer(raw);
+        for (const clip of animations) mixer.clipAction(clip).play();
+      }
       const maxAniso = renderer?.capabilities.getMaxAnisotropy() ?? 1;
       wrapper.traverse((child) => {
         if (child instanceof THREE.Mesh) {
@@ -620,8 +966,10 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
         delete secondaryLink.dataset.body;
       }
       controlsGroup.hidden = false;
+      syncPlayButton();
       resize();
       setView();
+      startLoop();
     } catch {
       if (ticket !== serial || !dialog.open) return;
       discard();
@@ -647,6 +995,12 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
     serial += 1;
     observer.disconnect();
     discard();
+    if (starfield) {
+      scene.remove(starfield);
+      starfield.geometry.dispose();
+      (starfield.material as THREE.Material).dispose();
+      starfield = null;
+    }
     controls?.dispose();
     controls = null;
     environment?.dispose();

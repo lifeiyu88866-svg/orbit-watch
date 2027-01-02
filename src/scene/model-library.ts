@@ -3,7 +3,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { ModelId, ModelInfo } from './model-catalog';
 
 export type { ModelId, ModelInfo };
-export type SpacecraftId = Exclude<ModelId, 'earth' | 'moon' | 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex' | 'perseverance' | 'ingenuity' | 'rosetta' | 'insight' | 'chandra' | 'dawn' | 'messenger' | 'magellan' | 'pioneer10' | 'kepler'>;
+export type SpacecraftId = Exclude<ModelId, 'earth' | 'moon' | 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex' | 'perseverance' | 'ingenuity' | 'rosetta' | 'insight' | 'chandra' | 'dawn' | 'messenger' | 'magellan' | 'pioneer10' | 'kepler' | 'lro'>;
 
 export function spacecraftModelFor(noradId: number, name = ''): SpacecraftId {
   const upper = name.toUpperCase();
@@ -23,7 +23,11 @@ export function spacecraftModelFor(noradId: number, name = ''): SpacecraftId {
 export type ModelAssetId = ModelId | 'iss-preview';
 
 let loaderTask: Promise<GLTFLoader> | null = null;
-const assets = new Map<ModelAssetId, Promise<THREE.Group>>();
+interface LoadedModelAsset {
+  scene: THREE.Group;
+  animations: THREE.AnimationClip[];
+}
+const assets = new Map<ModelAssetId, Promise<LoadedModelAsset>>();
 
 function getLoader(): Promise<GLTFLoader> {
   if (!loaderTask) {
@@ -40,16 +44,24 @@ function getLoader(): Promise<GLTFLoader> {
   return loaderTask;
 }
 
-export async function loadModel(id: ModelAssetId): Promise<THREE.Group> {
+export async function loadModelWithClips(id: ModelAssetId): Promise<LoadedModelAsset> {
   let task = assets.get(id);
   if (!task) {
-    task = getLoader().then((loader) => loader.loadAsync(`/models/${id}.glb?v=2`)).then(({ scene }) => scene).catch((error) => {
-      assets.delete(id);
-      throw error;
-    });
+    task = getLoader()
+      .then((loader) => loader.loadAsync(`/models/${id}.glb?v=2`))
+      .then(({ scene, animations }) => ({ scene, animations }))
+      .catch((error) => {
+        assets.delete(id);
+        throw error;
+      });
     assets.set(id, task);
   }
-  return (await task).clone(true);
+  const loaded = await task;
+  return { scene: loaded.scene.clone(true), animations: loaded.animations };
+}
+
+export async function loadModel(id: ModelAssetId): Promise<THREE.Group> {
+  return (await loadModelWithClips(id)).scene;
 }
 
 /** Scale to a readable display size without changing the stored physical proportions. */

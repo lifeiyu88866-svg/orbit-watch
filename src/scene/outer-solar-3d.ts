@@ -30,7 +30,30 @@ interface SceneSet {
   group: THREE.Group;
   targets: Record<OuterSolarTargetId, { pos: THREE.Vector3; camOffset: THREE.Vector3 }>;
   pins: Record<PinId, THREE.Vector3>;
+  heliopauseMat: THREE.ShaderMaterial;
+  kuiper: THREE.Points;
+  oort: THREE.Points;
+  earthAngle0: number;
+  earthR: number;
+  l2Offset: number;
+  earthMesh: THREE.Mesh;
+  earthHalo: THREE.Sprite;
+  jwstMesh: THREE.Mesh;
+  jwstHalo: THREE.Sprite;
+  l2Line: THREE.Line;
+  pulses: Array<{ sprite: THREE.Sprite; end: THREE.Vector3; phase: number; speed: number; baseSize: number }>;
 }
+
+const PLAY_LABELS: Record<Lang, [string, string]> = {
+  en: ['Play', 'Pause'],
+  zh: ['播放', '暂停'],
+  ja: ['再生', '一時停止'],
+  ko: ['재생', '일시정지'],
+  ru: ['Пуск', 'Пауза'],
+  es: ['Reprod.', 'Pausa'],
+  pt: ['Reprod.', 'Pausar'],
+  fr: ['Lire', 'Pause'],
+};
 
 const LOG_MAX_R = 48;
 
@@ -159,6 +182,7 @@ function makeHeliopauseBubble(radius: number, tintHex: string): THREE.Mesh {
   const col = new THREE.Color(tintHex);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
+      uTime: { value: 0 },
       uColorInner: { value: new THREE.Color('#274c77') },
       uColorRim: { value: col },
       uColorBow: { value: new THREE.Color('#ffd08a') },
@@ -175,6 +199,7 @@ function makeHeliopauseBubble(radius: number, tintHex: string): THREE.Mesh {
       }
     `,
     fragmentShader: `
+      uniform float uTime;
       uniform vec3 uColorInner;
       uniform vec3 uColorRim;
       uniform vec3 uColorBow;
@@ -186,11 +211,13 @@ function makeHeliopauseBubble(radius: number, tintHex: string): THREE.Mesh {
         float ndotv = abs(dot(normalize(vWorldNormal), viewDir));
         float fresnel = pow(1.0 - ndotv, 2.6);
         float bow = pow(max(0.0, dot(normalize(vWorldNormal), uBowDir)), 2.0);
-        // Soft latitude plasma bands (non-geometric, no triangle grid)
-        float ripple = 0.88 + 0.12 * sin(vWorldPos.y * 0.22 + vWorldPos.x * 0.11);
+        vec3 nPos = normalize(vWorldPos);
+        float waveA = sin(dot(nPos, uBowDir) * 14.0 - uTime * 2.2);
+        float waveB = sin(nPos.y * 10.0 + nPos.x * 6.0 - uTime * 1.45);
+        float ripple = 0.78 + 0.18 * waveA + 0.10 * waveB;
         vec3 c = mix(uColorInner, uColorRim, fresnel * 0.92 + 0.18);
         c = mix(c, uColorBow, bow * fresnel * 0.55);
-        float alpha = (0.045 + fresnel * 0.52) * ripple;
+        float alpha = (0.05 + fresnel * 0.56) * ripple;
         gl_FragColor = vec4(c, alpha);
       }
     `,
@@ -261,10 +288,13 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
   kGeom.setAttribute('color', new THREE.BufferAttribute(kCol, 3));
   kGeom.setAttribute('aSize', new THREE.BufferAttribute(kSize, 1));
   kGeom.setAttribute('aAlpha', new THREE.BufferAttribute(kAlpha, 1));
-  group.add(new THREE.Points(kGeom, makeSoftParticleMaterial(1.0, true)));
+  const kuiper = new THREE.Points(kGeom, makeSoftParticleMaterial(1.0, true));
+  group.add(kuiper);
 
   // Heliopause (~120 AU) soft Fresnel translucent plasma bubble (zero wireframe!)
-  group.add(makeHeliopauseBubble(helioR, OUTER_SOLAR_BANDS.heliopause.color));
+  const helioBubble = makeHeliopauseBubble(helioR, OUTER_SOLAR_BANDS.heliopause.color);
+  const heliopauseMat = helioBubble.material as THREE.ShaderMaterial;
+  group.add(helioBubble);
 
   // Oort Cloud (2,000–100,000 AU) spherical reservoir
   const rngOort = mulberry32(2000100);
@@ -299,7 +329,8 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
   oGeom.setAttribute('color', new THREE.BufferAttribute(oCol, 3));
   oGeom.setAttribute('aSize', new THREE.BufferAttribute(oSize, 1));
   oGeom.setAttribute('aAlpha', new THREE.BufferAttribute(oAlpha, 1));
-  group.add(new THREE.Points(oGeom, makeSoftParticleMaterial(1.0, true)));
+  const oort = new THREE.Points(oGeom, makeSoftParticleMaterial(1.0, true));
+  group.add(oort);
 
   // Exact J2000/ICRF positions for Earth, JWST, New Horizons, Voyager 2, and Voyager 1
   const earthP = outerSolarScenePosition(EARTH_REF_J2000, mode, LOG_MAX_R);
@@ -350,6 +381,13 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
   group.add(l2Line);
 
   // New Horizons (66.4 AU) & Voyager 2 (144.9 AU) markers + trajectory rays
+  const pulses: SceneSet['pulses'] = [];
+  const addPulse = (end: THREE.Vector3, color: string, phase: number, speed: number, baseSize: number) => {
+    const sprite = makeGlowSprite(color, baseSize, 0.96);
+    sprite.position.copy(end).multiplyScalar(phase);
+    group.add(sprite);
+    pulses.push({ sprite, end: end.clone(), phase, speed, baseSize });
+  };
   const addOuterProbe = (vec: THREE.Vector3, color: string, rTrue: number, rLog: number) => {
     const r = mode === 'true' ? rTrue : rLog;
     const mesh = new THREE.Mesh(
@@ -373,6 +411,7 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
     );
     line.computeLineDistances();
     group.add(line);
+    addPulse(vec, color, Math.random() * 0.6, 0.24, r * 5.2);
   };
   addOuterProbe(nhVec, nhProbe.color, 1.35, 0.44);
   addOuterProbe(voy2Vec, voy2Probe.color, 1.65, 0.5);
@@ -402,6 +441,8 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
   );
   voyLine.computeLineDistances();
   group.add(voyLine);
+  addPulse(voyagerVec, voyagerProbe.color, 0.15, 0.28, voyMarkerR * 5.6);
+  addPulse(voyagerVec, '#ffffff', 0.65, 0.28, voyMarkerR * 4.2);
 
   // Compute Voyager outward camera normal from real J2000 direction
   const voyDir = j2000EclipticToSceneVec(voyagerProbe.vecAU);
@@ -459,7 +500,15 @@ function buildSceneSet(mode: OuterSolarScaleMode): SceneSet {
     oort: new THREE.Vector3(-oortOut * 0.65, oortOut * 0.42, oortOut * 0.25),
   };
 
-  return { group, targets, pins };
+  const earthAngle0 = Math.atan2(earthVec.z, earthVec.x);
+  const l2Offset = Math.max(jwstVec.length() - earthVec.length(), mode === 'true' ? 0.01 : 0.9);
+  return {
+    group, targets, pins,
+    heliopauseMat, kuiper, oort,
+    earthAngle0, earthR: earthVec.length(), l2Offset,
+    earthMesh, earthHalo, jwstMesh, jwstHalo, l2Line,
+    pulses,
+  };
 }
 
 function disposeGroup(group: THREE.Object3D) {
@@ -496,7 +545,10 @@ export function mountOuterSolar3D(
   let mode: OuterSolarScaleMode = opts.initialMode ?? 'log';
   let activeTarget: OuterSolarTargetId = 'heliopause';
   let disposed = false;
+  let contextLost = false;
   let rafId = 0;
+  let lastNow = 0;
+  let simTime = 0;
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor('#030812', 1);
@@ -536,7 +588,25 @@ export function mountOuterSolar3D(
   const scaleBarLabel = document.createElement('span');
   scaleBarLabel.className = 'cosmic-3d-scalebar-label';
   scaleBar.append(scaleBarLine, scaleBarLabel);
-  pinLayer.append(scaleBar);
+  const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  let playing = !reducedMotion();
+  const playBtn = document.createElement('button');
+  playBtn.id = 'outer-solar-play';
+  playBtn.type = 'button';
+  playBtn.className = 'cosmic-3d-play';
+  const syncPlayBtn = () => {
+    const [playLbl, pauseLbl] = PLAY_LABELS[lang] ?? PLAY_LABELS.en;
+    playBtn.textContent = playing ? pauseLbl : playLbl;
+    playBtn.setAttribute('aria-pressed', String(playing));
+    playBtn.setAttribute('aria-label', playing ? pauseLbl : playLbl);
+  };
+  playBtn.addEventListener('click', () => {
+    playing = !playing;
+    syncPlayBtn();
+    if (playing) schedule();
+    else if (animDur <= 0) stopAnim();
+  });
+  pinLayer.append(scaleBar, playBtn);
 
   host.replaceChildren(renderer.domElement, pinLayer);
 
@@ -554,7 +624,6 @@ export function mountOuterSolar3D(
   let currentSet = buildSceneSet(mode);
   scene.add(currentSet.group);
 
-  const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   let animStart = 0;
   let animDur = 0;
   const fromPos = new THREE.Vector3();
@@ -573,6 +642,7 @@ export function mountOuterSolar3D(
     pinButtons.heliopause.textContent = l.targets.heliopause;
     pinButtons.oort.textContent = l.targets.oort;
     renderer.domElement.setAttribute('aria-label', l.sectionTitle);
+    syncPlayBtn();
   }
 
   function updateCameraClips() {
@@ -661,11 +731,47 @@ export function mountOuterSolar3D(
       rafId = 0;
     }
     animDur = 0;
+    lastNow = 0;
+  }
+
+  function advanceScene(dt: number) {
+    simTime += dt;
+    currentSet.heliopauseMat.uniforms.uTime.value = simTime;
+    currentSet.kuiper.rotation.y = simTime * 0.085;
+    currentSet.oort.rotation.y = simTime * 0.012;
+    currentSet.oort.rotation.x = Math.sin(simTime * 0.06) * 0.025;
+    // Earth & JWST slowly orbit Sun while keeping L2 strictly anti-sunward
+    const a = currentSet.earthAngle0 + simTime * 0.28;
+    const cosA = Math.cos(a);
+    const sinA = Math.sin(a);
+    const er = currentSet.earthR;
+    const jr = er + currentSet.l2Offset;
+    currentSet.earthMesh.position.set(cosA * er, 0, sinA * er);
+    currentSet.earthHalo.position.copy(currentSet.earthMesh.position);
+    currentSet.jwstMesh.position.set(cosA * jr, 0, sinA * jr);
+    currentSet.jwstHalo.position.copy(currentSet.jwstMesh.position);
+    const posAttr = currentSet.l2Line.geometry.getAttribute('position') as THREE.BufferAttribute;
+    posAttr.setXYZ(0, cosA * er, 0, sinA * er);
+    posAttr.setXYZ(1, cosA * jr, 0, sinA * jr);
+    posAttr.needsUpdate = true;
+    currentSet.pins.earth.copy(currentSet.earthMesh.position);
+    currentSet.pins.jwst.copy(currentSet.jwstMesh.position);
+    currentSet.targets.jwst.pos.copy(currentSet.jwstMesh.position);
+    // Flowing trajectory pulses along Voyager 1, Voyager 2 & New Horizons rays
+    for (const p of currentSet.pulses) {
+      const frac = (p.phase + simTime * p.speed) % 1;
+      p.sprite.position.copy(p.end).multiplyScalar(frac);
+      const fade = Math.sin(frac * Math.PI);
+      p.sprite.scale.setScalar(p.baseSize * (0.65 + 0.55 * fade));
+      p.sprite.material.opacity = 0.25 + 0.75 * fade;
+    }
   }
 
   function tick(now: number) {
-    if (disposed) return;
+    if (disposed || contextLost) return;
     rafId = 0;
+    const dt = lastNow ? Math.min(0.05, (now - lastNow) / 1000) : 0.016;
+    lastNow = now;
     let keepGoing = false;
     if (animDur > 0) {
       const t = Math.min(1, (now - animStart) / animDur);
@@ -675,13 +781,17 @@ export function mountOuterSolar3D(
       if (t < 1) keepGoing = true;
       else animDur = 0;
     }
+    if (playing) {
+      advanceScene(dt);
+      keepGoing = true;
+    }
     if (controls.update()) keepGoing = true;
     renderOnce();
     if (keepGoing) rafId = requestAnimationFrame(tick);
   }
 
   function schedule() {
-    if (!disposed && !rafId) rafId = requestAnimationFrame(tick);
+    if (!disposed && !contextLost && !rafId) rafId = requestAnimationFrame(tick);
   }
 
   function applyFocus(target: OuterSolarTargetId, instant: boolean) {
@@ -695,6 +805,7 @@ export function mountOuterSolar3D(
       camera.position.copy(desiredPos);
       controls.update();
       renderOnce();
+      if (playing) schedule();
       return;
     }
     fromPos.copy(camera.position);
@@ -737,9 +848,14 @@ export function mountOuterSolar3D(
   controls.addEventListener('change', schedule);
   const onLost = (ev: Event) => {
     ev.preventDefault();
+    contextLost = true;
     stopAnim();
   };
-  const onRestored = () => renderOnce();
+  const onRestored = () => {
+    contextLost = false;
+    renderOnce();
+    if (playing) schedule();
+  };
   renderer.domElement.addEventListener('webglcontextlost', onLost);
   renderer.domElement.addEventListener('webglcontextrestored', onRestored);
 

@@ -23,6 +23,17 @@ export interface Cosmic3DApi {
 
 const SPAN = 48;
 
+const PLAY_LABELS: Record<Lang, [string, string]> = {
+  en: ['Play', 'Pause'],
+  zh: ['播放', '暂停'],
+  ja: ['再生', '一時停止'],
+  ko: ['재생', '일시정지'],
+  ru: ['Пуск', 'Пауза'],
+  es: ['Reprod.', 'Pausa'],
+  pt: ['Reprod.', 'Pausar'],
+  fr: ['Lire', 'Pause'],
+};
+
 function mulberry32(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -240,7 +251,9 @@ function makeSpiralGalaxy(
   cloudGeom.setAttribute('color', new THREE.BufferAttribute(cCol, 3));
   cloudGeom.setAttribute('aSize', new THREE.BufferAttribute(cSize, 1));
   cloudGeom.setAttribute('aAlpha', new THREE.BufferAttribute(cAlpha, 1));
-  group.add(new THREE.Points(cloudGeom, makeVolumetricPointMaterial(true, true)));
+  const cloudPts = new THREE.Points(cloudGeom, makeVolumetricPointMaterial(true, true));
+  cloudPts.userData.spinRate = 0.048;
+  group.add(cloudPts);
 
   // Layer 3: Warm-dark reddish-brown dust lanes along concave inner spiral edges & backlit outer wisps
   const dustCount = Math.max(180, Math.floor(count * 0.07 * dustCountScale));
@@ -275,7 +288,9 @@ function makeSpiralGalaxy(
   dustGeom.setAttribute('color', new THREE.BufferAttribute(dCol, 3));
   dustGeom.setAttribute('aSize', new THREE.BufferAttribute(dSize, 1));
   dustGeom.setAttribute('aAlpha', new THREE.BufferAttribute(dAlpha, 1));
-  group.add(new THREE.Points(dustGeom, makeVolumetricPointMaterial(false, true)));
+  const dustPts = new THREE.Points(dustGeom, makeVolumetricPointMaterial(false, true));
+  dustPts.userData.spinRate = 0.046;
+  group.add(dustPts);
 
   // Layer 4: Multi-population glowing starfield (golden bulge, blue-white OB clusters, pink H-II knots)
   const pos = new Float32Array(count * 3);
@@ -329,7 +344,9 @@ function makeSpiralGalaxy(
   geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geom.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
   geom.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
-  group.add(new THREE.Points(geom, makeVolumetricPointMaterial(true, true)));
+  const starPts = new THREE.Points(geom, makeVolumetricPointMaterial(true, true));
+  starPts.userData.spinRate = 0.056;
+  group.add(starPts);
   return group;
 }
 
@@ -414,7 +431,9 @@ function makeCMBShell(radius: number): THREE.Group {
     side: THREE.BackSide,
     depthWrite: false,
   });
-  group.add(new THREE.Mesh(new THREE.SphereGeometry(radius, 72, 48), backMat));
+  const backMesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 72, 48), backMat);
+  backMesh.userData.cmbDrift = 0.025;
+  group.add(backMesh);
   // Delicate front veil with faint Planck fluctuations
   const frontMat = new THREE.MeshBasicMaterial({
     map: cmbTex,
@@ -423,10 +442,13 @@ function makeCMBShell(radius: number): THREE.Group {
     side: THREE.FrontSide,
     depthWrite: false,
   });
-  group.add(new THREE.Mesh(new THREE.SphereGeometry(radius, 72, 48), frontMat));
+  const frontMesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 72, 48), frontMat);
+  frontMesh.userData.cmbDrift = -0.018;
+  group.add(frontMesh);
   // Smooth Fresnel horizon rim glow (replaces rigid wireframe sphere!)
   const rimMat = new THREE.ShaderMaterial({
     uniforms: {
+      uTime: { value: 0 },
       uCool: { value: new THREE.Color('#64b5ff') },
       uWarm: { value: new THREE.Color('#f0ae72') },
     },
@@ -441,6 +463,7 @@ function makeCMBShell(radius: number): THREE.Group {
       }
     `,
     fragmentShader: `
+      uniform float uTime;
       uniform vec3 uCool;
       uniform vec3 uWarm;
       varying vec3 vNormal;
@@ -449,9 +472,10 @@ function makeCMBShell(radius: number): THREE.Group {
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
         float ndotv = abs(dot(normalize(vNormal), viewDir));
         float fresnel = pow(1.0 - ndotv, 2.7);
-        float mixBand = 0.5 + 0.5 * sin(vWorldPos.y * 0.075 + vWorldPos.x * 0.055);
+        float mixBand = 0.5 + 0.5 * sin(vWorldPos.y * 0.075 + vWorldPos.x * 0.055 + uTime * 1.15);
+        float breathe = 0.86 + 0.14 * sin(uTime * 1.8 + vWorldPos.z * 0.08);
         vec3 col = mix(uCool, uWarm, mixBand * 0.72 + 0.14);
-        gl_FragColor = vec4(col, fresnel * 0.72);
+        gl_FragColor = vec4(col, fresnel * 0.78 * breathe);
       }
     `,
     transparent: true,
@@ -459,7 +483,9 @@ function makeCMBShell(radius: number): THREE.Group {
     side: THREE.FrontSide,
     blending: THREE.AdditiveBlending,
   });
-  group.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 1.012, 72, 48), rimMat));
+  const rimMesh = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.012, 72, 48), rimMat);
+  rimMesh.userData.rimMat = rimMat;
+  group.add(rimMesh);
   return group;
 }
 
@@ -522,13 +548,20 @@ interface PinEntry {
 function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
   const group = new THREE.Group();
   const pins: PinEntry[] = [];
+  const twinkleSprites: Array<{ sprite: THREE.Sprite; baseScale: number; baseOpacity: number; phase: number; speed: number }> = [];
+  const galaxies: Array<{ obj: THREE.Object3D; speed: number; sunPin?: { entry: PinEntry; localVec: THREE.Vector3; parent: THREE.Object3D } }> = [];
+  let cmbGroup: THREE.Group | null = null;
+  let webPts: THREE.Points | null = null;
 
   if (layer === 'stars') {
     for (const r of [12, 24, 36, 48]) {
       group.add(makeRing(r, '#3d6e8f', 0.25, 96, r === 48));
     }
     const items = COSMIC_DEEP_OBJECTS.filter((o) => o.layer === 'stars');
+    let idx = 0;
     for (const item of items) {
+      const phase = idx * 1.37;
+      idx += 1;
       const p = cosmicLayerPosition(item, layer, mode, SPAN);
       const v = new THREE.Vector3(p.x, p.y, p.z);
       const isRedDwarf = item.tempK !== undefined && item.tempK < 3400;
@@ -546,14 +579,17 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
         const outerHalo = makeGlowSprite(item.color, item.size * (isGiant ? 7.6 : 6.4), isRedDwarf ? 0.2 : 0.36);
         outerHalo.position.copy(v);
         group.add(outerHalo);
+        twinkleSprites.push({ sprite: outerHalo, baseScale: item.size * (isGiant ? 7.6 : 6.4), baseOpacity: isRedDwarf ? 0.2 : 0.36, phase, speed: 1.5 });
       }
       const glow = makeGlowSprite(item.color, item.size * (isRedDwarf ? 2.6 : 4.2), isRedDwarf ? 0.72 : 0.95);
       glow.position.copy(v);
       group.add(glow);
+      twinkleSprites.push({ sprite: glow, baseScale: item.size * (isRedDwarf ? 2.6 : 4.2), baseOpacity: isRedDwarf ? 0.72 : 0.95, phase: phase + 0.5, speed: 2.3 });
       if (isSirius) {
         const spikes = makeDiffractionSpikeSprite(item.color, 11.5, 0.9);
         spikes.position.copy(v);
         group.add(spikes);
+        twinkleSprites.push({ sprite: spikes, baseScale: 11.5, baseOpacity: 0.9, phase: 0.8, speed: 3.1 });
       }
       if (item.id !== 'sun') {
         group.add(new THREE.Line(
@@ -563,7 +599,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
       }
       pins.push({ id: item.id, pos: v, distLy: item.distLy });
     }
-    return { group, pins, camOffset: new THREE.Vector3(64, 28, 102), focus: new THREE.Vector3(0, 9, 0) };
+    return { group, pins, camOffset: new THREE.Vector3(64, 28, 102), focus: new THREE.Vector3(0, 9, 0), twinkleSprites, galaxies, cmbGroup, webPts };
   }
 
   if (layer === 'milky-way') {
@@ -571,6 +607,9 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     // Barred spiral Milky Way centered at Sgr A*, tilted to expose spiral structure & galactic bar
     const diskR = mode === 'true' ? (52_850 / COSMIC_LAYER_MAX_LY['milky-way']) * SPAN : 24;
     const sgraVec = new THREE.Vector3(0, 0, 0);
+    const mwSystem = new THREE.Group();
+    mwSystem.rotation.set(0.52, 0.36, -0.28);
+    group.add(mwSystem);
     const disk = makeSpiralGalaxy(diskR, '#ffdfa3', '#84c5ff', 4, 6200, 105700, {
       barFactor: 0.65,
       armTwist: 3.15,
@@ -579,14 +618,12 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
       dustCountScale: 1.65,
       dustAlphaScale: 1.38,
     });
-    disk.position.copy(sgraVec);
-    disk.rotation.set(0.52, 0.36, -0.28);
-    group.add(disk);
+    mwSystem.add(disk);
+    const mwSpinner = new THREE.Group();
+    mwSystem.add(mwSpinner);
 
     const ring = makeRing(diskR, '#c4b5fd', 0.13, 128, true);
-    ring.position.copy(sgraVec);
-    ring.rotation.copy(disk.rotation);
-    group.add(ring);
+    mwSystem.add(ring);
 
     // Sgr A* core glow
     const core = makeGlowSprite('#ffbf76', 9.5, 0.95);
@@ -599,21 +636,39 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     const sunR = diskR * sunFrac;
     const sunRNorm = (sunFrac - 0.08) / 0.92;
     const sunAngle = (1 / 4) * Math.PI * 2 + Math.log(1 + sunRNorm * 4.2) * 3.15;
-    const sunVec = new THREE.Vector3(Math.cos(sunAngle) * sunR, 0, Math.sin(sunAngle) * sunR).applyEuler(disk.rotation);
+    const sunLocal = new THREE.Vector3(Math.cos(sunAngle) * sunR, 0, Math.sin(sunAngle) * sunR);
+    // Restrained warm-gold solar galactocentric orbit micro-arc (~26.7 kly radius, both log & true modes)
+    const arcPts: THREE.Vector3[] = [];
+    const arcSpan = Math.PI * 1.48;
+    const arcSegs = 88;
+    for (let i = 0; i <= arcSegs; i++) {
+      const a = sunAngle - arcSpan * 0.62 + (i / arcSegs) * arcSpan;
+      arcPts.push(new THREE.Vector3(Math.cos(a) * sunR, 0, Math.sin(a) * sunR));
+    }
+    const orbitArc = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(arcPts),
+      new THREE.LineDashedMaterial({ color: '#ffd888', transparent: true, opacity: 0.62, dashSize: sunR * 0.12, gapSize: sunR * 0.068 }),
+    );
+    orbitArc.computeLineDistances();
+    mwSpinner.add(orbitArc);
     const sunDot = new THREE.Mesh(
       new THREE.SphereGeometry(0.65, 14, 12),
       new THREE.MeshBasicMaterial({ color: '#ffd888' }),
     );
-    sunDot.position.copy(sunVec);
-    group.add(sunDot);
+    sunDot.position.copy(sunLocal);
+    mwSpinner.add(sunDot);
     const sunGlow = makeGlowSprite('#ffd888', 5.2, 0.95);
-    sunGlow.position.copy(sunVec);
-    group.add(sunGlow);
-    pins.push({ id: 'sun', pos: sunVec, distLy: 0 });
+    sunGlow.position.copy(sunLocal);
+    mwSpinner.add(sunGlow);
+    const sunVec = sunLocal.clone().applyEuler(mwSystem.rotation);
+    const sunPin: PinEntry = { id: 'sun', pos: sunVec, distLy: 0 };
+    pins.push(sunPin);
+    galaxies.push({ obj: disk, speed: 0.06 });
+    galaxies.push({ obj: mwSpinner, speed: 0.056, sunPin: { entry: sunPin, localVec: sunLocal, parent: mwSpinner } });
 
     // Line from Sun to Galactic Center
-    group.add(new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints([sunVec, sgraVec]),
+    mwSpinner.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([sunLocal, sgraVec]),
       new THREE.LineBasicMaterial({ color: '#ffbf76', transparent: true, opacity: 0.48 }),
     ));
     // Include LMC edge reference
@@ -628,7 +683,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     pins.push({ id: 'lmc', pos: lmcVec, distLy: lmcItem.distLy });
 
     const camOffset = mode === 'true' ? new THREE.Vector3(24, 22, 36) : new THREE.Vector3(34, 34, 50);
-    return { group, pins, camOffset, focus: sgraVec.clone() };
+    return { group, pins, camOffset, focus: sgraVec.clone(), twinkleSprites, galaxies, cmbGroup, webPts };
   }
 
   if (layer === 'local-group') {
@@ -643,6 +698,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     });
     mw.rotation.set(0.55, 0.2, -0.35);
     group.add(mw);
+    galaxies.push({ obj: mw, speed: 0.055 });
     pins.push({ id: 'sgra', pos: new THREE.Vector3(0, 0, 0), distLy: 0 });
 
     const items = COSMIC_DEEP_OBJECTS.filter((o) => o.layer === 'local-group');
@@ -676,6 +732,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
         // Andromeda M31 inclined ~77° (1.34 rad) relative to our line of sight; M33 ~54° (0.94 rad)
         gal.rotation.set(isM31 ? 1.18 : 0.72, isM31 ? 0.42 : 0.25, isM31 ? 0.52 : -0.35);
         group.add(gal);
+        galaxies.push({ obj: gal, speed: isM31 ? 0.042 : 0.068 });
         if (isM31) {
           const core = makeGlowSprite('#ffe4ad', mode === 'true' ? 3.0 : 4.2, 0.32);
           core.position.copy(v);
@@ -694,11 +751,12 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     }
     const m31Pin = pins.find((p) => p.id === 'm31');
     const lgFocus = m31Pin ? m31Pin.pos.clone().multiplyScalar(0.46) : new THREE.Vector3(0, 6, 0);
-    return { group, pins, camOffset: new THREE.Vector3(70, 34, 74), focus: lgFocus };
+    return { group, pins, camOffset: new THREE.Vector3(70, 34, 74), focus: lgFocus, twinkleSprites, galaxies, cmbGroup, webPts };
   }
 
   // Observable Universe CMB horizon (46.5 Gly / 465 亿光年): Planck-style fluctuation sphere + Fresnel rim (zero wireframe!)
-  group.add(makeCMBShell(SPAN));
+  cmbGroup = makeCMBShell(SPAN);
+  group.add(cmbGroup);
 
   // Glowing cosmic-web filaments & supercluster knots inside the CMB sphere
   const rngWeb = mulberry32(4650102);
@@ -759,7 +817,8 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
   wGeom.setAttribute('color', new THREE.BufferAttribute(new Float32Array(wColList), 3));
   wGeom.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(wSizeList), 1));
   wGeom.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(wAlphaList), 1));
-  group.add(new THREE.Points(wGeom, makeVolumetricPointMaterial(true, true)));
+  webPts = new THREE.Points(wGeom, makeVolumetricPointMaterial(true, true));
+  group.add(webPts);
 
   // Origin marker (Local Group)
   group.add(makeGlowSprite('#99f6e4', 5.0, 0.95));
@@ -790,7 +849,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     ));
     pins.push({ id: item.id, pos: v, distLy: item.distLy });
   }
-  return { group, pins, camOffset: new THREE.Vector3(62, 42, 128), focus: new THREE.Vector3(0, 0, 0) };
+  return { group, pins, camOffset: new THREE.Vector3(62, 42, 128), focus: new THREE.Vector3(0, 0, 0), twinkleSprites, galaxies, cmbGroup, webPts };
 }
 
 export function mountCosmic3D(
@@ -816,7 +875,10 @@ export function mountCosmic3D(
   let mode: OuterSolarScaleMode = opts.initialMode ?? 'log';
   let activeObj: CosmicObjectId | null = null;
   let disposed = false;
+  let contextLost = false;
   let rafId = 0;
+  let lastNow = 0;
+  let simTime = 0;
   let flyAnim: {
     startTime: number;
     duration: number;
@@ -828,6 +890,7 @@ export function mountCosmic3D(
 
   const reducedMotion = () =>
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  let playing = !reducedMotion();
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor('#02050d', 1);
@@ -848,7 +911,23 @@ export function mountCosmic3D(
   const scaleBarLabel = document.createElement('span');
   scaleBarLabel.className = 'cosmic-3d-scalebar-label';
   scaleBar.append(scaleBarLine, scaleBarLabel);
-  pinLayer.append(leaderSvg, scaleBar);
+  const playBtn = document.createElement('button');
+  playBtn.id = 'cosmic-3d-play';
+  playBtn.type = 'button';
+  playBtn.className = 'cosmic-3d-play';
+  const syncPlayBtn = () => {
+    const [playLbl, pauseLbl] = PLAY_LABELS[lang] ?? PLAY_LABELS.en;
+    playBtn.textContent = playing ? pauseLbl : playLbl;
+    playBtn.setAttribute('aria-pressed', String(playing));
+    playBtn.setAttribute('aria-label', playing ? pauseLbl : playLbl);
+  };
+  playBtn.addEventListener('click', () => {
+    playing = !playing;
+    syncPlayBtn();
+    if (playing) schedule();
+    else if (!flyAnim) stopAnim();
+  });
+  pinLayer.append(leaderSvg, scaleBar, playBtn);
   host.replaceChildren(renderer.domElement, pinLayer);
 
   const scene = new THREE.Scene();
@@ -940,7 +1019,8 @@ export function mountCosmic3D(
       });
       return { entry, el };
     });
-    pinLayer.replaceChildren(leaderSvg, ...pinNodes.map((n) => n.el), scaleBar);
+    syncPlayBtn();
+    pinLayer.replaceChildren(leaderSvg, ...pinNodes.map((n) => n.el), scaleBar, playBtn);
   }
 
   function pickNiceScaleLy(targetLy: number): number {
@@ -1031,8 +1111,8 @@ export function mountCosmic3D(
         else if (entry.id === 'barnard') { x -= 62; y += 4; }
         else if (entry.id === 'epseri') { x += 68; y -= 2; }
       } else if (layer === 'milky-way') {
-        if (entry.id === 'sgra') { x += ax < w * 0.5 ? -56 : 58; y -= 52; }
-        else if (entry.id === 'sun') { x -= 56; y += 40; }
+        if (entry.id === 'sgra') { x -= 118; y += 36; }
+        else if (entry.id === 'sun') { x += ax < w * 0.5 ? -72 : 84; y += ay < h * 0.5 ? -44 : 42; }
         else if (entry.id === 'lmc') { x += ax < w * 0.5 ? -54 : 52; y += 34; }
       } else if (layer === 'observable') {
         if (entry.id === 'sun') { x -= 56; y += 46; }
@@ -1161,19 +1241,62 @@ export function mountCosmic3D(
       cancelAnimationFrame(rafId);
       rafId = 0;
     }
+    lastNow = 0;
+  }
+
+  const tmpWorld = new THREE.Vector3();
+  function advanceDeep(dt: number) {
+    simTime += dt;
+    backdrop.rotation.y = simTime * 0.008;
+    for (const g of current.galaxies) {
+      g.obj.rotation.y += dt * g.speed;
+      for (const ch of g.obj.children) {
+        const rate = ch.userData.spinRate as number | undefined;
+        if (rate) ch.rotation.y += dt * rate;
+      }
+      if (g.sunPin) {
+        g.sunPin.parent.updateMatrixWorld(true);
+        tmpWorld.copy(g.sunPin.localVec).applyMatrix4(g.sunPin.parent.matrixWorld);
+        g.sunPin.entry.pos.copy(tmpWorld);
+      }
+    }
+    for (const sp of current.twinkleSprites) {
+      const wave = 0.84 + 0.16 * Math.sin(simTime * sp.speed + sp.phase);
+      sp.sprite.scale.setScalar(sp.baseScale * wave);
+      sp.sprite.material.opacity = sp.baseOpacity * (0.76 + 0.24 * Math.sin(simTime * sp.speed * 1.2 + sp.phase));
+    }
+    if (current.cmbGroup) {
+      for (const ch of current.cmbGroup.children) {
+        const drift = ch.userData.cmbDrift as number | undefined;
+        if (drift) ch.rotation.y += dt * drift;
+        const rimMat = ch.userData.rimMat as THREE.ShaderMaterial | undefined;
+        if (rimMat && 'uTime' in rimMat.uniforms) rimMat.uniforms.uTime.value = simTime;
+      }
+    }
+    if (current.webPts) {
+      current.webPts.rotation.y = simTime * 0.022;
+      current.webPts.rotation.x = Math.sin(simTime * 0.11) * 0.03;
+    }
   }
 
   function tick() {
-    if (disposed) return;
+    if (disposed || contextLost) return;
     rafId = 0;
+    const now = performance.now();
+    const dt = lastNow ? Math.min(0.05, (now - lastNow) / 1000) : 0.016;
+    lastNow = now;
     let animating = false;
     if (flyAnim) {
-      const t = Math.min(1, (performance.now() - flyAnim.startTime) / flyAnim.duration);
+      const t = Math.min(1, (now - flyAnim.startTime) / flyAnim.duration);
       const ease = 1 - Math.pow(1 - t, 3);
       camera.position.lerpVectors(flyAnim.fromPos, flyAnim.toPos, ease);
       controls.target.lerpVectors(flyAnim.fromTarget, flyAnim.toTarget, ease);
       if (t >= 1) flyAnim = null;
       else animating = true;
+    }
+    if (playing) {
+      advanceDeep(dt);
+      animating = true;
     }
     const moved = controls.update();
     renderOnce();
@@ -1181,7 +1304,7 @@ export function mountCosmic3D(
   }
 
   function schedule() {
-    if (!disposed && !rafId) rafId = requestAnimationFrame(tick);
+    if (!disposed && !contextLost && !rafId) rafId = requestAnimationFrame(tick);
   }
 
   function snapCamera() {
@@ -1191,6 +1314,7 @@ export function mountCosmic3D(
     camera.position.copy(current.focus).add(current.camOffset);
     controls.update();
     renderOnce();
+    if (playing) schedule();
   }
 
   function rebuild() {
@@ -1233,9 +1357,14 @@ export function mountCosmic3D(
   controls.addEventListener('change', schedule);
   const onLost = (ev: Event) => {
     ev.preventDefault();
+    contextLost = true;
     stopAnim();
   };
-  const onRestored = () => renderOnce();
+  const onRestored = () => {
+    contextLost = false;
+    renderOnce();
+    if (playing) schedule();
+  };
   renderer.domElement.addEventListener('webglcontextlost', onLost);
   renderer.domElement.addEventListener('webglcontextrestored', onRestored);
 
