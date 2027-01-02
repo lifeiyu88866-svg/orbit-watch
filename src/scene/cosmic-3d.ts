@@ -631,7 +631,7 @@ interface PinEntry {
 function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
   const group = new THREE.Group();
   const pins: PinEntry[] = [];
-  const twinkleSprites: Array<{ sprite: THREE.Sprite; baseScale: number; baseOpacity: number; phase: number; speed: number }> = [];
+  const twinkleSprites: Array<{ sprite: THREE.Sprite; baseScale: number; baseOpacity: number; phase: number; speed: number; baseColor?: THREE.Color; altColor?: THREE.Color }> = [];
   const galaxies: Array<{ obj: THREE.Object3D; speed: number; sunPin?: { entry: PinEntry; localVec: THREE.Vector3; parent: THREE.Object3D } }> = [];
   let cmbGroup: THREE.Group | null = null;
   let webPts: THREE.Points | null = null;
@@ -640,10 +640,108 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
   let tidalArcLines: THREE.LineSegments | null = null;
   let sgraRingMat: THREE.ShaderMaterial | null = null;
   let sgraHaloMat: THREE.ShaderMaterial | null = null;
+  let starSystem: THREE.Group | null = null;
+  let starFieldPts: THREE.Points | null = null;
+  const starPinAnchors: Array<{ entry: PinEntry; localVec: THREE.Vector3 }> = [];
+  const starPulseMats: THREE.ShaderMaterial[] = [];
 
   if (layer === 'stars') {
+    starSystem = new THREE.Group();
+    group.add(starSystem);
     for (const r of [12, 24, 36, 48]) {
-      group.add(makeRing(r, '#3d6e8f', 0.25, 96, r === 48));
+      starSystem.add(makeRing(r, '#3d6e8f', 0.25, 96, r === 48));
+    }
+    // Faint blackbody-colored background field stars inside the local interstellar neighborhood
+    const rngStars = mulberry32(4246501);
+    const fCount = 460;
+    const fPos = new Float32Array(fCount * 3);
+    const fCol = new Float32Array(fCount * 3);
+    const fSize = new Float32Array(fCount);
+    const fAlpha = new Float32Array(fCount);
+    const fPhase = new Float32Array(fCount);
+    for (let i = 0; i < fCount; i++) {
+      const r = 10 + Math.cbrt(rngStars()) * 56;
+      const theta = rngStars() * Math.PI * 2;
+      const flat = rngStars() < 0.55 ? 0.34 : 1.0;
+      const phi = Math.acos(Math.max(-1, Math.min(1, (2 * rngStars() - 1) * flat)));
+      fPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      fPos[i * 3 + 1] = r * Math.cos(phi);
+      fPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+      const temp = rngStars();
+      if (temp < 0.24) {
+        // Cool M/K orange-coral dwarf field stars
+        fCol[i * 3] = 1.0; fCol[i * 3 + 1] = 0.62 + rngStars() * 0.22; fCol[i * 3 + 2] = 0.44 + rngStars() * 0.16;
+      } else if (temp > 0.72) {
+        // Hot A/B blue-white stars
+        fCol[i * 3] = 0.72 + rngStars() * 0.18; fCol[i * 3 + 1] = 0.86 + rngStars() * 0.12; fCol[i * 3 + 2] = 1.0;
+      } else {
+        // Solar G/F cream-gold stars
+        fCol[i * 3] = 1.0; fCol[i * 3 + 1] = 0.93 + rngStars() * 0.06; fCol[i * 3 + 2] = 0.76 + rngStars() * 0.16;
+      }
+      fSize[i] = 1.15 + Math.pow(rngStars(), 2.2) * 2.6;
+      fAlpha[i] = 0.18 + rngStars() * 0.32;
+      fPhase[i] = rngStars() * Math.PI * 2;
+    }
+    const fGeom = new THREE.BufferGeometry();
+    fGeom.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
+    fGeom.setAttribute('color', new THREE.BufferAttribute(fCol, 3));
+    fGeom.setAttribute('aSize', new THREE.BufferAttribute(fSize, 1));
+    fGeom.setAttribute('aAlpha', new THREE.BufferAttribute(fAlpha, 1));
+    fGeom.setAttribute('aPhase', new THREE.BufferAttribute(fPhase, 1));
+    starFieldPts = new THREE.Points(fGeom, makeCosmicWebPointMaterial());
+    starSystem.add(starFieldPts);
+
+    const makeNeighborPulseHalo = (hex: string, radius: number, phase: number, speed: number, alpha: number) => {
+      const col = new THREE.Color(hex);
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uColor: { value: col },
+          uPhase: { value: phase },
+          uSpeed: { value: speed },
+          uAlpha: { value: alpha },
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform vec3 uColor;
+          uniform float uPhase;
+          uniform float uSpeed;
+          uniform float uAlpha;
+          varying vec2 vUv;
+          void main() {
+            float d = length(vUv - vec2(0.5)) * 2.0;
+            if (d > 1.0) discard;
+            float ring1 = fract(uTime * uSpeed + uPhase);
+            float ring2 = fract(uTime * uSpeed + uPhase + 0.5);
+            float w1 = exp(-pow((d - (0.18 + ring1 * 0.78)) / 0.085, 2.0)) * (1.0 - ring1);
+            float w2 = exp(-pow((d - (0.18 + ring2 * 0.78)) / 0.085, 2.0)) * (1.0 - ring2);
+            float core = exp(-d * d * 8.5) * 0.28;
+            float a = (w1 * 0.85 + w2 * 0.58 + core) * uAlpha * (1.0 - smoothstep(0.86, 1.0, d));
+            gl_FragColor = vec4(uColor, a);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      });
+      starPulseMats.push(mat);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2), mat);
+      mesh.rotation.x = Math.PI / 2;
+      mesh.renderOrder = 2;
+      return mesh;
+    };
+    const makeBlackbodyShift = (tempK?: number) => {
+      if (tempK !== undefined && tempK < 4000) return new THREE.Color('#ffd3a8');
+      if (tempK !== undefined && tempK >= 8000) return new THREE.Color('#7ec8ff');
+      return new THREE.Color('#fff9ea');
     }
     const items = COSMIC_DEEP_OBJECTS.filter((o) => o.layer === 'stars');
     let idx = 0;
@@ -652,42 +750,55 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
       idx += 1;
       const p = cosmicLayerPosition(item, layer, mode, SPAN);
       const v = new THREE.Vector3(p.x, p.y, p.z);
+      const baseCol = new THREE.Color(item.color);
+      const altCol = makeBlackbodyShift(item.tempK);
       const isRedDwarf = item.tempK !== undefined && item.tempK < 3400;
       const isGiant = item.id === 'betelgeuse' || item.id === 'arcturus';
       const isSirius = item.id === 'sirius';
+      const isKeyNeighbor = item.id === 'proxima' || item.id === 'alphacen' || isSirius;
       const dotR = item.id === 'sun' ? 0.85 : isGiant ? 0.68 : isSirius ? 0.62 : isRedDwarf ? 0.34 : 0.48;
       const dot = new THREE.Mesh(
         new THREE.SphereGeometry(dotR, 14, 12),
         new THREE.MeshBasicMaterial({ color: item.color }),
       );
       dot.position.copy(v);
-      group.add(dot);
-      // Outer wide magnitude halo for luminous stars; tight subtle glow for faint M-dwarfs
-      if (isGiant || isSirius || item.id === 'vega' || item.id === 'alphacen' || item.id === 'sun') {
-        const outerHalo = makeGlowSprite(item.color, item.size * (isGiant ? 7.6 : 6.4), isRedDwarf ? 0.2 : 0.36);
+      starSystem.add(dot);
+      // Outer wide magnitude halo for luminous stars & closest neighbors; tight subtle glow for faint M-dwarfs
+      if (isGiant || isSirius || item.id === 'vega' || item.id === 'alphacen' || item.id === 'proxima' || item.id === 'sun') {
+        const outerScale = item.size * (isGiant ? 7.6 : item.id === 'proxima' ? 5.6 : 6.4);
+        const outerOp = isRedDwarf ? 0.34 : 0.38;
+        const outerHalo = makeGlowSprite(item.color, outerScale, outerOp);
         outerHalo.position.copy(v);
-        group.add(outerHalo);
-        twinkleSprites.push({ sprite: outerHalo, baseScale: item.size * (isGiant ? 7.6 : 6.4), baseOpacity: isRedDwarf ? 0.2 : 0.36, phase, speed: 1.5 });
+        starSystem.add(outerHalo);
+        twinkleSprites.push({ sprite: outerHalo, baseScale: outerScale, baseOpacity: outerOp, phase, speed: item.id === 'proxima' ? 1.95 : 1.5, baseColor: baseCol, altColor: altCol });
       }
       const glow = makeGlowSprite(item.color, item.size * (isRedDwarf ? 2.6 : 4.2), isRedDwarf ? 0.72 : 0.95);
       glow.position.copy(v);
-      group.add(glow);
-      twinkleSprites.push({ sprite: glow, baseScale: item.size * (isRedDwarf ? 2.6 : 4.2), baseOpacity: isRedDwarf ? 0.72 : 0.95, phase: phase + 0.5, speed: 2.3 });
+      starSystem.add(glow);
+      twinkleSprites.push({ sprite: glow, baseScale: item.size * (isRedDwarf ? 2.6 : 4.2), baseOpacity: isRedDwarf ? 0.72 : 0.95, phase: phase + 0.5, speed: isRedDwarf ? 2.7 : 2.3, baseColor: baseCol, altColor: altCol });
+      if (isKeyNeighbor) {
+        const pulseR = isSirius ? 5.6 : item.id === 'proxima' ? 4.8 : 4.2;
+        const pulseRing = makeNeighborPulseHalo(item.color, pulseR, phase * 0.27, isSirius ? 0.28 : 0.34, isSirius ? 0.52 : 0.62);
+        pulseRing.position.copy(v);
+        starSystem.add(pulseRing);
+      }
       if (isSirius) {
         const spikes = makeDiffractionSpikeSprite(item.color, 11.5, 0.9);
         spikes.position.copy(v);
-        group.add(spikes);
-        twinkleSprites.push({ sprite: spikes, baseScale: 11.5, baseOpacity: 0.9, phase: 0.8, speed: 3.1 });
+        starSystem.add(spikes);
+        twinkleSprites.push({ sprite: spikes, baseScale: 11.5, baseOpacity: 0.9, phase: 0.8, speed: 3.1, baseColor: baseCol, altColor: altCol });
       }
       if (item.id !== 'sun') {
-        group.add(new THREE.Line(
+        starSystem.add(new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), v]),
           new THREE.LineBasicMaterial({ color: item.color, transparent: true, opacity: 0.3 }),
         ));
       }
-      pins.push({ id: item.id, pos: v, distLy: item.distLy });
+      const entry: PinEntry = { id: item.id, pos: v.clone(), distLy: item.distLy };
+      pins.push(entry);
+      starPinAnchors.push({ entry, localVec: v.clone() });
     }
-    return { group, pins, camOffset: new THREE.Vector3(64, 28, 102), focus: new THREE.Vector3(0, 9, 0), twinkleSprites, galaxies, cmbGroup, webPts, webFilaments };
+    return { group, pins, camOffset: new THREE.Vector3(64, 28, 102), focus: new THREE.Vector3(0, 9, 0), twinkleSprites, galaxies, cmbGroup, webPts, webFilaments, starSystem, starFieldPts, starPinAnchors, starPulseMats };
   }
 
   if (layer === 'milky-way') {
@@ -1604,6 +1715,31 @@ export function mountCosmic3D(
       const wave = 0.84 + 0.16 * Math.sin(simTime * sp.speed + sp.phase);
       sp.sprite.scale.setScalar(sp.baseScale * wave);
       sp.sprite.material.opacity = sp.baseOpacity * (0.76 + 0.24 * Math.sin(simTime * sp.speed * 1.2 + sp.phase));
+      if (sp.baseColor && sp.altColor) {
+        const tint = 0.5 + 0.5 * Math.sin(simTime * (sp.speed * 0.65) + sp.phase * 1.3);
+        sp.sprite.material.color.copy(sp.baseColor).lerp(sp.altColor, tint * 0.34);
+      }
+    }
+    if (current.starSystem) {
+      current.starSystem.rotation.y = Math.sin(simTime * 0.16) * 0.055;
+      current.starSystem.rotation.x = Math.sin(simTime * 0.11) * 0.024;
+      current.starSystem.position.y = Math.sin(simTime * 0.28) * 0.42;
+      if (current.starPinAnchors && current.starPinAnchors.length > 0) {
+        current.starSystem.updateMatrixWorld(true);
+        for (const anchor of current.starPinAnchors) {
+          tmpWorld.copy(anchor.localVec).applyMatrix4(current.starSystem.matrixWorld);
+          anchor.entry.pos.copy(tmpWorld);
+        }
+      }
+    }
+    if (current.starFieldPts) {
+      const sfMat = current.starFieldPts.material as THREE.ShaderMaterial;
+      if ('uTime' in sfMat.uniforms) sfMat.uniforms.uTime.value = simTime;
+    }
+    if (current.starPulseMats) {
+      for (const pm of current.starPulseMats) {
+        if ('uTime' in pm.uniforms) pm.uniforms.uTime.value = simTime;
+      }
     }
     if (current.cmbGroup) {
       for (const ch of current.cmbGroup.children) {
