@@ -249,7 +249,11 @@ export function mountObservingList(opts: Options) {
     const returnTo = launch.isConnected ? launch : open;
     if (dirty) opts.changed();
     if (browseAfterClose) opts.browse(returnTo);
-    else (returnTo.isConnected ? returnTo : open).focus({preventScroll:true});
+    else {
+      const target = returnTo.isConnected ? returnTo : open;
+      target.focus();
+      target.scrollIntoView({ block: 'nearest' });
+    }
   });
   localize();
 

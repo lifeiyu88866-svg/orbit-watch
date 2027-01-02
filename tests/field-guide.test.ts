@@ -19,6 +19,7 @@ class FakeElement {
   children: unknown[] = [];
   isConnected = true;
   focused = false;
+  scrolledIntoView: ScrollIntoViewOptions | null = null;
   value = '0';
   max = '1';
   setAttribute(name: string, value: string) { this.attributes.set(name, value); }
@@ -36,6 +37,7 @@ class FakeElement {
   showModal() { this.open = true; }
   close() { if (!this.open) return; this.open = false; this.emit('close'); }
   focus() { this.focused = true; }
+  scrollIntoView(opts?: ScrollIntoViewOptions) { this.scrolledIntoView = opts ?? {}; }
 }
 
 afterEach(() => {
@@ -132,6 +134,7 @@ describe('phone field guide', () => {
 
     guide.close();
     expect(opener.focused).toBe(true);
+    expect(opener.scrolledIntoView).toEqual({ block: 'nearest' });
   });
 
   it('uses resolveOpener when the original opener was detached by a live re-render', () => {
@@ -169,6 +172,7 @@ describe('phone field guide', () => {
     guide.close();
     expect(detachedOpener.focused).toBe(false);
     expect(reboundOpener.focused).toBe(true);
+    expect(reboundOpener.scrolledIntoView).toEqual({ block: 'nearest' });
   });
 
   it('provides localized field guide copy for all 8 locales with en fallback', () => {

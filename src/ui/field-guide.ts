@@ -221,7 +221,10 @@ export function mountFieldGuide(language: () => Lang) {
     timer = null;
     stopPlaying();
     const target = session?.opener.isConnected ? session.opener : session?.resolveOpener?.();
-    if (target?.isConnected) target.focus({ preventScroll: true });
+    if (target?.isConnected) {
+      target.focus();
+      target.scrollIntoView({ block: 'nearest' });
+    }
     session = null;
     figure = null;
     el('map').replaceChildren();

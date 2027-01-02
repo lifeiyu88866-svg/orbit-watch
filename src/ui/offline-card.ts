@@ -181,7 +181,10 @@ export function mountOfflineCard(language: () => Lang) {
     release();
     const opener=entry?.opener;
     entry=null;
-    if(opener?.isConnected)opener.focus({preventScroll:true});
+    if (opener?.isConnected) {
+      opener.focus();
+      opener.scrollIntoView({ block: 'nearest' });
+    }
   });
 
   return {

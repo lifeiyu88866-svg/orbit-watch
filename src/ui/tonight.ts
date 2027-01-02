@@ -635,9 +635,18 @@ export function mountTonight(hooks: Hooks) {
     plans.close();
     // Native focus restoration and the user's next Tab can both precede this event.
     const lostFocus = () => document.activeElement === document.body || dialog.contains(document.activeElement);
-    if (handingOff || dialog.open || !lostFocus()) return;
-    opener.focus({preventScroll: true});
-    if (lostFocus()) (opener === open ? document.getElementById('observe-shortcut') : open)?.focus();
+    if (handingOff || dialog.open) return;
+    if (!lostFocus()) {
+      if (document.activeElement === opener) opener.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    opener.focus();
+    opener.scrollIntoView({ block: 'nearest' });
+    if (lostFocus()) {
+      const fallback = opener === open ? document.getElementById('observe-shortcut') : open;
+      fallback?.focus();
+      fallback?.scrollIntoView({ block: 'nearest' });
+    }
   });
   localize();
 

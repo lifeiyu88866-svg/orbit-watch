@@ -1803,8 +1803,11 @@ export function mountSolarView(hooks: Hooks) {
     sky.width = sky.height = 0;
     pointer = null;
     // Native focus restoration and the user's next Tab can precede this event.
-    const active = document.activeElement;
-    if (!handingOff && (active === document.body || dialog.contains(active))) open.focus();
+    if (!handingOff) {
+      const active = document.activeElement;
+      if (active === document.body || dialog.contains(active)) open.focus();
+      if (document.activeElement === open) open.scrollIntoView({ block: 'nearest' });
+    }
   });
   orbitButton.addEventListener('click', () => setMode('orbit'));
   inspectButton.addEventListener('click', () => setMode('inspect', moon));

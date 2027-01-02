@@ -300,6 +300,7 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
     renderer = null;
     const active = document.activeElement;
     if (active === document.body || dialog.contains(active)) trigger.focus();
+    if (document.activeElement === trigger) trigger.scrollIntoView({ block: 'nearest' });
   });
   for (const name of ['front', 'top', 'side', 'reset']) get(name).addEventListener('click', () => setView(name));
   translate();

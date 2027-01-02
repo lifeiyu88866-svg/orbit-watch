@@ -316,4 +316,23 @@ describe('setPressed and runKeyAction', () => {
     expect(src).not.toContain('focusQuiet(siteToggle)');
     expect(src).not.toContain("focusQuiet(more.querySelector('summary'))");
   });
+
+  it('uses scrollIntoView nearest on sub-dialog close focus-return paths', () => {
+    for (const file of [
+      'src/ui/field-guide.ts',
+      'src/ui/observing-list.ts',
+      'src/ui/offline-card.ts',
+      'src/ui/tonight.ts',
+      'src/ui/model-viewer.ts',
+      'src/ui/surface-imagery.ts',
+      'src/ui/solar-view.ts',
+    ]) {
+      const src = readFileSync(resolve(file), 'utf8');
+      const closeIdx = src.indexOf("dialog.addEventListener('close'");
+      expect(closeIdx, `${file} close handler`).toBeGreaterThan(-1);
+      const closeBlock = src.slice(closeIdx, closeIdx + 1200);
+      expect(closeBlock, `${file} close focus should scroll`).not.toMatch(/preventScroll\s*:\s*true/);
+      expect(closeBlock, `${file} close focus should call scrollIntoView`).toContain("scrollIntoView({ block: 'nearest' })");
+    }
+  });
 });

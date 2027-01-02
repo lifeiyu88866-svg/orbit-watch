@@ -392,6 +392,7 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
     scheduled = 0;
     const active = document.activeElement;
     if (active === document.body || dialog.contains(active)) button.focus();
+    if (document.activeElement === button) button.scrollIntoView({ block: 'nearest' });
   });
   zoomIn.addEventListener('click', () => changeZoom(zoom + 1));
   zoomOut.addEventListener('click', () => changeZoom(zoom - 1));

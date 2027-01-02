@@ -28,6 +28,7 @@ interface StationFile {
 
 const SOURCE = 'SatNOGS Network';
 const URL = 'https://network.satnogs.org/api/stations/?format=json';
+export const STATION_FETCH_TIMEOUT_MS = 12_000;
 
 export interface StationDetail {
   name: string;
@@ -136,9 +137,9 @@ async function readBundled(): Promise<StationLoad> {
   };
 }
 
-export async function loadStations(): Promise<StationLoad> {
+export async function loadStations(timeoutMs = STATION_FETCH_TIMEOUT_MS): Promise<StationLoad> {
   try {
-    const response = await fetch('/api/satnogs/api/stations/?format=json', { signal: AbortSignal.timeout(30000) });
+    const response = await fetch('/api/satnogs/api/stations/?format=json', { signal: AbortSignal.timeout(timeoutMs) });
     const contentType = response.headers.get('content-type') ?? '';
     if (response.ok && contentType.includes('json')) {
       const data: unknown = await response.json();

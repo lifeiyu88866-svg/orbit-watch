@@ -373,11 +373,11 @@ describe('service worker caching policy', () => {
       },
     });
     await sw.dispatchActivate();
-    expect(sw.store.has(CACHE_NAME)).toBe(true);
-    expect(sw.store.has(RUNTIME_CACHE_NAME)).toBe(true);
-    expect(sw.store.has('unrelated-cache')).toBe(true);
-    expect(sw.store.has('orbit-watch-shell-old')).toBe(false);
-    expect(sw.store.has('orbit-watch-runtime-old')).toBe(false);
-    expect(sw.store.has('orbit-watch-model-atlas-v2')).toBe(false);
+    expect([...sw.store.keys()].sort()).toEqual([CACHE_NAME, RUNTIME_CACHE_NAME, 'unrelated-cache'].sort());
+    expect(sw.caches.delete.mock.calls.map(([name]) => name).sort()).toEqual([
+      'orbit-watch-model-atlas-v2',
+      'orbit-watch-runtime-old',
+      'orbit-watch-shell-old',
+    ]);
   });
 });

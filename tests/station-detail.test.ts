@@ -1,9 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { describeStation, formatStationDetailFields, formatStationRowLabel, stationsFromRows } from '../src/data/stations';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describeStation, formatStationDetailFields, formatStationRowLabel, loadStations, STATION_FETCH_TIMEOUT_MS, stationsFromRows } from '../src/data/stations';
 import { LANGS } from '../src/i18n';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -108,5 +112,40 @@ describe('ground station details', () => {
     expect(parsed[1].altM).toBeNull();
     expect(parsed[2].altM).toBeNull();
     expect(parsed[3].altM).toBeNull();
+  });
+
+  it('bounds live SatNOGS fetch below the 15s server proxy timeout and falls back to bundled stations on abort', async () => {
+    expect(STATION_FETCH_TIMEOUT_MS).toBeGreaterThan(0);
+    expect(STATION_FETCH_TIMEOUT_MS).toBeLessThan(15_000);
+
+    const seenSignals: (AbortSignal | undefined)[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith('/api/satnogs/')) {
+        seenSignals.push(init?.signal ?? undefined);
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(init.signal?.reason ?? new DOMException('Timed out', 'TimeoutError'));
+          });
+        });
+      }
+      if (url === '/data/stations.json') {
+        return new Response(JSON.stringify({
+          source: 'SatNOGS Network',
+          url: 'https://network.satnogs.org/api/stations/?format=json',
+          retrieved: '2026-12-01T00:00:00Z',
+          stations: [[1, 'Fallback Station', 38.01697, 23.7314, 100, 'Online']],
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    }));
+
+    const loaded = await loadStations(25);
+    expect(seenSignals).toHaveLength(1);
+    expect(seenSignals[0]?.aborted).toBe(true);
+    expect(loaded.origin).toBe('bundled');
+    expect(loaded.stations).toHaveLength(1);
+    expect(loaded.stations[0].name).toBe('Fallback Station');
+    expect(loaded.error).toMatch(/Live SatNOGS fetch failed:/);
   });
 });
