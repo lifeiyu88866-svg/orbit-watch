@@ -3,6 +3,7 @@ import { meanElements, periodMinutes } from '../src/orbit/metrics';
 import { decayRisk } from '../src/orbit/metrics';
 import { asNumber } from '../src/orbit/metrics';
 import { propagateState, sampleOrbit, satrecFromOmm } from '../src/orbit/propagate';
+import { gstime } from '../src/orbit/sgp4';
 import { loadBundledEntries } from './helpers';
 
 const entries = loadBundledEntries();
@@ -61,6 +62,15 @@ describe('ISS propagation from the bundled CelesTrak snapshot', () => {
     const elapsed = performance.now() - started;
     expect(ok).toBeGreaterThan(entries.length * 0.9);
     expect(elapsed).toBeLessThan(4000);
+  });
+
+  it('matches bit-for-bit when passed a precomputed gmst', () => {
+    if (!iss) throw new Error('missing ISS');
+    const epoch = new Date(iss.epochMs);
+    const gmst = gstime(epoch);
+    const direct = propagateState(satrecFromOmm(iss.omm), epoch);
+    const cached = propagateState(satrecFromOmm(iss.omm), epoch, gmst);
+    expect(cached).toEqual(direct);
   });
 });
 

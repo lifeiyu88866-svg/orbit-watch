@@ -115,3 +115,15 @@ export function footprintRing(latDeg: number, lonDeg: number, altKm: number, seg
   const arcKm = MEAN_RADIUS_KM * rho;
   return groundCircle(latDeg, lonDeg, arcKm, segments);
 }
+
+export function finiteNum(raw: unknown, maxAbs = Infinity): number | null {
+  if (raw === null || raw === '' || typeof raw === 'boolean') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && Math.abs(n) <= maxAbs ? n : null;
+}
+
+export function finiteLatLon(rawLat: unknown, rawLon: unknown): [number, number] | null {
+  const lat = finiteNum(rawLat, 90);
+  const lon = finiteNum(rawLon, 180);
+  return lat !== null && lon !== null ? [lat, lon] : null;
+}

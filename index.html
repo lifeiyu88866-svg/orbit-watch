@@ -4,12 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>全球太空态势中心 · ORBIT WATCH 2.5</title>
+    <meta name="description" content="3D satellite tracking with SGP4 propagation of CelesTrak orbital elements, solar system atlas, and tonight's sky guide." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#041018" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="apple-touch-icon" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
   </head>
   <body>
     <div id="app">
@@ -18,49 +19,71 @@
           <div class="wordmark">全球太空态势中心</div>
           <div class="sub" data-i18n="subtitle">ORBIT WATCH 2.5 · SGP4 · CELESTRAK</div>
         </div>
+        <select id="lang-select" class="ghost" aria-label="Language">
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+          <option value="ru">Русский</option>
+          <option value="es">Español</option>
+          <option value="pt">Português</option>
+          <option value="fr">Français</option>
+        </select>
         <button id="status-pill" class="pill warn" type="button">LOADING</button>
-        <button id="ip-info" class="pill" type="button" title="IP">IP …</button>
-        <span id="wall-clock" class="pill num" title="Local / UTC">--:--:--</span>
-        <span id="kp-info" class="pill num" title="Planetary K index (NOAA)">Kp …</span>
-        <span id="fps" class="pill num" title="FPS">-- FPS</span>
         <div class="top-actions">
-          <button id="refresh" class="ghost" type="button" data-i18n="refresh">Refresh elements</button>
-          <select id="lang-select" class="ghost" aria-label="Language">
-            <option value="zh">中文</option>
-            <option value="en">English</option>
-            <option value="ja">日本語</option>
-            <option value="ko">한국어</option>
-            <option value="ru">Русский</option>
-            <option value="es">Español</option>
-            <option value="pt">Português</option>
-            <option value="fr">Français</option>
-          </select>
-          <button id="console-btn" class="ghost" type="button" data-i18n="console">Console</button>
-          <button id="quality-toggle" class="ghost" type="button">4K</button>
-          <button id="theme-toggle" class="ghost" type="button" data-i18n="themeGlass">Glass</button>
-          <button id="fullscreen" class="ghost" type="button" data-i18n="fullscreen">Fullscreen</button>
+          <button id="refresh" class="ghost" type="button"><span data-i18n="refresh">Refresh elements</span><span data-i18n="refreshShort"></span></button>
+          <button id="console-btn" class="ghost" type="button" data-i18n="console" aria-expanded="false" aria-controls="console-panel">Console</button>
+          <details id="top-more">
+            <summary class="ghost" data-i18n="more">More</summary>
+            <div id="top-panel">
+              <div id="display-actions">
+                <button id="quality-toggle" class="ghost" type="button" aria-pressed="false">4K</button>
+                <button id="theme-toggle" class="ghost" type="button" data-i18n="themeGlass">Glass</button>
+                <button id="fullscreen" class="ghost" type="button" data-i18n="fullscreen">Fullscreen</button>
+              </div>
+              <button id="ip-info" class="pill" type="button" title="IP">IP …</button>
+              <span id="wall-clock" class="pill num" title="Local / UTC">--:--:--</span>
+              <span id="kp-info" class="pill num" title="Planetary K index (NOAA)">Kp …</span>
+              <span id="fps" class="pill num" title="FPS">-- FPS</span>
+            </div>
+          </details>
         </div>
       </header>
+      <div id="layer-bar">
       <nav id="layers" aria-label="Data layers">
         <span class="layers-title">图层</span>
-        <button type="button" data-layer="labels" class="layer-btn active">地名标注 B</button>
-        <button type="button" data-layer="radar" class="layer-btn">天气雷达 V</button>
-        <button type="button" data-layer="quakes" class="layer-btn">地震 E</button>
-        <button type="button" data-layer="flights" class="layer-btn">航班 J</button>
-        <button type="button" data-layer="aurora" class="layer-btn">极光 U</button>
-        <button type="button" data-layer="clouds" class="layer-btn active">云层 C</button>
-        <button type="button" data-layer="stars" class="layer-btn active">星空 S</button>
-        <button type="button" data-layer="graticule" class="layer-btn active">经纬网 G</button>
+        <button type="button" data-layer="labels" data-en="Labels B" class="layer-btn active">地名标注 B</button>
+        <button type="button" data-layer="radar" aria-controls="radar-note" data-en="Radar V" class="layer-btn">天气雷达 V</button>
+        <button type="button" data-layer="quakes" aria-describedby="quakes-note" data-en="Quakes E" class="layer-btn">地震 E</button>
+        <button type="button" data-layer="flights" aria-describedby="flights-note" data-en="Flights J" class="layer-btn">航班 J</button>
+        <button type="button" data-layer="aurora" aria-describedby="aurora-note" data-en="Aurora U" class="layer-btn">极光 U</button>
+        <button type="button" data-layer="clouds" data-en="Clouds C" class="layer-btn active">云层 C</button>
+        <button type="button" data-layer="stars" data-en="Stars S" class="layer-btn active">星空 S</button>
+        <button type="button" data-layer="graticule" data-en="Grid G" class="layer-btn active">经纬网 G</button>
       </nav>
+      <div id="feed-notes">
+        <div id="quakes-note" role="status" hidden></div>
+        <div id="flights-note" role="status" hidden></div>
+        <div id="aurora-note" role="status" hidden></div>
+      </div>
+      <div id="radar-note" hidden>
+        <div>
+          <strong id="radar-status" role="status"></strong>
+          <span id="radar-key"></span>
+          <a id="radar-credit" href="https://www.rainviewer.com/" target="_blank" rel="noopener noreferrer"></a>
+        </div>
+        <button id="radar-retry" type="button" class="ghost" hidden></button>
+      </div>
+      </div>
 
       <aside id="left">
         <div class="search-row">
-          <input id="search" type="search" data-i18n-placeholder="searchPh" placeholder="Search name or NORAD" autocomplete="off" />
+          <input id="search" type="search" data-i18n-placeholder="searchPh" placeholder="Search name or NORAD" aria-label="Search name or NORAD" autocomplete="off" />
           <button id="search-remote" class="ghost" type="button" data-i18n="searchRemote">Search CelesTrak</button>
         </div>
         <div class="range-row">
-          <label><span data-i18n="altRange">Alt km</span> <input id="alt-min" type="number" min="0" placeholder="min" />–<input id="alt-max" type="number" min="0" placeholder="max" /></label>
-          <label><span data-i18n="incRange">Inc °</span> <input id="inc-min" type="number" min="0" max="180" placeholder="min" />–<input id="inc-max" type="number" min="0" max="180" placeholder="max" /></label>
+          <label><span data-i18n="altRange">Alt km</span> <input id="alt-min" type="number" min="0" placeholder="min" aria-label="Alt km min" />–<input id="alt-max" type="number" min="0" placeholder="max" aria-label="Alt km max" /></label>
+          <label><span data-i18n="incRange">Inc °</span> <input id="inc-min" type="number" min="0" max="180" placeholder="min" aria-label="Inc ° min" />–<input id="inc-max" type="number" min="0" max="180" placeholder="max" aria-label="Inc ° max" /></label>
         </div>
         <div id="groups" class="groups"></div>
         <label class="watch-row"><span data-i18n="sortBy">Sort</span>
@@ -95,7 +118,7 @@
           </div>
         </div>
         <div class="load-row">
-          <select id="add-group">
+          <select id="add-group" aria-label="Load group">
             <option value="">Load group…</option>
           </select>
         </div>
@@ -106,30 +129,61 @@
         <canvas id="globe"></canvas>
         <canvas id="distro" hidden></canvas>
         <div id="labels"></div>
-        <div id="view-bar">
-          <button id="view-globe" class="ghost on" type="button" data-i18n="viewGlobe">Globe</button>
-          <button id="view-distro" class="ghost" type="button" data-i18n="viewDistro">Distribution</button>
-          <button id="view-density" class="ghost" type="button" data-i18n="density">Density</button>
-          <button id="view-track" class="ghost" type="button" data-i18n="groundTrack">Ground track</button>
-          <button id="toggle-starlink" class="ghost" type="button" data-i18n="starlink">Starlink</button>
-          <button id="toggle-stations" class="ghost" type="button" data-i18n="stations">Stations</button>
+        <div id="view-strip">
+          <button id="view-prev" type="button" aria-controls="view-bar" hidden></button>
+          <div id="view-bar">
+            <button id="tonight-open" class="ghost tonight-open" type="button" aria-haspopup="dialog" aria-controls="tonight-dialog">Tonight’s sky</button>
+            <button id="observe-shortcut" class="ghost" type="button" aria-haspopup="dialog" aria-controls="observe-dialog">Observing list</button>
+            <button id="view-globe" class="ghost on" type="button" data-i18n="viewGlobe" aria-pressed="true">Globe</button>
+            <button id="surface-open" class="ghost surface-open" type="button" aria-haspopup="dialog" aria-controls="surface-dialog">Street imagery</button>
+            <button id="solar-open" class="ghost solar-open" type="button" aria-haspopup="dialog" aria-controls="solar-dialog">Solar system</button>
+            <button id="view-distro" class="ghost" type="button" data-i18n="viewDistro" aria-pressed="false">Distribution</button>
+            <button id="view-density" class="ghost" type="button" data-i18n="density" aria-pressed="false">Density</button>
+            <button id="view-track" class="ghost" type="button" data-i18n="groundTrack" aria-pressed="false">Ground track</button>
+            <button id="toggle-starlink" class="ghost" type="button" data-i18n="starlink" aria-pressed="false">Starlink</button>
+            <button id="toggle-stations" class="ghost" type="button" data-i18n="stations" aria-pressed="false">Stations</button>
+          </div>
+          <button id="view-next" type="button" aria-controls="view-bar" hidden></button>
         </div>
+        <button id="models-open" type="button" aria-haspopup="dialog" aria-controls="models-dialog">3D model gallery</button>
+        <button id="lunar-open" class="ghost" type="button" aria-controls="lunar-panel" aria-pressed="false">Earth–Moon</button>
+        <section id="lunar-panel" aria-labelledby="lunar-title" hidden>
+          <div class="lunar-head">
+            <h2 id="lunar-title">Earth–Moon system</h2>
+            <button id="lunar-sites" class="ghost" type="button" aria-controls="lunar-guide" aria-expanded="false" hidden></button>
+            <button id="lunar-exit" class="ghost" type="button">Return to globe</button>
+          </div>
+          <div id="lunar-guide" hidden>
+            <div id="lunar-missions" role="group" aria-labelledby="lunar-title"></div>
+            <output id="lunar-location"></output>
+            <small id="lunar-source"></small>
+          </div>
+          <p id="lunar-readout"></p>
+          <div class="lunar-actions">
+            <button id="lunar-pair" class="ghost" type="button" aria-pressed="true">True scale</button>
+            <button id="lunar-orbit" class="ghost" type="button" aria-pressed="false">Whole orbit</button>
+            <button id="lunar-moon" class="ghost" type="button" aria-pressed="false">Moon close-up</button>
+            <button id="lunar-earlier" class="ghost" type="button" aria-label="Back one day">−1d</button>
+            <button id="lunar-later" class="ghost" type="button" aria-label="Forward one day">+1d</button>
+          </div>
+          <p id="lunar-note"></p>
+        </section>
         <div id="layer-note" class="note"></div>
         <div id="console-panel" class="console-panel" hidden>
           <div class="station-card-head">
             <h3 data-i18n="console">Console</h3>
-            <button id="console-close" type="button">Close</button>
+            <button id="console-close" type="button" data-i18n="close">Close</button>
           </div>
           <div id="console-options"></div>
         </div>
         <div id="station-card" class="station-card" hidden>
           <div class="station-card-head">
             <h3 id="station-title">Station</h3>
-            <button id="station-close" type="button">Close</button>
+            <button id="station-close" type="button" aria-label="Close">Close</button>
           </div>
           <dl id="station-body"></dl>
           <p id="station-source" class="note"></p>
-          <input id="station-filter" type="search" placeholder="Find a station" />
+          <input id="station-filter" type="search" placeholder="Find a station" aria-label="Find a station" />
           <div id="station-results"></div>
         </div>
         <div id="hud">
@@ -176,8 +230,9 @@
         </div>
         <section id="module-passes" class="passes">
           <h2 data-i18n="passTitle">Pass prediction</h2>
+          <button id="tonight-current" class="ghost tonight-open" type="button" aria-haspopup="dialog" aria-controls="tonight-dialog">Tonight for this satellite</button>
           <div class="city-box">
-            <input id="city-input" type="text" data-i18n-placeholder="cityPh" placeholder="City, e.g. 北京 / Shanghai / Singapore" autocomplete="off" />
+            <input id="city-input" type="text" data-i18n-placeholder="cityPh" placeholder="City, e.g. 北京 / Shanghai / Singapore" aria-label="City, e.g. 北京 / Shanghai / Singapore" autocomplete="off" />
             <button id="city-go" type="button" data-i18n="resolve">Resolve</button>
             <ul id="city-suggest" hidden></ul>
           </div>
@@ -208,12 +263,13 @@
             </label>
           </div>
           <div class="coord-row">
-            <input id="coord-lat" type="number" step="0.0001" placeholder="lat" />
-            <input id="coord-lon" type="number" step="0.0001" placeholder="lon" />
-            <input id="coord-h" type="number" step="1" value="0" placeholder="m" />
+            <input id="coord-lat" type="number" required min="-90" max="90" step="0.0001" placeholder="lat" />
+            <input id="coord-lon" type="number" required min="-180" max="180" step="0.0001" placeholder="lon" />
+            <input id="coord-h" type="number" step="1" value="0" placeholder="m" aria-label="Height m" />
             <button id="coord-go" class="ghost" type="button" data-i18n="useCoords">Use coordinates</button>
             <button id="geo-go" class="ghost" type="button" data-i18n="useLocation">Use my location</button>
           </div>
+          <div id="coord-error" role="alert"></div>
           <div class="pass-actions">
             <button id="focus-city" class="ghost" type="button" data-i18n="focusCity">Focus city</button>
             <button id="pass-ics" class="ghost" type="button" data-i18n="exportIcs">Export .ics</button>
@@ -306,8 +362,8 @@
         <button id="now" type="button" data-i18n="now">Now</button>
         <button id="share" type="button" data-i18n="share">Copy link</button>
         <button id="snapshot" type="button" data-i18n="snapshot">Save PNG</button>
-        <button id="help-btn" type="button" aria-label="keyboard shortcuts">?</button>
-        <label class="spin"><input id="auto-rotate" type="checkbox" /> <span data-i18n="autoRotate">Auto-rotate view</span></label>
+        <button id="help-btn" type="button" aria-label="keyboard shortcuts" aria-expanded="false" aria-controls="help-overlay">?</button>
+        <label class="spin"><input id="auto-rotate" type="checkbox" autocomplete="off" aria-keyshortcuts="O" /> <span data-i18n="autoRotate">Auto-rotate view</span></label>
         <div class="clock">
           <div id="clock" class="num">—</div>
           <div id="clock-mode">—</div>
@@ -338,6 +394,412 @@
           <button id="help-close" type="button" data-i18n="close">Close</button>
         </div>
       </div>
+      <dialog id="tonight-dialog" aria-labelledby="tonight-title" aria-describedby="tonight-intro">
+        <header class="tonight-head">
+          <div><p class="tonight-kicker">ORBIT WATCH / FIELD GUIDE</p><h2 id="tonight-title">Tonight’s sky</h2></div>
+          <div class="tonight-header-actions">
+            <button id="observe-open" class="ghost" type="button" aria-haspopup="dialog" aria-controls="observe-dialog">Observing list</button>
+            <button id="tonight-close" class="ghost" type="button" aria-label="Close" autofocus>×</button>
+          </div>
+        </header>
+        <p id="tonight-intro"></p>
+        <div class="tonight-pickers">
+          <form id="tonight-form">
+            <label id="tonight-city-label" for="tonight-city">Observing city</label>
+            <div class="tonight-input">
+              <input id="tonight-city" type="search" maxlength="120" required autocomplete="off">
+              <button id="tonight-search" class="ghost" type="submit">Find city</button>
+            </div>
+            <div id="tonight-cities" class="tonight-chips"></div>
+            <div id="tonight-choices" class="tonight-choices" aria-live="polite"></div>
+          </form>
+          <form id="tonight-target-form">
+            <label id="tonight-target-label" for="tonight-target-query">Satellite</label>
+            <div class="tonight-input">
+              <input id="tonight-target-query" type="search" maxlength="64" required autocomplete="off">
+              <button id="tonight-target-search" class="ghost" type="submit">Find satellite</button>
+            </div>
+            <div id="tonight-targets" class="tonight-chips"></div>
+            <div id="tonight-target-choices" class="tonight-choices" aria-live="polite"></div>
+          </form>
+        </div>
+        <div class="tonight-controls">
+          <label><input id="tonight-visible" type="checkbox" checked> <span id="tonight-visible-label">Good lighting only</span></label>
+          <label><span id="tonight-sort-label">Sort</span> <select id="tonight-order"><option value="earliest">Earliest first</option><option value="highest">Highest first</option><option value="cloud" disabled>Least cloud first</option></select></label>
+        </div>
+        <div id="tonight-weather" class="tonight-weather">
+          <button id="tonight-cloud-go" class="ghost" type="button" disabled>Check cloud forecast</button>
+          <div><p id="tonight-cloud-status" role="status"></p><a id="tonight-cloud-source" target="_blank" rel="noopener noreferrer">Open-Meteo</a></div>
+        </div>
+        <p id="tonight-place"></p>
+        <p id="tonight-status" role="status"></p>
+        <section id="tonight-results" aria-label="Predicted passes"></section>
+        <p id="tonight-note"></p>
+      </dialog>
+      <dialog id="observe-dialog" aria-labelledby="observe-title" aria-describedby="observe-intro">
+        <header class="observe-head">
+          <div><p class="tonight-kicker">ORBIT WATCH / OBSERVING LIST</p><h2 id="observe-title">Observing list</h2></div>
+          <button id="observe-close" class="ghost" type="button" aria-label="Return to passes" autofocus>×</button>
+        </header>
+        <p id="observe-intro"></p>
+        <p id="observe-status" role="status"></p>
+        <section aria-labelledby="observe-future-title">
+          <h3 id="observe-future-title"></h3>
+          <div id="observe-future" class="observe-results"></div>
+        </section>
+        <section id="observe-past-group" aria-labelledby="observe-past-title">
+          <h3 id="observe-past-title"></h3>
+          <div id="observe-past" class="observe-results"></div>
+        </section>
+      </dialog>
+      <dialog id="field-dialog" aria-labelledby="field-title" aria-describedby="field-disclaimer">
+        <header class="field-head">
+          <div><p class="field-kicker">ORBIT WATCH / FIELD MODE</p><h2 id="field-title">Field guide</h2></div>
+          <button id="field-close" class="ghost" type="button" aria-label="Return to passes" autofocus>×</button>
+        </header>
+        <p id="field-subtitle"></p>
+        <p id="field-plan-notice" hidden></p>
+        <div id="field-toolbar" class="field-toolbar">
+          <button id="field-clock" class="ghost" type="button" aria-pressed="true">Follow now</button>
+          <button id="field-rehearsal" class="ghost" type="button" aria-pressed="false">Rehearse</button>
+          <button id="field-night" class="ghost" type="button" aria-pressed="false">Dim night view</button>
+          <button id="field-offline" class="ghost" type="button" aria-haspopup="dialog" aria-controls="offline-card-dialog">Offline card</button>
+        </div>
+        <div id="field-status-panel">
+          <time id="field-time"></time><strong id="field-count"></strong>
+        </div>
+        <p id="field-phase" role="status"></p>
+        <div id="field-bearing-panel" class="field-bearing-panel">
+          <div><span id="field-bearing-label">Direction</span><strong id="field-bearing">—</strong></div>
+          <div><span id="field-elevation-label">Elevation</span><strong id="field-elevation">—</strong></div>
+          <p id="field-instruction"></p>
+          <p id="field-lighting"></p>
+          <p id="field-cloud" hidden></p>
+        </div>
+        <p id="field-stale" hidden></p>
+        <div id="field-rehearsal-controls" hidden>
+          <button id="field-play" class="ghost" type="button">Play 60×</button>
+          <input id="field-seek" type="range" min="0" max="1" step="1" value="0" aria-label="Rehearsal timeline">
+        </div>
+        <div id="field-map"></div>
+        <details id="field-manual">
+          <summary id="field-manual-label">If you know which way you face</summary>
+          <p id="field-manual-note"></p>
+          <div class="field-heading-buttons">
+            <button class="ghost" type="button" data-heading="0" aria-pressed="false">N</button>
+            <button class="ghost" type="button" data-heading="90" aria-pressed="false">E</button>
+            <button class="ghost" type="button" data-heading="180" aria-pressed="false">S</button>
+            <button class="ghost" type="button" data-heading="270" aria-pressed="false">W</button>
+            <button id="field-manual-reset" class="ghost" type="button">Clear</button>
+          </div>
+        </details>
+        <p id="field-disclaimer"></p>
+      </dialog>
+      <dialog id="offline-card-dialog" aria-labelledby="offline-card-title" aria-describedby="offline-card-intro">
+        <header class="offline-card-head">
+          <div><p>ORBIT WATCH / OFFLINE CARD</p><h2 id="offline-card-title">Offline observing card</h2></div>
+          <button id="offline-card-close" class="ghost" type="button" aria-label="Return" autofocus>×</button>
+        </header>
+        <p id="offline-card-intro"></p>
+        <div class="offline-card-actions">
+          <button class="ghost" id="offline-card-theme" type="button" aria-pressed="false">Palette</button>
+          <button class="ghost" id="offline-card-share" type="button" hidden>Share or save image</button>
+          <a class="ghost" id="offline-card-download" hidden>Download PNG</a>
+        </div>
+        <p id="offline-card-status" role="status"></p>
+        <img id="offline-card-preview" width="1080" height="1440" alt="" hidden>
+      </dialog>
+      <dialog id="solar-dialog" aria-labelledby="solar-title" aria-describedby="solar-caption">
+        <header class="solar-head">
+          <div><p class="solar-eyebrow">ORBIT WATCH <span> / </span> SOLAR ATLAS</p>
+            <h2 id="solar-title">Solar system</h2><p id="solar-subtitle">The Sun and eight planets</p></div>
+          <button id="solar-close" class="ghost solar-close" type="button" aria-label="Close solar system" autofocus>×</button>
+        </header>
+        <div class="solar-bar">
+          <button id="solar-orbit" class="ghost" type="button" aria-pressed="true">Orbit overview</button>
+          <button id="solar-inspect" class="ghost" type="button" aria-pressed="false">Close-up</button>
+          <label id="solar-scale-label"><select id="solar-scale" class="ghost" aria-label="Orbit scale">
+            <option value="compact">Easy-to-read spacing</option><option value="distance">Linear distance (AU)</option>
+          </select></label>
+          <button id="solar-top-view" class="ghost" type="button">Top view</button>
+          <button id="solar-reset-view" class="ghost" type="button">Reset view</button>
+          <button id="solar-cosmic" class="ghost" type="button" aria-pressed="false" aria-controls="solar-cosmic-panel">Cosmic scale</button>
+          <label id="solar-stars-control" hidden><input id="solar-stars" type="checkbox" checked /><span id="solar-stars-label"></span></label>
+          <div id="solar-filter">
+            <input id="solar-query" type="text" role="searchbox" inputmode="search" autocomplete="off" spellcheck="false">
+            <button id="solar-clear" class="ghost" type="button" hidden></button>
+          </div>
+          <button id="solar-copy" class="ghost" type="button" hidden>Copy view link</button>
+          <span id="solar-export" hidden>
+            <button id="solar-png" class="ghost" type="button">Save PNG</button>
+            <label><input type="checkbox" id="solar-transparent" /><span id="solar-transparent-label">Transparent background</span></label>
+          </span>
+        </div>
+        <div id="solar-copy-status" role="status"></div>
+        <input id="solar-link" type="text" readonly hidden aria-describedby="solar-copy-status" />
+        <div id="solar-empty" role="status"></div>
+        <section id="solar-cosmic-panel" hidden></section>
+        <div id="solar-bodies" class="solar-bodies" role="group" aria-label="Solar system bodies"></div>
+        <div id="solar-belt" role="group" hidden>
+          <label><input id="solar-dust" type="checkbox" checked /><span id="solar-belt-label"></span></label>
+        </div>
+        <div id="solar-spectrum" class="solar-spectrum" role="group" hidden></div>
+        <div id="solar-replay-panel" class="solar-replay-panel" hidden>
+          <button id="solar-replay-toggle" class="ghost" type="button">Flare replay</button>
+          <button id="solar-replay-focus" class="ghost" type="button">Focus on flare</button>
+          <div id="solar-play-controls" class="solar-play-controls" hidden>
+            <button id="solar-play" class="ghost" type="button">Play</button>
+            <input id="solar-seek" type="range" min="0" max="314" step="1" value="0" aria-label="Flare timeline">
+            <output id="solar-replay-time" for="solar-seek" aria-live="off"></output>
+          </div>
+        </div>
+        <div class="solar-grid">
+          <canvas id="solar-sky" aria-hidden="true" hidden></canvas>
+          <div id="solar-viewport" class="solar-viewport" data-view="orbit">
+            <div id="solar-labels" aria-hidden="true"></div>
+            <div id="solar-observation" class="solar-observation" hidden>
+              <div id="solar-observation-image"></div>
+              <p id="solar-observation-status" role="status"></p>
+            </div>
+            <span id="solar-mode-note" aria-hidden="true"></span>
+            <div id="solar-mola-key" hidden>
+              <span id="solar-datum"></span>
+              <div><span>−9</span><span>−4</span><span>0</span><span>4</span><span>10</span><span>22</span></div>
+            </div>
+            <span id="solar-camera-keys" aria-hidden="true"></span>
+            <div id="solar-zoom" hidden>
+              <button id="solar-zoom-out" class="ghost" type="button" aria-label="Zoom out">−</button>
+              <button id="solar-zoom-in" class="ghost" type="button" aria-label="Zoom in">+</button>
+            </div>
+            <strong id="solar-focus-name"></strong>
+            <button id="solar-focus" class="ghost" type="button" hidden></button>
+            <div id="solar-context" role="status"></div>
+          </div>
+          <aside class="solar-sheet">
+            <div class="solar-heading">
+              <h3 id="solar-selected"></h3>
+              <button id="solar-occator" class="ghost" type="button" aria-controls="solar-observation" hidden></button>
+              <button id="solar-facula" class="ghost" type="button" aria-controls="solar-observation" hidden></button>
+              <button id="solar-octavia" class="ghost" type="button" aria-controls="solar-observation" hidden></button>
+              <button id="solar-mola" class="ghost" type="button" aria-controls="solar-mola-key" hidden></button>
+              <button id="solar-ushas" class="ghost" type="button" aria-controls="solar-observation" hidden></button>
+              <button id="solar-hollows" class="ghost" type="button" aria-controls="solar-observation" hidden></button>
+              <button id="solar-hirise" class="ghost" type="button" aria-controls="solar-observation" hidden></button>
+              <button id="solar-hirise-wide" class="ghost" type="button" aria-controls="solar-observation" hidden></button>
+              <button id="solar-miranda-surface" class="ghost" type="button" hidden></button>
+              <button id="solar-triton-surface" class="ghost" type="button" hidden></button>
+              <button id="solar-jupiter-back" class="ghost" type="button" hidden></button>
+            </div>
+            <div id="solar-moons" role="group" aria-labelledby="solar-moons-title" hidden>
+              <span id="solar-moons-title"></span>
+              <button id="solar-io-surface" type="button" class="ghost"></button>
+              <button id="solar-europa-direct" type="button" class="ghost"></button>
+              <button id="solar-ganymede-surface" type="button" class="ghost"></button>
+              <button id="solar-callisto-surface" type="button" class="ghost"></button>
+            </div>
+            <div id="solar-recovery" hidden>
+              <span id="solar-issue" role="status"></span>
+              <button id="solar-retry" class="ghost" type="button" aria-describedby="solar-issue">Retry details</button>
+            </div>
+            <p id="solar-description"></p>
+            <button id="solar-image-copy" type="button" class="ghost" hidden></button>
+            <div id="solar-image-status" role="status"></div>
+            <textarea id="solar-image-text" class="ghost" rows="5" readonly hidden aria-describedby="solar-image-status"></textarea>
+            <div id="solar-observation-details" class="solar-observation-details" hidden>
+              <strong id="solar-observation-instrument"></strong>
+              <span id="solar-observation-date"></span>
+              <a id="solar-observation-credit" target="_blank" rel="noopener noreferrer">NASA/SDO</a>
+            </div>
+            <dl id="solar-metrics" class="solar-metrics">
+              <div><dt id="solar-diameter-title">Equatorial diameter</dt><dd id="solar-diameter"></dd></div>
+              <div><dt id="solar-distance-title">Distance from Sun</dt><dd id="solar-distance"></dd></div>
+              <div><dt id="solar-period-title">Orbital period</dt><dd id="solar-period"></dd></div>
+            </dl>
+            <details id="solar-compare" hidden>
+              <summary id="solar-compare-title"></summary>
+              <svg viewBox="0 0 200 80" aria-hidden="true">
+                <circle id="solar-body-disc" cx="50" cy="40"/>
+                <circle id="solar-earth-disc" cx="150" cy="40"/>
+              </svg>
+              <div>
+                <span><span id="solar-compare-body"></span> <strong id="solar-ratio"></strong></span>
+                <span><span id="solar-compare-earth"></span> <strong>1×</strong></span>
+              </div>
+              <p id="solar-compare-scale"></p>
+            </details>
+            <small id="solar-epoch" hidden></small>
+            <label class="solar-phase" id="solar-phase-field" hidden>
+              <span id="solar-phase-label">Lighting angle</span><output id="solar-phase-value" for="solar-phase"></output>
+              <input id="solar-phase" type="range" min="15" max="160" step="1" aria-labelledby="solar-phase-label">
+            </label>
+            <div id="solar-terrain-field" class="solar-terrain" hidden>
+              <label for="solar-terrain" id="solar-terrain-label">Terrain relief</label>
+              <select id="solar-terrain" class="ghost" aria-describedby="solar-terrain-source">
+                <option value="0">Off</option>
+                <option value="1">Actual height (1×)</option>
+                <option value="4" selected>Enhanced relief (4×)</option>
+              </select>
+              <small id="solar-terrain-source"></small>
+            </div>
+            <div id="solar-landmarks" role="group" hidden></div>
+            <button id="solar-earth-moon" class="ghost" type="button">Open Earth–Moon</button>
+          </aside>
+        </div>
+        <p id="solar-caption" class="solar-caption"></p>
+        <details class="solar-inset" id="solar-charon" hidden>
+          <summary id="solar-charon-title"></summary>
+          <button id="solar-charon-surface" class="ghost" type="button" hidden></button>
+          <div class="solar-inset-body" id="solar-charon-panel" hidden>
+            <svg viewBox="-128 -122 256 238" role="img" aria-labelledby="solar-charon-title" aria-describedby="solar-charon-angle solar-charon-plane">
+              <circle cx="-115" cy="-107" r="5" fill="#ffb998"/>
+              <text id="solar-charon-primary" x="-105" y="-102"></text>
+              <path fill="#fff" d="M-55 -112l5 5-5 5-5-5Z"/>
+              <text id="solar-charon-center" x="-45" y="-102"></text>
+              <circle cx="56" cy="-107" r="4" fill="#7ce8ef"/>
+              <text id="solar-charon-moon" x="65" y="-102"></text>
+              <circle id="solar-pluto-track" fill="none" stroke="#bd856e"/>
+              <circle id="solar-charon-track" fill="none" stroke="#5098af" stroke-width="1.5"/>
+              <g id="solar-charon-pair">
+                <line id="solar-charon-line" stroke="#abcadd" stroke-dasharray="4 3"/>
+                <circle id="solar-pluto-dot" r="7" fill="#ffb998"/>
+                <circle id="solar-charon-dot" r="5" fill="#7ce8ef"/>
+              </g>
+              <path fill="#fff" d="M0 -2.5L2.5 0 0 2.5-2.5 0Z"/>
+              <path fill="none" stroke="#aac5db" d="M-116 92v6m0 -3h25m0 -3v6"/>
+              <text x="-116" y="111">5,000 km</text>
+            </svg>
+            <div>
+              <span id="solar-charon-distance"></span>
+              <strong id="solar-charon-km"></strong>
+              <span id="solar-charon-angle"></span>
+              <p id="solar-charon-plane"></p>
+            </div>
+          </div>
+          <small id="solar-charon-range"></small>
+        </details>
+        <details class="solar-inset" id="solar-europa" hidden>
+          <summary id="solar-europa-title"></summary>
+          <button id="solar-europa-surface" class="ghost" type="button" hidden></button>
+          <div class="solar-inset-body" id="solar-europa-panel">
+            <svg viewBox="-134 -108 268 216" role="img" aria-labelledby="solar-europa-title" aria-describedby="solar-europa-plane solar-europa-xyz">
+              <path stroke="#334e64" stroke-dasharray="3 4" d="M-105 0H105 M0 -92V92"/>
+              <text x="109" y="4">+X</text><text x="6" y="-92">+Y</text>
+              <path stroke="#aac5db" fill="none" d="M-123 82v5m0 -2.5h25m0 -2.5v5"/>
+              <text x="-124" y="101">200,000 km</text>
+              <polyline id="solar-europa-path" stroke="#6cd9d5" fill="none" stroke-width="1.6"/>
+              <line id="solar-europa-ray" stroke="#94bebf" stroke-dasharray="4 3"/>
+              <circle r="13" fill="#efb585" stroke="#ffdaaf"/>
+              <circle cx="-119" cy="-94" r="4" fill="#efb585"/>
+              <text id="solar-europa-planet" x="-110" y="-90"></text>
+              <circle cx="72" cy="95" r="4" fill="#9bfaf0"/>
+              <text id="solar-europa-moon" x="81" y="99"></text>
+              <g id="solar-europa-marker">
+                <circle r="10" stroke="#9bfaf0" fill="#12323f"/>
+                <circle r="5" fill="#9bfaf0"/>
+              </g>
+            </svg>
+            <div>
+              <span id="solar-europa-distance"></span>
+              <strong id="solar-europa-km"></strong>
+              <div id="solar-europa-xyz">
+                <span id="solar-europa-x"></span>
+                <span id="solar-europa-y"></span>
+                <span id="solar-europa-z"></span>
+              </div>
+              <p id="solar-europa-plane"></p>
+              <span id="solar-europa-facts"></span>
+            </div>
+          </div>
+          <small id="solar-europa-range"></small>
+        </details>
+        <div class="solar-time">
+          <time id="solar-time"></time>
+          <div>
+            <button id="solar-month-back" class="ghost" type="button" aria-label="Back 30 days">−30d</button>
+            <button id="solar-day-back" class="ghost" type="button" aria-label="Back one day">−1d</button>
+            <button id="solar-now" class="ghost" type="button">Back to now</button>
+            <button id="solar-day-forward" class="ghost" type="button" aria-label="Forward one day">+1d</button>
+            <button id="solar-month-forward" class="ghost" type="button" aria-label="Forward 30 days">+30d</button>
+            <button id="solar-jump" class="ghost" type="button" aria-expanded="false" aria-controls="solar-jump-form">Jump to UTC</button>
+          </div>
+          <form id="solar-jump-form" aria-labelledby="solar-jump" hidden novalidate>
+            <label><span id="solar-date-label">UTC date</span>
+              <input id="solar-date" type="date" required min="1957-01-01" max="2100-12-31" aria-describedby="solar-jump-error" />
+            </label>
+            <label><span id="solar-clock-label">UTC time</span>
+              <input id="solar-clock" type="time" step="1" required aria-describedby="solar-jump-error" />
+            </label>
+            <div>
+              <button id="solar-apply" class="ghost" type="submit">Apply</button>
+              <button id="solar-cancel" class="ghost" type="button">Cancel</button>
+            </div>
+            <span id="solar-jump-error" role="alert"></span>
+          </form>
+        </div>
+        <footer id="solar-credit">
+          <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener noreferrer">Solar System Scope / INOVE</a> ·
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> ·
+          <a href="https://ssd.jpl.nasa.gov/planets/phys_par.html" target="_blank" rel="noopener noreferrer">NASA/JPL</a> ·
+          <a href="https://github.com/cosinekitty/astronomy" target="_blank" rel="noopener noreferrer">Astronomy Engine</a>
+          <span id="solar-ceres-credit" hidden> · <a href="https://sbn.psi.edu/pds/resource/dawn/dwncfcmosaics.html" target="_blank" rel="noopener noreferrer">Ceres · NASA PDS / Dawn FC2 · DLR · Roatsch et al.</a></span>
+          <span id="solar-europa-credit" hidden> · <a href="https://planetarynames.wr.usgs.gov/Page/Images" target="_blank" rel="noopener noreferrer">Europa · USGS Astrogeology / IAU Gazetteer</a></span>
+          <span id="solar-io-credit" hidden> · <a href="https://planetarynames.wr.usgs.gov/Page/Images" target="_blank" rel="noopener noreferrer">Io · USGS Astrogeology / IAU Gazetteer</a></span>
+          <span id="solar-callisto-credit" hidden> · <a href="https://planetarynames.wr.usgs.gov/Page/Images" target="_blank" rel="noopener noreferrer">Callisto · USGS Astrogeology / IAU Gazetteer</a></span>
+          <span id="solar-ganymede-credit" hidden> · <a href="https://planetarynames.wr.usgs.gov/Page/Images" target="_blank" rel="noopener noreferrer">Ganymede · USGS Astrogeology / IAU Gazetteer</a></span>
+          <span id="solar-miranda-credit" hidden> · <a href="https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/miranda_I-1920_300dpi.pdf" target="_blank" rel="noopener noreferrer">Miranda · Voyager 2 · NASA/JPL · USGS I-1920</a></span>
+          <span id="solar-triton-credit" hidden> · <a href="https://science.nasa.gov/photojournal/map-of-triton/" target="_blank" rel="noopener noreferrer">Triton · NASA/JPL-Caltech/Lunar &amp; Planetary Institute · PIA18668</a></span>
+          <span id="solar-charon-credit" hidden> · <a href="https://science.nasa.gov/photojournal/charons-surface-in-detail/" target="_blank" rel="noopener noreferrer">Charon · NASA / JHUAPL / SwRI · PIA21860</a></span>
+          <span id="solar-pluto-credit" hidden> · <a href="https://science.nasa.gov/photojournal/plutos-surface-in-detail/" target="_blank" rel="noopener noreferrer">Pluto · New Horizons · NASA / JHUAPL / SwRI / LPI · PIA21861</a></span>
+          <span id="solar-vesta-credit" hidden> · <a href="https://sbn.psi.edu/pds/resource/dawn/dwnvfcmosaics.html" target="_blank" rel="noopener noreferrer">Vesta · NASA PDS / Dawn FC2 · DLR · Roatsch et al.</a></span>
+          <span id="solar-ring-credit" hidden> · <a href="https://pds-rings.seti.org/voyager/pps/profiles.html" target="_blank" rel="noopener noreferrer">NASA PDS / Voyager 2 PPS</a></span>
+        </footer>
+      </dialog>
+      <dialog id="surface-dialog" aria-labelledby="surface-title" aria-describedby="surface-credit">
+        <header class="surface-header">
+          <div><small>ORBIT WATCH / EARTH OBSERVATION</small><h2 id="surface-title">Earth · street imagery</h2></div>
+          <button id="surface-close" class="ghost" type="button" aria-label="Close" autofocus>×</button>
+        </header>
+        <div class="surface-actions">
+          <button id="surface-wider" class="ghost" type="button" aria-label="Zoom out">−</button>
+          <button id="surface-closer" class="ghost" type="button" aria-label="Zoom in">+</button>
+          <button id="surface-reset" class="ghost" type="button">Reset view</button>
+          <label class="surface-overlay"><input id="surface-labels" type="checkbox"><span id="surface-label-text">Roads and places</span></label>
+          <select class="ghost surface-examples" id="surface-examples" aria-label="Imagery location">
+            <option value="">Observing site</option>
+            <option value="singapore">Singapore</option>
+            <option value="amsterdam">Amsterdam</option>
+            <option value="zurich">Zürich</option>
+            <option value="madrid">Madrid</option>
+          </select>
+          <p id="surface-scale" class="num"></p>
+        </div>
+        <div class="surface-viewport" id="surface-viewport" role="region" aria-labelledby="surface-title" tabindex="0">
+          <p id="surface-status" role="status"></p>
+        </div>
+        <footer class="surface-footer"><p id="surface-help"></p><p id="surface-credit"></p></footer>
+      </dialog>
+      <dialog id="models-dialog" aria-labelledby="models-title" aria-describedby="models-help">
+        <header class="model-header">
+          <div><small>ORBIT WATCH / MODEL ATLAS</small><h2 id="models-title">3D model gallery</h2></div>
+          <button id="models-close" class="ghost" type="button" aria-label="Close" autofocus>×</button>
+        </header>
+        <div class="model-pick"><label for="models-select" id="models-select-label">Model</label>
+          <select id="models-select"></select><span id="models-details"></span></div>
+        <div id="models-viewport" class="model-viewport">
+          <p id="models-status" role="status"></p>
+        </div>
+        <footer class="model-footer">
+          <p id="models-dimensions" aria-live="polite"></p>
+          <div id="models-controls" hidden>
+            <button class="ghost" id="models-front" type="button">Front</button>
+            <button class="ghost" id="models-top" type="button">Top</button>
+            <button class="ghost" id="models-side" type="button">Side</button>
+            <button class="ghost" id="models-closeup" type="button">Close-up</button>
+            <button class="ghost" id="models-reset" type="button">Reset view</button>
+          </div>
+          <p id="models-help"></p>
+        </footer>
+      </dialog>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

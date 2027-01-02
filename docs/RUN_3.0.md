@@ -2,11 +2,11 @@
 
 ## Windows
 
-1. Install Node.js 20 or newer.
+1. To run the current branch from source, install [Node.js 24 or later](https://nodejs.org/).
 2. In this folder:
 
 ```bat
-npm install
+npm ci
 npm test
 npm run dev
 ```
@@ -28,7 +28,7 @@ Browser verification (needs a local Chrome/Chromium): start the production serve
 
 ## 中文
 
-1. 安装 Node.js 20 或更高版本。
-2. 在项目目录执行 `npm install`，然后 `npm run dev`。
+1. 从当前分支源码运行时，请安装 Node.js 24 或更高版本。
+2. 在项目目录执行 `npm ci`，然后 `npm run dev`。
 3. 用 Chrome 或 Edge 打开 http://127.0.0.1:5173。
 4. “筛选当前卫星”是接近筛选，不是碰撞预警；比较的是窗口内最接近的 40 个非 Starlink 目标（先以 10 分钟粗采样排序）。密度图统计已经加载的目录卫星，观测站不计入，并写明数量。国际空间站的“加载历史根数”使用 CelesTrak 2004 年以前的公开历史根数，最早与最晚两套的位置差为 ECI 直算距离。没有公开历史档案的卫星会直接说明，不用当前根数冒充历史数据。

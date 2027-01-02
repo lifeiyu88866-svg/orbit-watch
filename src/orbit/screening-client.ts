@@ -244,4 +244,31 @@ export class ScreeningClient {
       this.worker?.postMessage({ type: 'forecast', id, item, options });
     });
   }
+
+  dispose(): void {
+    const error = new Error('screening worker disposed');
+    for (const pending of this.pending.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(error);
+    }
+    for (const pending of this.densityPending.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(error);
+    }
+    for (const pending of this.planPending.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(error);
+    }
+    for (const pending of this.forecastPending.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(error);
+    }
+    this.pending.clear();
+    this.densityPending.clear();
+    this.planPending.clear();
+    this.forecastPending.clear();
+    this.worker?.terminate();
+    this.worker = null;
+    this.failed = true;
+  }
 }

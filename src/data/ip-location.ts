@@ -1,3 +1,5 @@
+import { finiteLatLon } from '../orbit/geo';
+
 export interface IpLocation {
   ip: string;
   city: string;
@@ -11,16 +13,15 @@ export interface IpLocation {
 export function parseIpWho(doc: unknown): IpLocation | null {
   const d = doc as Record<string, unknown> | null;
   if (!d || d.success !== true || typeof d.ip !== 'string') return null;
-  const lat = Number(d.latitude);
-  const lon = Number(d.longitude);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const coords = finiteLatLon(d.latitude, d.longitude);
+  if (!coords) return null;
   return {
     ip: d.ip,
     city: String(d.city ?? ''),
     region: String(d.region ?? ''),
     country: String(d.country ?? ''),
-    lat,
-    lon,
+    lat: coords[0],
+    lon: coords[1],
   };
 }
 
@@ -28,16 +29,15 @@ export function parseIpWho(doc: unknown): IpLocation | null {
 export function parseIpApi(doc: unknown): IpLocation | null {
   const d = doc as Record<string, unknown> | null;
   if (!d || d.error || typeof d.ip !== 'string') return null;
-  const lat = Number(d.latitude);
-  const lon = Number(d.longitude);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const coords = finiteLatLon(d.latitude, d.longitude);
+  if (!coords) return null;
   return {
     ip: d.ip,
     city: String(d.city ?? ''),
     region: String(d.region ?? ''),
     country: String(d.country_name ?? ''),
-    lat,
-    lon,
+    lat: coords[0],
+    lon: coords[1],
   };
 }
 

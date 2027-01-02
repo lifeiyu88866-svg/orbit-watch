@@ -5,16 +5,17 @@
   "type": "module",
   "description": "3D satellite tracking with SGP4 propagation of CelesTrak orbital elements.",
   "engines": {
-    "node": ">=20"
+    "node": ">=24.0.0"
   },
   "scripts": {
-    "dev": "vite --host 122.5.0.1 --port 5173",
+    "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 122.5.0.1 --port 4173",
+    "preview": "vite preview",
     "start": "npm run build && node server/serve.mjs",
     "test": "vitest run",
     "prepare-data": "node scripts/prepare-data.mjs",
     "typecheck": "tsc --noEmit",
+    "check:observing": "node scripts/check-observing.mjs",
     "browser-check": "node scripts/browser-check.mjs",
     "verify-legacy": "node scripts/verify-legacy.mjs",
     "dist:win": "npm run build && electron-builder --win portable",
@@ -23,6 +24,7 @@
   "dependencies": {
     "@capacitor/android": "^9.2.0",
     "@capacitor/core": "^9.2.0",
+    "astronomy-engine": "2.1.19",
     "fflate": "^0.8.4",
     "satellite.js": "7.2.0",
     "three": "0.187.0"
@@ -36,7 +38,7 @@
     "playwright-core": "^1.66.0",
     "typescript": "~5.7.3",
     "vite": "^6.2.0",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   },
   "license": "MIT",
   "main": "electron/main.mjs",

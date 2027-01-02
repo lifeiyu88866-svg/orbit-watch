@@ -1,6 +1,7 @@
 import legacyIndex from '../data/legacy-index.json';
 import { propagate, twoline2satrec } from './sgp4';
 import { isVec } from './propagate';
+import { createLazyLoader, createRetryGate } from '../ui/lazy-modules';
 
 export interface LegacyIndexEntry {
   noradId: number;
@@ -264,4 +265,175 @@ export async function loadLegacyArchive(
       };
     }
   }
+}
+
+export interface LegacyReportOptions {
+  load: LegacyLoad;
+  ordered: TleSet[];
+  lang: string;
+  currentOrigin: string;
+  currentEpochMs: number;
+  currentInclinationDeg: number;
+  formatUtc: (ms: number) => string;
+  formatNumber: (value: number, digits: number) => string;
+}
+
+export type LegacyLocale = {
+  meta: (name: string | null, url: string | null, origin: string) => string;
+  count: (n: number, start: string, end: string) => string;
+  archiveEnd: string;
+  first: (ep: string, inc: string, ecc: string, mm: string) => string;
+  middle: (ep: string, inc: string, mm: string) => string;
+  last: (ep: string, inc: string, ecc: string, mm: string) => string;
+  change: (dInc: string, dEcc: string, dMm: string) => string;
+  ranges: (n: number, iMin: string, iMax: string, mMin: string, mMax: string, eMin: string, eMax: string) => string;
+  yearlyHead: string;
+  noSep: string;
+  sep: (at: string, km: string) => string;
+  current: (origin: string, ep: string, inc: string) => string;
+};
+
+type ExtraLegacyLang = 'ja' | 'ko' | 'ru' | 'es' | 'pt' | 'fr';
+
+const enLocale: LegacyLocale = {
+  meta: (n, u, o) => `Name: ${n}. Source: ${u}. Status: ${o}.`,
+  count: (n, a, b) => `${n} element sets. Epochs ${a} through ${b}.`,
+  archiveEnd: 'The public legacy archive ends around 2004. The current element set is not part of this archive.',
+  first: (ep, i, e, m) => `First set ${ep}: inclination ${i}°, eccentricity ${e}, mean motion ${m} rev/day.`,
+  middle: (ep, i, m) => `Middle set ${ep}: inclination ${i}°, mean motion ${m} rev/day.`,
+  last: (ep, i, e, m) => `Last set ${ep}: inclination ${i}°, eccentricity ${e}, mean motion ${m} rev/day.`,
+  change: (di, de, dm) => `Change, last minus first: inclination ${di}°, eccentricity ${de}, mean motion ${dm} rev/day.`,
+  ranges: (n, i0, i1, m0, m1, e0, e1) => `Archive-wide ranges over ${n} sets: inclination ${i0}°–${i1}°, mean motion ${m0}–${m1} rev/day, eccentricity ${e0}–${e1}.`,
+  yearlyHead: 'First set of each year (inclination / mean motion):',
+  noSep: 'SGP4 could not propagate both sets at the later epoch, so no position separation is shown.',
+  sep: (at, km) => `SGP4 ECI separation at the later epoch ${at}: ${km} km. The older set is propagated forward to that epoch; the newer set is at its own epoch. This is the distance between two historical element sets, not a collision miss distance.`,
+  current: (o, ep, i) => `Current ${o} set epoch ${ep}, inclination ${i}°. That set is outside the legacy archive and is not used as a substitute history.`,
+};
+
+const zhLocale: LegacyLocale = {
+  meta: (n, u, o) => `名称：${n}。来源：${u}。状态：${o}。`,
+  count: (n, a, b) => `共 ${n} 套根数。历元 ${a} 至 ${b}。`,
+  archiveEnd: '公开历史档案到 2004 年左右为止，当前根数不在档案内。',
+  first: (ep, i, e, m) => `最早一套 ${ep}：倾角 ${i}°，偏心率 ${e}，平均运动 ${m} rev/day。`,
+  middle: (ep, i, m) => `中间一套 ${ep}：倾角 ${i}°，平均运动 ${m} rev/day。`,
+  last: (ep, i, e, m) => `最晚一套 ${ep}：倾角 ${i}°，偏心率 ${e}，平均运动 ${m} rev/day。`,
+  change: (di, de, dm) => `变化（最晚减最早）：倾角 ${di}°，偏心率 ${de}，平均运动 ${dm} rev/day。`,
+  ranges: (n, i0, i1, m0, m1, e0, e1) => `全档案 ${n} 套范围：倾角 ${i0}°–${i1}°，平均运动 ${m0}–${m1} rev/day，偏心率 ${e0}–${e1}。`,
+  yearlyHead: '逐年首套（倾角 / 平均运动）：',
+  noSep: 'SGP4 无法把两套根数都推算到较晚历元，因此不显示位置差。',
+  sep: (at, km) => `SGP4 ECI 位置差（较晚历元 ${at}）：${km} km。较早一套向前推算到该历元，较晚一套取其自身历元。这是两套历史根数之间的距离，不是碰撞最近距离。`,
+  current: (o, ep, i) => `当前 ${o} 根数历元 ${ep}，倾角 ${i}°。该套不在历史档案内，不用作替代历史。`,
+};
+
+const LEGACY_TABLES: Partial<Record<string, LegacyLocale>> = { en: enLocale, zh: zhLocale };
+const IN_FLIGHT = new Map<string, Promise<boolean>>();
+const RETRY_GATES = new Map<string, ReturnType<typeof createRetryGate>>();
+let syncToken = 0;
+
+const DEFAULT_LOADERS: Record<ExtraLegacyLang, () => Promise<{ default: LegacyLocale }>> = {
+  ja: createLazyLoader(() => import('./legacy-locales/ja')),
+  ko: createLazyLoader(() => import('./legacy-locales/ko')),
+  ru: createLazyLoader(() => import('./legacy-locales/ru')),
+  es: createLazyLoader(() => import('./legacy-locales/es')),
+  pt: createLazyLoader(() => import('./legacy-locales/pt')),
+  fr: createLazyLoader(() => import('./legacy-locales/fr')),
+};
+
+function getGate(lang: string) {
+  let gate = RETRY_GATES.get(lang);
+  if (!gate) {
+    gate = createRetryGate();
+    RETRY_GATES.set(lang, gate);
+  }
+  return gate;
+}
+
+export function isLegacyLanguageLoaded(lang: string): boolean {
+  return Object.prototype.hasOwnProperty.call(LEGACY_TABLES, lang);
+}
+
+export function legacyLanguageFailed(lang: string): boolean {
+  return RETRY_GATES.get(lang)?.failed ?? false;
+}
+
+/**
+ * Lazily load a non-core legacy archive locale pack (ja/ko/ru/es/pt/fr).
+ * Built-in en/zh resolve immediately with zero network requests.
+ */
+export function ensureLegacyLanguage(
+  lang: string,
+  options?: { retry?: boolean; loader?: () => Promise<{ default: LegacyLocale }> },
+): Promise<boolean> {
+  if (isLegacyLanguageLoaded(lang)) return Promise.resolve(true);
+  const pending = IN_FLIGHT.get(lang);
+  if (pending) return pending;
+  const hasBuiltinLoader = Object.prototype.hasOwnProperty.call(DEFAULT_LOADERS, lang);
+  const loader = options?.loader ?? (hasBuiltinLoader ? DEFAULT_LOADERS[lang as ExtraLegacyLang] : undefined);
+  if (!loader) return Promise.resolve(false);
+  const gate = getGate(lang);
+  if (gate.skip(options?.retry)) return Promise.resolve(false);
+  const promise = loader()
+    .then((mod) => {
+      LEGACY_TABLES[lang] = mod.default;
+      gate.ok();
+      return true;
+    })
+    .catch(() => {
+      gate.fail();
+      return false;
+    })
+    .finally(() => {
+      IN_FLIGHT.delete(lang);
+    });
+  IN_FLIGHT.set(lang, promise);
+  return promise;
+}
+
+export function syncLegacyLanguage(lang: string, retry: boolean, onReady: () => void, onState?: () => void): void {
+  const token = ++syncToken;
+  if (isLegacyLanguageLoaded(lang) || (!retry && legacyLanguageFailed(lang))) return;
+  void ensureLegacyLanguage(lang, { retry }).then((ok) => {
+    if (token !== syncToken) return;
+    if (ok) onReady();
+    onState?.();
+  });
+}
+
+export function formatLegacyArchiveReport(options: LegacyReportOptions): string {
+  const {
+    load,
+    ordered,
+    lang,
+    currentOrigin,
+    currentEpochMs,
+    currentInclinationDeg,
+    formatUtc,
+    formatNumber,
+  } = options;
+  const compared = compareLegacySets(ordered[0], ordered[ordered.length - 1]);
+  const middle = ordered[Math.floor(ordered.length / 2)];
+  const summary = summarizeLegacySets(ordered);
+  const loc = (Object.prototype.hasOwnProperty.call(LEGACY_TABLES, lang) ? LEGACY_TABLES[lang] : undefined) ?? enLocale;
+  const lines = [
+    `${load.source}.`,
+    load.note,
+    loc.meta(load.name, load.url, load.origin),
+    loc.count(ordered.length, formatUtc(ordered[0].epochMs), formatUtc(ordered[ordered.length - 1].epochMs)),
+    loc.archiveEnd,
+    loc.first(formatUtc(compared.older.epochMs), formatNumber(compared.older.inclinationDeg, 4), formatNumber(compared.older.eccentricity, 7), formatNumber(compared.older.meanMotion, 8)),
+    loc.middle(formatUtc(middle.epochMs), formatNumber(middle.inclinationDeg, 4), formatNumber(middle.meanMotion, 8)),
+    loc.last(formatUtc(compared.newer.epochMs), formatNumber(compared.newer.inclinationDeg, 4), formatNumber(compared.newer.eccentricity, 7), formatNumber(compared.newer.meanMotion, 8)),
+    loc.change(formatNumber(compared.dInclinationDeg, 4), formatNumber(compared.dEccentricity, 7), formatNumber(compared.dMeanMotion, 8)),
+    summary
+      ? loc.ranges(summary.count, formatNumber(summary.inclinationDeg.min, 4), formatNumber(summary.inclinationDeg.max, 4), formatNumber(summary.meanMotion.min, 8), formatNumber(summary.meanMotion.max, 8), formatNumber(summary.eccentricity.min, 7), formatNumber(summary.eccentricity.max, 7))
+      : '',
+    loc.yearlyHead,
+    ...yearlyFirstSets(ordered).map(({ year, set }) =>
+      `${year}: ${formatNumber(set.inclinationDeg, 4)}° / ${formatNumber(set.meanMotion, 8)} rev/day (${formatUtc(set.epochMs)})`),
+    compared.separationKm == null
+      ? loc.noSep
+      : loc.sep(formatUtc(compared.comparedAtMs), formatNumber(compared.separationKm, 1)),
+    loc.current(currentOrigin, formatUtc(currentEpochMs), formatNumber(currentInclinationDeg, 4)),
+  ];
+  return lines.join('\n');
 }

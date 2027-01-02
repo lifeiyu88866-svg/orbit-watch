@@ -2,12 +2,12 @@
 
 ## Windows
 
-1. Install Node.js 20 or newer from https://nodejs.org.
+1. To run the current branch from source, install [Node.js 24 or later](https://nodejs.org/).
 2. Open Command Prompt or PowerShell in this folder.
 3. Run:
 
 ```bat
-npm install
+npm ci
 npm test
 npm run dev
 ```
@@ -24,7 +24,7 @@ npm run dev
 
 ## 中文
 
-1. 安装 Node.js 20 或更高版本。
-2. 在项目目录执行 `npm install`，然后 `npm run dev`。
+1. 从当前分支源码运行时，请安装 Node.js 24 或更高版本。
+2. 在项目目录执行 `npm ci`，然后 `npm run dev`。
 3. 用 Chrome 或 Edge 打开 http://127.0.0.1:5173。
 4. “星链”加载失败时会说明原因。若浏览器里已经有一份成功下载的数据，403（数据未更新）会继续显示那一份，并标明 cached。点击地面站可看到名称、编号、经纬度、在线状态、数据来源和更新时间。列表中的站点会把地球转到该站。

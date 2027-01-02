@@ -1,8 +1,55 @@
-# 太空监控中心 · ORBIT WATCH 2.5
+# 太空监控中心 · ORBIT WATCH
 
-ORBIT WATCH is a mission-control web app that draws Earth in 3D and places satellites from published orbital elements. Positions are SGP4/SDP4 propagations of [CelesTrak](https://celestrak.org/) GP data (`satellite.js` 7.2.0). The app does not invent latitudes, longitudes, pass times, station coordinates, or catalog facts.
+在三维地球上追踪国际空间站（ISS）等卫星，查看它们下次何时飞过你的城市。
 
-The design notes are in [docs/TECHNICAL_PLAN.md](docs/TECHNICAL_PLAN.md). Version 3.9 run steps are in [docs/RUN_3.0.md](docs/RUN_3.0.md). The changelog is [CHANGELOG.md](CHANGELOG.md).
+Track satellites on a 3D globe and find the next pass of the International Space Station (ISS) over your city.
+
+## 稳定版下载 / Stable downloads
+
+[Windows (.exe) · Android (.apk)](https://github.com/lifeiyu88866-svg/orbit-watch/releases/latest)
+
+在发布页的 **Assets** 下选择 Windows 便携版或 Android 安装包。开发预览可能包含尚未发布的功能。
+
+Under **Assets**, choose the portable Windows app or the Android installer. Some preview features may not be in the stable release.
+
+## 本地开发预览 / Local development preview
+
+[开发分支源码 / Preview source](https://github.com/lifeiyu88866-svg/orbit-watch/tree/cake/earth-moon-model-atlas) · [下载源码 ZIP / Download source ZIP](https://github.com/lifeiyu88866-svg/orbit-watch/archive/refs/heads/cake/earth-moon-model-atlas.zip)
+
+从源码运行本分支，请安装 [Node.js 24 或更高版本](https://nodejs.org/) 和随附的 npm。最低版本由 `@capacitor/cli` 决定，即使只在浏览器中预览，`npm ci` 也会安装它。使用上方的 Windows 或 Android 安装包无需另装 Node.js。
+
+To run this branch from source, install Node.js 24 or later with its bundled npm. The minimum comes from `@capacitor/cli`, which `npm ci` installs even for browser previews. The Windows and Android downloads above need no separate Node.js installation.
+
+**开发环境实测 / Tested development environment** — Node.js 24.22.3 · npm 11.19.1
+
+解压源码，在含有 `package.json` 的目录打开终端，依次运行以下命令。
+
+Extract the source ZIP, open a terminal in the folder containing `package.json` and run both commands in order.
+
+```sh
+npm ci
+npm start
+```
+
+终端显示本地地址后，保持终端开启，访问 <http://127.0.0.1:4173>。首次打开默认选中国际空间站（ISS，NORAD 25544）。**内置快照** 表示当前使用随应用提供的轨道数据。
+
+When the local address appears, leave the terminal open and visit <http://127.0.0.1:4173>. The first visit opens with the ISS (NORAD 25544) selected. **BUNDLED** means the app is using the orbital data shipped with it.
+
+## Solar system atlas / 太阳系
+
+Open **Solar system** in the globe toolbar to explore the Sun and eight planets. Compare orbital distances in AU, open a textured close-up, or step the shared simulation clock by days. Both overview modes enlarge planet markers; the close-up fits each body separately. See the [solar atlas data, credits, and scale notes](docs/SOLAR_ATLAS.md).
+
+在地球视图选择 **太阳系**，可查看太阳和八大行星的轨道、逐颗打开近景，并按天移动模拟时间。总览的标记会放大；近景单独取景，不用屏幕大小比较天体直径。
+
+## Earth–Moon system / 地月系统
+
+Open **Earth–Moon** in the globe view for the true-scale pair, the full sampled lunar orbit, or a tracking close-up of the Moon. Earth and Moon sizes and the centre-to-centre separation use the same scale. The view follows the simulation clock; the +/- one-day controls are useful for exploring phases. Astronomy Engine supplies the geocentric ephemerides, illumination and lunar orientation. The path is sampled in an Earth-fixed basis for the displayed instant. This is a visualization, not live telemetry; terrain relief is enhanced and eclipses are not simulated.
+
+在地球视图点击 **地月系统**，可切换真实比例、完整轨道和月球近景。地球、月球和地月中心距离使用同一比例。距离、月相、月面朝向和日照按模拟时钟计算，不模拟日月食。
+
+## 3D model gallery / 3D 模型图鉴
+
+Open the gallery to rotate any of the 13 assets, choose front/top/side views, and inspect the mesh bounds in metric units. Spacecraft in the main globe are enlarged so they remain visible; the close-up gallery fits each asset independently. Named spacecraft are contemporary or historical exterior references, not certified reconstructions; type models are representative and are not exact renderings of every tracked object. See [model credits and limitations](docs/MODEL_ATLAS.md).
 
 ## What you can do
 
@@ -19,7 +66,7 @@ The design notes are in [docs/TECHNICAL_PLAN.md](docs/TECHNICAL_PLAN.md). Versio
 - Filter the catalog by mean altitude and inclination ranges; observer, pins, and the visible-only filter persist across reloads. Share links carry satellite and simulation time.
 - Load CelesTrak legacy element archives (through 2004) for 196 satellites, compare first/middle/last sets with an ECI separation, and see inclination/mean-motion evolution charted over the archive.
 - Switch to a ground-region search and set a radius in kilometres.
-- Fullscreen. Eight languages: 中文， English, 日本語， 한국어, Русский, Español, Português, Français.
+- Fullscreen. Eight languages: 中文, English, 日本語, 한국어, Русский, Español, Português, Français.
 - Liquid-glass or solid theme (T), 4K quality mode (Q, remembered), realtime FPS, local/UTC clock, and current exit IP with approximate location (click to use it as the observer). Shortcuts T/Q/M/C/G/S/A/N/R/O toggle theme, quality, model, clouds, graticule, stars, atmosphere, moon, view reset, and auto-rotate; toggles persist.
 - Procedural clouds, ocean sun glint, Moon and sun glow, and a detailed 3D model for the selected satellite. Adaptive quality protects frame rate on weaker GPUs.
 - **Starlink:** the Starlink button loads CelesTrak `GROUP=starlink` and draws the shells by inclination. Positions update in batches.
@@ -31,10 +78,12 @@ The design notes are in [docs/TECHNICAL_PLAN.md](docs/TECHNICAL_PLAN.md). Versio
 
 ## Data
 
+Positions are SGP4/SDP4 propagations of [CelesTrak](https://celestrak.org/) GP data (`satellite.js` 7.2.0). The app does not invent latitudes, longitudes, pass times, station coordinates, or catalog facts.
+
 | Input | Source |
 | --- | --- |
 | Orbital elements | CelesTrak GP, `https://celestrak.org/NORAD/elements/gp.php`, OMM JSON |
-| Cities | GeoNames `cities15000` (CC BY 4.0), including 北京, 上海, and 新加坡 |
+| Cities | [GeoNames `cities15000`](https://download.geonames.org/export/dump/cities15000.zip) (CC BY 4.0), including 北京, 上海, and 新加坡 |
 | Cities not in that list | OpenStreetMap Nominatim, labeled as OSM |
 | Earth imagery | NASA Blue Marble and Earth at Night |
 
@@ -48,34 +97,6 @@ Each line includes the TLE epoch and how old it is. If the epoch is older than 7
 
 A browser run on 12 December 2026 loaded live ISS elements with epoch `2026-12-12 10:05:20 UTC` and resolved 北京 to GeoNames 1816670 (39.90750 N, 116.39723 E, `Asia/Shanghai`). The pass list then showed upcoming ISS passes with local and UTC times. Those clock times change whenever the elements or the simulation clock change.
 
-## Install and run on Windows
-
-1. Install Node.js 20 LTS or newer from [https://nodejs.org](https://nodejs.org). The installer adds `node` and `npm` to your PATH.
-2. Unzip or clone this project.
-3. Open **Command Prompt** or **PowerShell** in the project folder.
-4. Install and start the dev server:
-
-```bat
-npm install
-npm run dev
-```
-
-5. Open Chrome or Edge at [http://122.5.0.1:5173](http://122.5.0.1:5173).
-
-If Windows Firewall asks about Node, allow it on private networks. Leave the terminal window open while you use the app.
-
-To build and serve the production files on port 4173:
-
-```bat
-npm start
-```
-
-Then open [http://122.5.0.1:4173](http://122.5.0.1:4173). `npm start` also proxies Nominatim so city names that are not in the bundled list can still be resolved.
-
-Do not open `index.html` from the File Explorer. The page needs the dev server for modules and for the data files.
-
-The same commands work on macOS and Linux.
-
 ## How to use it
 
 - Drag the Earth to rotate it. Scroll to zoom. **Auto-rotate view** spins the camera only; the map stays Earth-fixed so cities do not slide off the continents.
@@ -88,7 +109,7 @@ The same commands work on macOS and Linux.
 
 ## Tests
 
-```bat
+```sh
 npm test
 ```
 
@@ -100,14 +121,12 @@ Vitest checks:
 - Synthetic rise / culmination / set, a window that must not invent a rise and set, and real ISS passes over the Beijing record.
 - Live versus bundled versus missing element wording.
 
-`npm run prepare-data` downloads a fresh GeoNames extract and CelesTrak snapshot into `public/data/`. You do not need to run it to use the app.
-
-Screenshots from a live browser run are in `docs/screenshots/`.
+`npm run prepare-data` rebuilds the city list and downloads a CelesTrak snapshot into `public/data/`. It reuses a cached GeoNames extract if available. You do not need to run it to use the app.
 
 ## Limits
 
 - SGP4 is a propagation of a TLE, not a GPS feed from the spacecraft. Accuracy falls off after a few days, which is why the epoch age is always shown.
-- The bundled city list is GeoNames populated places above about 15,000 people. Smaller places go to Nominatim, which needs a network and can be rate-limited.
+- [GeoNames defines `cities15000`](https://download.geonames.org/export/dump/readme.txt) as cities with more than 15,000 residents or capitals of any size. If a name is missing from the offline index, lookup can fall back to Nominatim, which needs a network and can be rate-limited.
 - CelesTrak rejected the group name `noaa` when this snapshot was built. Weather satellites are in the `weather` group instead.
 - Starlink and the active catalog are large. The globe stays interactive, but background markers update a few times a second rather than every frame.
 - Fullscreen uses the browser Fullscreen API. The window fills the screen only when the browser is allowed to do that.
@@ -117,20 +136,33 @@ Screenshots from a live browser run are in `docs/screenshots/`.
 
 - Application code: use and modify it with this repository.
 - Orbital elements: CelesTrak.
-- Cities: GeoNames, [CC BY 4.0](https://creativecommons.org/licenses/by/1.0/).
+- The offline city list is adapted from [GeoNames](https://www.geonames.org/) `cities15000` under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Orbit Watch [selects fields, rounds coordinates and filters alternate names](docs/TECHNICAL_PLAN.md#cities).
 - Online geocoding: © OpenStreetMap contributors, via Nominatim.
 - Earth images: NASA Visible Earth (Blue Marble, Earth at Night).
 - Propagation: `satellite.js` (MIT), Vallado SGP4.
 
-## 在 Windows 上运行
+## 使用提示
 
-1. 安装 Node.js 20 或更高版本：https://nodejs.org
-2. 在项目目录打开命令提示符或 PowerShell。
-3. 执行 `npm install`，然后 `npm run dev`。
-4. 用 Chrome 或 Edge 打开 http://122.5.0.1:5173 。不要直接双击 `index.html`。
-5. 在右侧输入 `北京`、`上海` 或 `新加坡`，点“解析”。过境列表给出升起、最高点、落下、时长和最大仰角，同时显示当地时间和 UTC。倒计时旁边写明根数是实时、缓存还是内置快照，以及 TLE 历元。查不到的城市会明确提示，不会编造时间。
-6. “星链”从 CelesTrak 加载真实星链根数并分批绘制。“分布图”显示已加载卫星的经纬度。“地面站”使用 SatNOGS 站点；加载失败会写明状态，并在有快照时标明快照时间。“回放”沿 SGP4 历史轨迹播放。“卫星资料库”只显示轨道根数和 CelesTrak SATCAT 里实际有的字段，没有的字段标为未知。
+- 在右侧输入 `北京`、`上海` 或 `新加坡`，点“解析”。过境列表给出升起、最高点、落下、时长和最大仰角，同时显示当地时间和 UTC。倒计时旁边写明根数是实时、缓存还是内置快照，以及 TLE 历元。查不到的城市会明确提示，不会编造时间。
+- “星链”从 CelesTrak 加载真实星链根数并分批绘制。“分布图”显示已加载卫星的经纬度。“地面站”使用 SatNOGS 站点；加载失败会写明状态，并在有快照时标明快照时间。“回放”沿 SGP4 历史轨迹播放。“卫星资料库”只显示轨道根数和 CelesTrak SATCAT 里实际有的字段，没有的字段标为未知。
 
-## Desktop app
+## 开发说明 / Development notes
 
-Windows portable build: download `ORBIT-WATCH-<version>-windows.exe` from GitHub Releases and double-click. Desktop, Android and web share the same version number and codebase. Android: download `ORBIT-WATCH-<version>-android.apk` from GitHub Releases and install (allow installs from your browser if prompted). Build locally with `npm run dist:win`.
+- `npm start` 会构建并启动本地服务（默认 `http://127.0.0.1:4173`），并转发 Nominatim 城市查询、SatNOGS 地面站与历史根数归档接口。请通过本地地址访问，勿直接打开 `index.html`。
+- `npm start` builds and serves the app locally (`http://127.0.0.1:4173` by default) and proxies Nominatim city lookups, SatNOGS ground stations, and legacy TLE archive requests. Open the local URL instead of double-clicking `index.html`.
+- `npm run dev` — 开发时自动刷新 / Hot reload at `http://127.0.0.1:5173` by default.
+- `npm run typecheck` · `npm test` · `npm run build` — 类型检查、单元测试与生产构建 / Type-check, unit tests, and production build.
+- `npm run dist:win` — 本地构建 Windows 便携版 / Build the portable Windows app locally.
+
+### 运维与发版提示 / Operations & release notes
+
+- **多语言与回退（`src/i18n.ts`）**：`en`/`zh` 内置首屏包，`ja`/`ko`/`ru`/`es`/`pt`/`fr` 按需懒加载（`src/i18n-locales/`，共 186 个 key）；次级弹窗（今晚观测、实地指南、离线卡、太阳系、模型图鉴、街道影像）目前提供中英双语文案，其余 6 个语种统一回退为英文。
+- **离线壳缓存（`src/sw.js`）**：生产构建预缓存 42 个核心静态资源（`dist/sw.js` `ASSETS`）以及 `/index.html`、`/data/fallback-omm.json` 和 `/data/cities.json`；带 `?retry=` 参数的重试请求绕过缓存，避免污染离线缓存。
+- **CSP 开关（`server/http-utils.mjs`）**：默认下发 `content-security-policy-report-only`；启动服务时设置 `CSP_ENFORCE=1`（或 `true` / `yes` / `on`）切换为强制 `content-security-policy`，设置 `CSP_ENFORCE=0`、`false`、`off` 或取消该环境变量即可即时回滚至 `Report-Only`。
+- **Android 发版核对**：当前 `android/app/build.gradle` 为 `versionCode 1` / `versionName "1.0"`，与 `package.json`（`2.5.0`）不一致；正式发版前需同步版本号，并复核 `android/app/src/main/AndroidManifest.xml` 中的 `android:allowBackup="true"` 是否符合目标发布策略。
+- **Localization & fallback (`src/i18n.ts`)**: `en` and `zh` are built into the boot bundle, while `ja`/`ko`/`ru`/`es`/`pt`/`fr` lazy-load on demand from `src/i18n-locales/` (186 keys each). Secondary dialogs (tonight’s sky, field guide, offline card, solar system, model gallery, and street imagery) currently ship Chinese/English copy and fall back cleanly to English for those 6 locales.
+- **Offline shell (`src/sw.js`)**: Production builds precache 42 generated build assets (`dist/sw.js` `ASSETS`) plus `/index.html`, `/data/fallback-omm.json`, and `/data/cities.json`. Asset retry requests with `?retry=` bypass the cache so failed lazy chunks can recover without polluting cached entries.
+- **CSP toggle (`server/http-utils.mjs`)**: The server defaults to `content-security-policy-report-only`. Set `CSP_ENFORCE=1` (`true` / `yes` / `on`) to enforce `content-security-policy`, and set `CSP_ENFORCE=0`, `false`, `off`, or unset it to roll back immediately to `Report-Only`.
+- **Android release checklist**: `android/app/build.gradle` currently declares `versionCode 1` / `versionName "1.0"` while `package.json` is `2.5.0`; sync the version before releasing and review `android:allowBackup="true"` in `android/app/src/main/AndroidManifest.xml`.
+
+[Design notes](docs/TECHNICAL_PLAN.md) · [Earlier run notes](docs/RUN_3.0.md) · [Changelog](CHANGELOG.md)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backoffDelayMs, classifyFailure, formatGroupLoadStatus, retryAsync } from '../src/data/retry';
+import { backoffDelayMs, classifyError, classifyFailure, errorText, formatGroupLoadStatus, retryAsync } from '../src/data/retry';
 import { fetchGroupResilient } from '../src/data/celestrak';
 
 describe('Starlink request retry', () => {
@@ -130,5 +130,33 @@ describe('Starlink request retry', () => {
     );
     expect(failed).toContain('could not be loaded');
     expect(failed).toContain('No new constellation');
+  });
+
+  it('extracts errorText consistently across Error, primitives, objects, null, and undefined', () => {
+    expect(errorText(new Error('boom'))).toBe('boom');
+    expect(errorText(new Error('boom'), 'fallback')).toBe('boom');
+    expect(errorText('plain')).toBe('plain');
+    expect(errorText(404)).toBe('404');
+    expect(errorText({ code: 'E' })).toBe('[object Object]');
+    expect(errorText(null)).toBe('');
+    expect(errorText(undefined)).toBe('');
+    expect(errorText('plain', 'fallback')).toBe('fallback');
+    expect(errorText(null, 'error')).toBe('error');
+    expect(errorText(undefined, 'error')).toBe('error');
+  });
+
+  it('classifies errors using status, Error metadata, message text, and offline override', () => {
+    expect(classifyError(new Error('anything'), 403)).toBe('forbidden');
+    expect(classifyError(new Error('anything'), 503)).toBe('http');
+    expect(classifyError(new Error('anything'), 200)).toBe('other');
+    expect(classifyError(new Error('anything'), Number.NaN)).toBe('other');
+    expect(classifyError(new Error('server down'), 500, true)).toBe('offline');
+    expect(classifyError(Object.assign(new Error('aborted'), { name: 'AbortError' }))).toBe('timeout');
+    expect(classifyError(Object.assign(new Error('slow'), { name: 'TimeoutError' }))).toBe('timeout');
+    expect(classifyError('Request timeout')).toBe('timeout');
+    expect(classifyError('Failed to fetch')).toBe('offline');
+    expect(classifyError('NetworkError when attempting to fetch resource')).toBe('offline');
+    expect(classifyError(null)).toBe('other');
+    expect(classifyError(undefined)).toBe('other');
   });
 });

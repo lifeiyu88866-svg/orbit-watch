@@ -1,4 +1,5 @@
 import type { ObservationPlan } from './plan';
+import { triggerBlobDownload } from '../ui/format';
 
 type PlanRow = ObservationPlan['rows'][number];
 
@@ -81,4 +82,19 @@ export function catalogToCsv(entries: SatEntry[]): string {
     ].join(',');
   });
   return [header.join(','), ...lines].join('\n') + '\n';
+}
+
+export function formatExportFilename(
+  kind: string,
+  ext: 'txt' | 'csv',
+  selectedId?: number | null,
+  simMs?: number | null,
+): string {
+  const idPart = selectedId != null ? `-${selectedId}` : '';
+  const stampPart = simMs != null ? `-${new Date(simMs).toISOString().slice(0, 19).replace(/[:T]/g, '-')}` : '';
+  return `orbit-watch-${kind}${idPart}${stampPart}.${ext}`;
+}
+
+export function triggerFileDownload(content: string, filename: string, mimeType: string): void {
+  triggerBlobDownload(new Blob([content], { type: mimeType }), filename);
 }

@@ -23,7 +23,7 @@ ORBIT WATCH is a mission-control web app that shows Earth and satellites in 3D. 
 | 3D | Three.js `0.187` (`WebGLRenderer`, `OrbitControls`, `CSS2DRenderer`) |
 | Propagator | `satellite.js` `7.2.0` JavaScript SGP4/SDP4 via `json2satrec` and `propagate`. The optional WASM runtime is not used. |
 | Tests | Vitest |
-| Runtime | Node.js 20+ and a current Chrome or Edge on Windows |
+| Local development | Node.js 24+ with npm and a current Chrome or Edge on Windows |
 
 `satellite.js` `json2satrec` accepts CelesTrak OMM JSON. It treats `EPOCH` as UTC (it appends `Z` when the timestamp has no zone). Propagation uses that element set; nothing in the app substitutes a hand-written orbit.
 
@@ -59,9 +59,13 @@ The UI never calls a bundled or cached position "live". A refresh button retries
 
 ### Cities
 
-Bundled catalog: GeoNames `cities15000` (CC BY 4.0), downloaded from `https://download.geonames.org/export/dump/cities15000.zip` and converted by `scripts/prepare-data.mjs` into `public/data/cities.json`.
+[GeoNames](https://www.geonames.org/) publishes [`cities15000.zip`](https://download.geonames.org/export/dump/cities15000.zip) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [export documentation](https://download.geonames.org/export/dump/readme.txt) defines the selection and source fields. [The preparation script](../scripts/prepare-data.mjs) uses `/tmp/orbit-data/cities15000.txt` when available and downloads the archive otherwise. It writes [`cities.json`](../public/data/cities.json) without applying another population threshold.
 
-Each record keeps the GeoNames id, name, ASCII name, country code, latitude, longitude, population, timezone, elevation (`dem` when the elevation field is empty), and aliases. Chinese names such as 北京, 上海, and 新加坡 are aliases already present in that file. The app does not add coordinates by hand.
+The `fields` array gives the order of the ten values in each city row.
+
+- The script keeps the GeoNames ID, name, country code, population and time zone. Missing population and time zone default to zero and UTC, respectively. It stores an empty `ascii` string if the ASCII name is missing or identical to the name.
+- It rounds WGS84 latitude and longitude to five decimal places. For `elev` in meters it uses the elevation field, then `dem`, then zero if neither is usable.
+- It trims alternate names and removes duplicates, including matches to the name or ASCII name, ignoring case and collapsing runs of whitespace for comparison. It keeps the shortest names in each group, up to eight containing CJK characters and five matching the script's short ASCII name pattern. The bundled aliases include 北京, 上海 and 新加坡.
 
 Lookup order when the user commits a city:
 
@@ -146,7 +150,7 @@ A pass is the interval when the subsatellite point is within the user's radius (
 
 Predictions are skipped, with an explicit reason, when the city is unresolved, elements are missing, or SGP4 cannot propagate the satellite. The element banner (live / cached / bundled, fetch time, epoch, age, error) sits on the pass list itself. Stale elements (epoch older than 72 hours) still propagate, with a drift warning.
 
-Observer height is the GeoNames DEM in kilometers, or the user's height for manual coordinates.
+For bundled cities, the app converts `elev` from meters to kilometers for the observer height. Manual coordinates use the user's height.
 
 ## 7. Performance
 
@@ -206,7 +210,7 @@ tests/*.test.ts
 Development (Vite, also proxies Nominatim so the server can send a User-Agent):
 
 ```
-npm install
+npm ci
 npm run dev
 ```
 
@@ -222,7 +226,7 @@ Open `http://127.0.0.1:4173`.
 
 Do not open `index.html` from the filesystem; module scripts and the network feeds will fail.
 
-Windows: install Node.js 20 LTS, open Command Prompt or PowerShell in the project directory, run the same commands. If Windows Firewall asks about Node, allow private network access. The app is only a local web page.
+To run from source on Windows, install Node.js 24 or later and run the same commands in Command Prompt or PowerShell from the project directory. If Windows Firewall asks about Node, allow private network access. The app is only a local web page.
 
 `npm test` runs the Vitest suite. `npm run prepare-data` refreshes the bundled GeoNames extract and the CelesTrak snapshot when those upstream files should be updated.
 
