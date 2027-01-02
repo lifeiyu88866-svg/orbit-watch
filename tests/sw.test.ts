@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const SW_SOURCE = fs.readFileSync(path.resolve(process.cwd(), 'src/sw.js'), 'utf8');
 const CACHE_NAME = 'orbit-watch-shell-test';
+const RUNTIME_CACHE_NAME = 'orbit-watch-runtime-test';
 const ORIGIN = 'https://orbit-watch.example';
 
 function createResponse(body: string, init: { status?: number; ok?: boolean } = {}) {
@@ -35,17 +36,32 @@ function loadSw(options: {
     return new URL(raw, ORIGIN).pathname + new URL(raw, ORIGIN).search;
   };
 
-  const cacheOps = {
-    put: vi.fn(async (req: string | { url: string }, res: ReturnType<typeof createResponse>) => {
-      if (!store.has(CACHE_NAME)) store.set(CACHE_NAME, new Map());
-      store.get(CACHE_NAME)!.set(keyOf(req), res);
-    }),
-    add: vi.fn(async () => {}),
-    addAll: vi.fn(async () => {}),
-  };
+  const putMock = vi.fn(async (_name: string, _req: string | { url: string }, _res: ReturnType<typeof createResponse>) => {});
+  const addMock = vi.fn(async (_name: string, _req: string | { url: string }) => {});
+  const addAllMock = vi.fn(async (_name: string, _reqs: string[]) => {});
+  const makeBucketOps = (name: string) => ({
+    put: async (req: string | { url: string }, res: ReturnType<typeof createResponse>) => {
+      await putMock(name, req, res);
+      if (!store.has(name)) store.set(name, new Map());
+      store.get(name)!.set(keyOf(req), res);
+    },
+    add: async (req: string | { url: string }) => {
+      await addMock(name, req);
+      if (!store.has(name)) store.set(name, new Map());
+      store.get(name)!.set(keyOf(req), createResponse('added', { status: 200 }));
+    },
+    addAll: async (reqs: string[]) => {
+      await addAllMock(name, reqs);
+      if (!store.has(name)) store.set(name, new Map());
+      for (const req of reqs) {
+        store.get(name)!.set(keyOf(req), createResponse('precached', { status: 200 }));
+      }
+    },
+  });
+  const cacheOps = { put: putMock, add: addMock, addAll: addAllMock };
 
   const caches = {
-    open: vi.fn(async () => cacheOps),
+    open: vi.fn(async (name: string) => makeBucketOps(name)),
     keys: vi.fn(async () => [...store.keys()]),
     delete: vi.fn(async (name: string) => store.delete(name)),
     match: vi.fn(async (req: string | { url: string }, opts?: { cacheName?: string }) => {
@@ -106,6 +122,14 @@ function loadSw(options: {
     };
   }
 
+  function dispatchInstall() {
+    const waits: Promise<unknown>[] = [];
+    handlers.get('install')!({
+      waitUntil: (p: Promise<unknown>) => { waits.push(p); },
+    });
+    return Promise.all(waits);
+  }
+
   function dispatchActivate() {
     const waits: Promise<unknown>[] = [];
     handlers.get('activate')!({
@@ -114,7 +138,7 @@ function loadSw(options: {
     return Promise.all(waits);
   }
 
-  return { store, caches, cacheOps, fetchMock, dispatchFetch, dispatchActivate };
+  return { store, caches, cacheOps, fetchMock, dispatchFetch, dispatchInstall, dispatchActivate };
 }
 
 describe('service worker caching policy', () => {
@@ -169,17 +193,17 @@ describe('service worker caching policy', () => {
       initialCaches: {
         [CACHE_NAME]: {
           '/assets/index-abc.js': cachedAsset,
+          '/data/cities.json': cachedCities,
+        },
+        [RUNTIME_CACHE_NAME]: {
           '/models/iss.glb?v=2': cachedGlb,
           '/textures/earth-day.jpg': cachedTex,
-          '/data/cities.json': cachedCities,
         },
       },
     });
 
     for (const url of [
       '/assets/index-abc.js',
-      '/models/iss.glb?v=2',
-      '/textures/earth-day.jpg',
       '/data/cities.json',
     ]) {
       const event = sw.dispatchFetch(url);
@@ -187,6 +211,13 @@ describe('service worker caching policy', () => {
       const res = await event.responsePromise;
       await Promise.all(event.waits);
       expect(res).toBe(sw.store.get(CACHE_NAME)!.get(url));
+    }
+    for (const url of ['/models/iss.glb?v=2', '/textures/earth-day.jpg']) {
+      const event = sw.dispatchFetch(url);
+      expect(event.handled).toBe(true);
+      const res = await event.responsePromise;
+      await Promise.all(event.waits);
+      expect(res).toBe(sw.store.get(RUNTIME_CACHE_NAME)!.get(url));
     }
     expect(sw.fetchMock).not.toHaveBeenCalled();
     expect(sw.cacheOps.put).not.toHaveBeenCalled();
@@ -204,7 +235,8 @@ describe('service worker caching policy', () => {
     expect(await first.responsePromise).toBe(localeChunk);
     await Promise.all(first.waits);
     expect(sw.fetchMock).toHaveBeenCalledTimes(1);
-    expect(sw.store.get(CACHE_NAME)?.has('/assets/ja-123abc.js')).toBe(true);
+    expect(sw.store.get(RUNTIME_CACHE_NAME)?.has('/assets/ja-123abc.js')).toBe(true);
+    expect(sw.store.get(CACHE_NAME)?.has('/assets/ja-123abc.js') ?? false).toBe(false);
 
     // Repeat visit skips background revalidation just like precached assets.
     const second = sw.dispatchFetch('/assets/ja-123abc.js');
@@ -234,7 +266,8 @@ describe('service worker caching policy', () => {
       const first = sw.dispatchFetch(asset);
       await first.responsePromise;
       await Promise.all(first.waits);
-      expect(sw.store.get(CACHE_NAME)?.has(asset), `${asset} runtime cached`).toBe(true);
+      expect(sw.store.get(RUNTIME_CACHE_NAME)?.has(asset), `${asset} in runtime bucket`).toBe(true);
+      expect(sw.store.get(CACHE_NAME)?.has(asset) ?? false, `${asset} kept out of shell bucket`).toBe(false);
     }
     expect(sw.fetchMock).toHaveBeenCalledTimes(4);
     // Repeat offline hits serve from immutable cache with zero network traffic.
@@ -249,6 +282,30 @@ describe('service worker caching policy', () => {
       await Promise.all(repeat.waits);
     }
     expect(sw.fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps install-time shell bucket separate from runtime textures, models, and preview extras', async () => {
+    const sw = loadSw({
+      assets: ['/assets/index-abc.js'],
+      fetchImpl: async () => createResponse('asset-bytes', { status: 200 }),
+    });
+    await sw.dispatchInstall();
+    expect(sw.store.get(CACHE_NAME)?.has('/assets/index-abc.js')).toBe(true);
+    expect(sw.store.get(CACHE_NAME)?.has('/textures/earth-day-preview.webp')).toBe(true);
+    expect(sw.store.has(RUNTIME_CACHE_NAME)).toBe(false);
+
+    const previewHit = sw.dispatchFetch('/textures/earth-day-preview.webp');
+    await previewHit.responsePromise;
+    await Promise.all(previewHit.waits);
+    expect(sw.fetchMock).not.toHaveBeenCalled();
+
+    for (const url of ['/textures/earth-day.jpg', '/models/iss.glb?v=2']) {
+      const ev = sw.dispatchFetch(url);
+      await ev.responsePromise;
+      await Promise.all(ev.waits);
+      expect(sw.store.get(RUNTIME_CACHE_NAME)?.has(url), `${url} in runtime bucket`).toBe(true);
+      expect(sw.store.get(CACHE_NAME)?.has(url) ?? false, `${url} excluded from shell bucket`).toBe(false);
+    }
   });
 
   it('returns cached mutable data immediately and refreshes it in the background', async () => {
@@ -308,15 +365,19 @@ describe('service worker caching policy', () => {
     const sw = loadSw({
       initialCaches: {
         [CACHE_NAME]: {},
+        [RUNTIME_CACHE_NAME]: {},
         'orbit-watch-shell-old': {},
+        'orbit-watch-runtime-old': {},
         'orbit-watch-model-atlas-v2': {},
         'unrelated-cache': {},
       },
     });
     await sw.dispatchActivate();
     expect(sw.store.has(CACHE_NAME)).toBe(true);
+    expect(sw.store.has(RUNTIME_CACHE_NAME)).toBe(true);
     expect(sw.store.has('unrelated-cache')).toBe(true);
     expect(sw.store.has('orbit-watch-shell-old')).toBe(false);
+    expect(sw.store.has('orbit-watch-runtime-old')).toBe(false);
     expect(sw.store.has('orbit-watch-model-atlas-v2')).toBe(false);
   });
 });
