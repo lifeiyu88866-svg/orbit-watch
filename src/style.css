@@ -1243,3 +1243,72 @@ body.solid #city-go, body.solid .step {
     scroll-behavior: auto !important;
   }
 }
+
+#solar-cosmic[aria-pressed="true"] {
+  border-color: #6aefff;
+  color: #ccfaff;
+  background: #10334a;
+}
+.cosmic-panel {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0;
+  padding: 12px;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #2e536b;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at top right, #122e44, #071322 72%);
+  color: #dcebf5;
+  overflow-wrap: anywhere;
+}
+.cosmic-panel[hidden] { display: none; }
+.cosmic-head h3 { margin: 0 0 3px; font-size: 16px; color: #e8f8ff; }
+.cosmic-head p { margin: 0; font-size: 12px; color: #9fc0d4; line-height: 1.4; }
+.cosmic-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 240px) minmax(0, 1fr);
+  gap: 10px 14px;
+  align-items: center;
+  min-width: 0;
+}
+.cosmic-map {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  margin: auto;
+  border-radius: 12px;
+  border: 1px solid #213e54;
+  background: radial-gradient(circle, #0d2238, #050c17 75%);
+}
+.cosmic-readout { min-width: 0; font-size: 13px; line-height: 1.42; }
+.cosmic-readout strong { font-size: clamp(19px, 5vw, 24px); color: #9bfaf0; font-variant-numeric: tabular-nums; }
+.cosmic-readout span { font-size: 12px; color: #9cb8cc; font-variant-numeric: tabular-nums; }
+.cosmic-stop-name { margin: 6px 0 2px; font-size: 14px; font-weight: 650; color: #ffe1ac; }
+.cosmic-stop-desc { margin: 0 0 6px; font-size: 12px; color: #c7dceb; }
+.cosmic-readout small { display: block; font-size: 11px; color: #8fb0c7; font-variant-numeric: tabular-nums; }
+.cosmic-slider-wrap { display: grid; gap: 4px; font-size: 12px; color: #b7d2e4; }
+#cosmic-slider { width: 100%; min-height: 36px; margin: 0; accent-color: #6aefff; }
+.cosmic-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.cosmic-chip {
+  min-height: 36px;
+  max-width: 100%;
+  padding: 5px 9px;
+  font-size: 12px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-color: color-mix(in srgb, var(--stop-color, #6aefff) 50%, #2d4c63);
+}
+.cosmic-chip[aria-pressed="true"] {
+  background: #103247;
+  border-color: var(--stop-color, #6aefff);
+  color: #f4fdff;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--stop-color, #6aefff) 45%, transparent);
+}
+.cosmic-note { margin: 0; font-size: 11px; color: #8faec4; line-height: 1.4; }
+@media (max-width: 640px) {
+  .cosmic-stage { grid-template-columns: minmax(0, 1fr); }
+  .cosmic-map { max-width: 220px; }
+}

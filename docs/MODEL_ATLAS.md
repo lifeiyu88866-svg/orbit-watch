@@ -1,6 +1,6 @@
 # Orbit Watch model atlas
 
-The browser ships 13 local GLB assets. It lazy-loads the selected spacecraft or gallery item; the low-detail orbit marker remains as a fallback if an asset fails. The gallery reports glTF mesh bounds (X × Y × Z) in metric units, not blueprints or specifications. Different objects are framed separately to show detail. The live-orbit viewport deliberately magnifies spacecraft icons for legibility, while the dedicated Earth–Moon view shares a single spatial scale for both bodies and their separation.
+The browser ships 15 local GLB models (plus `iss-preview.glb` for lightweight first load). It lazy-loads the selected spacecraft or gallery item; the low-detail orbit marker remains as a fallback if an asset fails. The gallery reports glTF mesh bounds (X × Y × Z) in metric units, not blueprints or specifications. Different objects are framed separately to show detail. The live-orbit viewport deliberately magnifies spacecraft icons for legibility, while the dedicated Earth–Moon view shares a single spatial scale for both bodies and their separation.
 
 | Assets | Scope and source |
 | --- | --- |
@@ -9,6 +9,7 @@ The browser ships 13 local GLB assets. It lazy-loads the selected spacecraft or 
 | Earth, Moon | Earth ellipsoid and public elevation; lunar relief from NASA LOLA. See [planet surfaces](models-earth-moon.md) for radii, texture orientation, relief and credits. |
 | Navigation, communications, data relay and 3U CubeSat | Original representative civil exterior meshes; see [communications and navigation models](models-comms.md). |
 | Weather, Earth observation, inert civil stage | Representative exteriors; see [observation and inert stage models](models-observation.md). |
+| James Webb Space Telescope (`jwst.glb`), Voyager 1 (`voyager1.glb`) | Original procedural PBR glTF 2.0 reference meshes generated deterministically by `scripts/build-deep-space-models.mjs` from published NASA public-domain dimensions (`jwst.glb`: 14.38 × 10.50 × 20.78 m, 111,152 B raw / 19,589 B gz9 — 18 gold hexagonal primary mirror segments, secondary mirror + 3 struts, ISIM bay, 5-layer diamond Kapton sunshield, bus, solar array, HGA, trim flap; `voyager1.glb`: 12.74 × 3.58 × 14.70 m, 78,320 B raw / 20,680 B gz9 — 3.7 m white parabolic HGA dish + tripod, decagonal bus, Golden Record plaque, 3 RTGs on boom, scan platform cameras, 13 m magnetometer boom, dual 10 m plasma-wave whip antennas). Stored in `public/models/` and fetched on demand into `orbit-watch-runtime-*` without enlarging `SW_ASSETS`. |
 
 ## Timing and frames
 

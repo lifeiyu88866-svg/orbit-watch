@@ -21,6 +21,7 @@ import {
   applyPlanetTerrain, DEFAULT_TERRAIN_FACTOR, setTerrainFactor, SOLAR_TERRAIN, terrainLocation,
 } from '../scene/solar-terrain';
 import type { mountSolarObservation, solarObsNote as solarObsNoteFn } from './solar-observation';
+import type { CosmicViewApi } from './cosmic-view';
 import { createLazyLoader, createLocaleNotice, createRetryGate } from './lazy-modules';
 import {
   ensureSolarLanguage,
@@ -133,6 +134,8 @@ export function mountSolarView(hooks: Hooks) {
   const labelLayer = get('labels');
   const orbitButton = get<HTMLButtonElement>('orbit');
   const inspectButton = get<HTMLButtonElement>('inspect');
+  const cosmicButton = get<HTMLButtonElement>('cosmic');
+  const cosmicPanel = get('cosmic-panel');
   const earthMoon = get<HTMLButtonElement>('earth-moon');
   const scaleControl = get<HTMLSelectElement>('scale');
   const credits = get('credit');
@@ -203,6 +206,54 @@ export function mountSolarView(hooks: Hooks) {
     obsNotice.button.textContent = ui.obsRetry;
   }
   paintObsNotice();
+
+  const loadCosmic = createLazyLoader<{ mountCosmicView: (host: HTMLElement, lang: Lang) => CosmicViewApi }>(
+    () => import('./cosmic-view'),
+  );
+  const cosmicGate = createRetryGate();
+  let cosmicApi: CosmicViewApi | null = null;
+  let cosmicLoading = false;
+  let cosmicOpen = false;
+  let cosmicToken = 0;
+  const cosmicNotice = createLocaleNotice('solar-cosmic-notice', () => ensureCosmic(true));
+  cosmicPanel.before(cosmicNotice.el);
+  function syncCosmicState() {
+    cosmicButton.setAttribute('aria-pressed', String(cosmicOpen));
+    cosmicPanel.hidden = !cosmicOpen || !dialog.open;
+    if (cosmicOpen && cosmicApi) cosmicApi.localize(hooks.language());
+  }
+  function ensureCosmic(retry = false) {
+    if (cosmicApi) {
+      cosmicNotice.hide();
+      syncCosmicState();
+      return;
+    }
+    if (cosmicLoading) return;
+    if (cosmicGate.skip(retry)) {
+      cosmicNotice.show(loc().ui.cosmicScale, loc().ui.obsRetry);
+      return;
+    }
+    cosmicLoading = true;
+    const token = ++cosmicToken;
+    cosmicNotice.setBusy(true);
+    void loadCosmic()
+      .then((mod) => {
+        cosmicGate.ok();
+        cosmicLoading = false;
+        cosmicNotice.setBusy(false);
+        if (token !== cosmicToken) return;
+        cosmicNotice.hide();
+        cosmicApi = mod.mountCosmicView(cosmicPanel, hooks.language());
+        syncCosmicState();
+      })
+      .catch(() => {
+        cosmicGate.fail();
+        cosmicLoading = false;
+        cosmicNotice.setBusy(false);
+        if (token !== cosmicToken || !cosmicOpen || !dialog.open) return;
+        cosmicNotice.show(loc().ui.cosmicScale, loc().ui.obsRetry);
+      });
+  }
 
   function ensureObservation(
     active: 'sun' | 'ceres' | 'vesta' | 'mercury' | 'venus' | 'mars',
@@ -1249,6 +1300,9 @@ export function mountSolarView(hooks: Hooks) {
     const { lang: resolvedLang, ui, names, notes, landmarks: landmarkLabels } = loc();
     paintLocaleNotice();
     paintObsNotice();
+    cosmicButton.textContent = ui.cosmicScale;
+    if (cosmicApi) cosmicApi.localize(hooks.language());
+    if (!cosmicNotice.el.hidden) cosmicNotice.show(ui.cosmicScale, ui.obsRetry);
     const current = minor ?? selected;
     const subject = moon?.body ?? current;
     const mosaic = !!moon || current.id === 'ceres' || current.id === 'vesta' || current.id === 'pluto';
@@ -1789,6 +1843,10 @@ export function mountSolarView(hooks: Hooks) {
     clearLink();
     obsToken += 1;
     obsNotice.hide();
+    cosmicToken += 1;
+    cosmicOpen = false;
+    cosmicNotice.hide();
+    syncCosmicState();
     observation.dispose();
     clearArchiveDetail();
     loadToken += 1;
@@ -1811,6 +1869,18 @@ export function mountSolarView(hooks: Hooks) {
   });
   orbitButton.addEventListener('click', () => setMode('orbit'));
   inspectButton.addEventListener('click', () => setMode('inspect', moon));
+  cosmicButton.addEventListener('click', () => {
+    cosmicOpen = !cosmicOpen;
+    if (!cosmicOpen) {
+      cosmicToken += 1;
+      cosmicNotice.hide();
+      syncCosmicState();
+      return;
+    }
+    syncCosmicState();
+    ensureCosmic(false);
+    if (!cosmicPanel.hidden) cosmicPanel.scrollIntoView({ block: 'nearest' });
+  });
   scaleControl.addEventListener('change', () => {
     scale = scaleControl.value === 'distance' ? 'distance' : 'compact';
     mapOrbits();

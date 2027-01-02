@@ -1,33 +1,9 @@
 import * as THREE from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { ModelId, ModelInfo } from './model-catalog';
 
-export interface ModelInfo {
-  id: string;
-  en: string;
-  zh: string;
-  kind: 'reference' | 'representative' | 'planet';
-  /** Physical metres per glTF unit; planets are stored normalized for orbit rendering. */
-  metresPerUnit: number;
-}
-
-export const MODELS = [
-  { id: 'iss', en: 'International Space Station', zh: '国际空间站', kind: 'reference', metresPerUnit: 1 },
-  { id: 'tiangong', en: 'Tiangong', zh: '中国空间站 · 天宫', kind: 'reference', metresPerUnit: 1 },
-  { id: 'hubble', en: 'Hubble Space Telescope', zh: '哈勃空间望远镜', kind: 'reference', metresPerUnit: 1 },
-  { id: 'earth', en: 'Earth', zh: '地球', kind: 'planet', metresPerUnit: 6_378_137 },
-  { id: 'moon', en: 'Moon', zh: '月球', kind: 'planet', metresPerUnit: 6_378_137 },
-  { id: 'starlink', en: 'Starlink · V2 Mini example', zh: '星链 · V2 Mini 示例', kind: 'representative', metresPerUnit: 1 },
-  { id: 'navsat', en: 'Navigation satellite', zh: '导航卫星', kind: 'representative', metresPerUnit: 1 },
-  { id: 'comsat', en: 'Communications satellite', zh: '通信卫星', kind: 'representative', metresPerUnit: 1 },
-  { id: 'weather', en: 'Weather satellite', zh: '气象卫星', kind: 'representative', metresPerUnit: 1 },
-  { id: 'eo', en: 'Earth observation satellite', zh: '对地观测卫星', kind: 'representative', metresPerUnit: 1 },
-  { id: 'rocket', en: 'Inactive civil upper stage', zh: '退役民用上面级', kind: 'representative', metresPerUnit: 1 },
-  { id: 'cubesat', en: '3U CubeSat example', zh: '3U 立方星示例', kind: 'representative', metresPerUnit: 1 },
-  { id: 'relay', en: 'Data relay satellite', zh: '数据中继卫星', kind: 'representative', metresPerUnit: 1 },
-] as const satisfies readonly ModelInfo[];
-
-export type ModelId = typeof MODELS[number]['id'];
-export type SpacecraftId = Exclude<ModelId, 'earth' | 'moon'>;
+export type { ModelId, ModelInfo };
+export type SpacecraftId = Exclude<ModelId, 'earth' | 'moon' | 'jwst' | 'voyager1'>;
 
 export function spacecraftModelFor(noradId: number, name = ''): SpacecraftId {
   const upper = name.toUpperCase();

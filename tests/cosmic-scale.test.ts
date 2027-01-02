@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import {
+  COSMIC_MAX_AU,
+  COSMIC_MIN_AU,
+  COSMIC_STOPS,
+  LY_IN_AU,
+  OBSERVABLE_UNIVERSE_GLY,
+  cosmicAUForSlider,
+  cosmicLabels,
+  cosmicLogRadius,
+  cosmicSliderForAU,
+  formatCosmicDistance,
+  suggestedCosmicCameraFar,
+} from '../src/orbit/cosmic-scale';
+
+const LANGS = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const;
+const HAN = /[\u4e00-\u9fff]/;
+
+describe('cosmic-scale', () => {
+  it('maps distances monotonically and round-trips through log10 slider space', () => {
+    expect(cosmicSliderForAU(COSMIC_MIN_AU)).toBeCloseTo(0, 8);
+    expect(cosmicSliderForAU(COSMIC_MAX_AU)).toBeCloseTo(100, 8);
+    expect(cosmicSliderForAU(Number.NaN)).toBe(0);
+    expect(cosmicAUForSlider(-10)).toBeCloseTo(COSMIC_MIN_AU, 8);
+    expect(Math.abs(cosmicAUForSlider(150) - COSMIC_MAX_AU) / COSMIC_MAX_AU).toBeLessThan(1e-12);
+
+    let prev = -1;
+    for (const stop of COSMIC_STOPS) {
+      const s = cosmicSliderForAU(stop.radiusAU);
+      expect(s).toBeGreaterThan(prev);
+      prev = s;
+      const back = cosmicAUForSlider(s);
+      expect(Math.abs(back - stop.radiusAU) / stop.radiusAU).toBeLessThan(1e-6);
+    }
+    expect(COSMIC_STOPS.map((s) => s.id)).toEqual([
+      'pluto',
+      'heliopause',
+      'oort',
+      'proxima',
+      'galactic-center',
+      'milky-way',
+      'andromeda',
+      'observable-universe',
+    ]);
+  });
+
+  it('computes bounded normalized scene radii and camera far clips', () => {
+    expect(cosmicLogRadius(COSMIC_MIN_AU, 100)).toBeCloseTo(1, 8);
+    expect(cosmicLogRadius(COSMIC_MAX_AU, 100)).toBeCloseTo(100, 8);
+    expect(cosmicLogRadius(100, 0)).toBe(0);
+    expect(cosmicLogRadius(100, Number.NaN)).toBe(0);
+    expect(suggestedCosmicCameraFar(10)).toBe(420);
+    expect(suggestedCosmicCameraFar(200)).toBe(900);
+  });
+
+  it('formats AU, ly, kly, Mly, Gly and parsec equivalents cleanly', () => {
+    expect(formatCosmicDistance(120, 'en').primary).toContain('AU');
+    expect(formatCosmicDistance(120, 'en').parsec).toContain('pc');
+    expect(formatCosmicDistance(4.2465 * LY_IN_AU, 'en').primary).toContain('ly');
+    expect(formatCosmicDistance(26_670 * LY_IN_AU, 'en').primary).toContain('kly');
+    expect(formatCosmicDistance(2_537_000 * LY_IN_AU, 'en').primary).toContain('Mly');
+    expect(formatCosmicDistance(OBSERVABLE_UNIVERSE_GLY * 1e9 * LY_IN_AU, 'en').primary).toContain('46.5 Gly');
+    expect(formatCosmicDistance(OBSERVABLE_UNIVERSE_GLY * 1e9 * LY_IN_AU, 'en').parsec).toContain('Gpc');
+    expect(formatCosmicDistance(-5, 'en').primary).toContain('0 AU');
+    expect(formatCosmicDistance(120, 'xx')).toEqual(formatCosmicDistance(120, 'en'));
+  });
+
+  it('provides localized strings for all 8 locales with no Han leakage and en fallback', () => {
+    const en = cosmicLabels('en');
+    expect(cosmicLabels('xx')).toEqual(en);
+
+    for (const lang of LANGS) {
+      const labels = cosmicLabels(lang);
+      const strings = [
+        labels.button,
+        labels.title,
+        labels.subtitle,
+        labels.sliderLabel,
+        labels.farHint,
+        labels.scaleNote,
+        labels.solarLimit,
+        ...Object.values(labels.units),
+        ...COSMIC_STOPS.flatMap((s) => [labels.stops[s.id].name, labels.stops[s.id].desc]),
+      ];
+      for (const s of strings) {
+        expect(s.trim().length).toBeGreaterThan(0);
+        expect(s).not.toContain('  ');
+        expect(s).not.toContain('。 ');
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(HAN.test(s), `${lang}: unexpected Han in "${s}"`).toBe(false);
+        }
+      }
+      if (lang !== 'en') {
+        expect(labels.title).not.toBe(en.title);
+        expect(labels.button).not.toBe(en.button);
+        expect(labels.stops.heliopause.name).not.toBe(en.stops.heliopause.name);
+        expect(labels.stops['observable-universe'].name).not.toBe(en.stops['observable-universe'].name);
+      }
+    }
+  });
+});

@@ -523,6 +523,7 @@
           </select></label>
           <button id="solar-top-view" class="ghost" type="button">Top view</button>
           <button id="solar-reset-view" class="ghost" type="button">Reset view</button>
+          <button id="solar-cosmic" class="ghost" type="button" aria-pressed="false" aria-controls="solar-cosmic-panel">Cosmic scale</button>
           <label id="solar-stars-control" hidden><input id="solar-stars" type="checkbox" checked /><span id="solar-stars-label"></span></label>
           <div id="solar-filter">
             <input id="solar-query" type="text" role="searchbox" inputmode="search" autocomplete="off" spellcheck="false">
@@ -537,6 +538,7 @@
         <div id="solar-copy-status" role="status"></div>
         <input id="solar-link" type="text" readonly hidden aria-describedby="solar-copy-status" />
         <div id="solar-empty" role="status"></div>
+        <section id="solar-cosmic-panel" hidden></section>
         <div id="solar-bodies" class="solar-bodies" role="group" aria-label="Solar system bodies"></div>
         <div id="solar-belt" role="group" hidden>
           <label><input id="solar-dust" type="checkbox" checked /><span id="solar-belt-label"></span></label>

@@ -3,13 +3,15 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
-import { frameModel, MODELS, planetGeometry, spacecraftModelFor } from '../src/scene/model-library';
+import { MODELS } from '../src/scene/model-catalog';
+import { frameModel, planetGeometry, spacecraftModelFor } from '../src/scene/model-library';
 import { modelViewerLabels } from '../src/ui/model-viewer';
 
 describe('the model library', () => {
   it('lists every asset once and labels named models separately from representative types', () => {
-    expect(new Set(MODELS.map((model) => model.id)).size).toBe(13);
+    expect(new Set(MODELS.map((model) => model.id)).size).toBe(15);
     expect(MODELS.filter((model) => model.kind === 'reference').map((model) => model.id)).toEqual(['iss', 'tiangong', 'hubble']);
+    expect(MODELS.filter((model) => model.kind === 'deep-space').map((model) => model.id)).toEqual(['jwst', 'voyager1']);
     expect(spacecraftModelFor(25544, 'ISS')).toBe('iss');
     expect(spacecraftModelFor(20580, 'HST')).toBe('hubble');
     expect(spacecraftModelFor(48274, 'CSS (TIANHE)')).toBe('tiangong');
@@ -60,7 +62,33 @@ describe('the model library', () => {
     expect(Array.from(result.getAttribute('uv').array)).toEqual([.5, 1]);
   });
 
-  it('localizes model viewer controls and all 13 model names across 8 locales with en fallback', () => {
+  it('parses procedural JWST and Voyager 1 GLB meshes with finite bounds and metric proportions', async () => {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    for (const [id, minSpan, maxSpan] of [['jwst', 18, 23], ['voyager1', 12, 17]] as const) {
+      const bytes = await readFile(`public/models/${id}.glb`);
+      expect(bytes.byteLength, `${id}.glb compact`).toBeLessThan(200_000);
+      const { scene } = await loader.parseAsync(Uint8Array.from(bytes).buffer, '');
+      let meshes = 0;
+      scene.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        meshes += 1;
+        const pos = obj.geometry.getAttribute('position');
+        expect(pos?.count ?? 0, `${id} mesh vertices`).toBeGreaterThan(0);
+        const norm = obj.geometry.getAttribute('normal');
+        expect(norm?.count ?? 0, `${id} mesh normals`).toBe(pos.count);
+        for (let i = 0; i < pos.count; i++) {
+          expect(Number.isFinite(pos.getX(i)) && Number.isFinite(pos.getY(i)) && Number.isFinite(pos.getZ(i))).toBe(true);
+        }
+      });
+      expect(meshes, `${id} mesh count`).toBeGreaterThan(5);
+      const size = new THREE.Box3().setFromObject(scene, true).getSize(new THREE.Vector3());
+      const span = Math.max(size.x, size.y, size.z);
+      expect(span, `${id} span m`).toBeGreaterThanOrEqual(minSpan);
+      expect(span, `${id} span m`).toBeLessThanOrEqual(maxSpan);
+    }
+  });
+
+  it('localizes model viewer controls and all 15 model names across 8 locales with en fallback', () => {
     const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
     const en = modelViewerLabels('en');
     expect(modelViewerLabels('xx')).toEqual(en);
@@ -86,6 +114,10 @@ describe('the model library', () => {
         expect(labels.help, `${lang}.help`).not.toBe(en.help);
         expect(labels.names.iss, `${lang}.names.iss`).not.toBe(en.names.iss);
         expect(labels.names.earth, `${lang}.names.earth`).not.toBe(en.names.earth);
+        expect(labels.names.jwst, `${lang}.names.jwst`).not.toBe(en.names.jwst);
+        if (!['es', 'pt', 'fr'].includes(lang)) {
+          expect(labels.names.voyager1, `${lang}.names.voyager1`).not.toBe(en.names.voyager1);
+        }
       }
     }
   });

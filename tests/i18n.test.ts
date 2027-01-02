@@ -365,7 +365,7 @@ describe('i18n tables', () => {
     expect(found.sort()).toEqual([...allowlist].sort());
   });
 
-  it('keeps whitespace separator between status text and retry button across all 5 .locale-notice banners', () => {
+  it('keeps whitespace separator between status text and retry button across all 6 .locale-notice banners', () => {
     const factorySrc = readFileSync(join(process.cwd(), 'src/ui/lazy-modules.ts'), 'utf8');
     expect(factorySrc).toContain("el.className = 'locale-notice';");
     expect(factorySrc).toContain("text.setAttribute('role', 'status');");
@@ -375,6 +375,7 @@ describe('i18n tables', () => {
       ['src/ui/app.ts', 'app-locale-notice'],
       ['src/ui/solar-view.ts', 'solar-locale-notice'],
       ['src/ui/solar-view.ts', 'solar-obs-notice'],
+      ['src/ui/solar-view.ts', 'solar-cosmic-notice'],
       ['src/ui/tonight.ts', 'tonight-locale-notice'],
       ['src/ui/tonight.ts', 'tonight-guide-notice'],
     ];
