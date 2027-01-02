@@ -21,14 +21,14 @@ const MODEL_UI: Record<Lang, string> = {
 };
 
 const MODEL_NAMES: Record<Lang, string> = {
-  en: 'International Space Station|Tiangong|Hubble Space Telescope|Earth|Moon|Starlink · V2 Mini example|Navigation satellite|Communications satellite|Weather satellite|Earth observation satellite|Inactive civil upper stage|3U CubeSat example|Data relay satellite|James Webb Space Telescope|Voyager 1|Cassini-Huygens|Parker Solar Probe|Juno|OSIRIS-REx|Perseverance Mars Rover|Ingenuity Mars Helicopter|Rosetta (Comet 67P)|InSight Mars Lander|Chandra X-ray Observatory|Dawn (Vesta & Ceres)',
-  zh: '国际空间站|中国空间站 · 天宫|哈勃空间望远镜|地球|月球|星链 · V2 Mini 示例|导航卫星|通信卫星|气象卫星|对地观测卫星|退役民用上面级|3U 立方星示例|数据中继卫星|詹姆斯·韦布空间望远镜|旅行者 1 号|卡西尼-惠更斯号|帕克太阳探测器|朱诺号|奥西里斯-雷克斯号|毅力号火星车|机智号火星直升机|罗塞塔号（67P 彗星）|洞察号火星着陆器|钱德拉 X 射线天文台|黎明号（灶神星与谷神星）',
-  ja: '国際宇宙ステーション|中国宇宙ステーション · 天宮|ハッブル宇宙望遠鏡|地球|月|Starlink · V2 Mini 例|測位衛星|通信衛星|気象衛星|地球観測衛星|退役民間上段ロケット|3U キューブサット例|データ中継衛星|ジェイムズ・ウェッブ宇宙望遠鏡|ボイジャー 1 号|カッシーニ・ホイヘンス|パーカー・ソーラー・プローブ|ジュノー|オシリス・レックス|パーサヴィアランス火星探査車|インジェニュイティ火星ヘリコプター|ロゼッタ（67P 彗星）|インサイト火星着陸機|チャンドラ X 線観測衛星|ドーン（ベスタ・ケレス）',
-  ko: '국제우주정거장|중국 우주정거장 · 톈궁|허블 우주망원경|지구|달|Starlink · V2 Mini 예시|항법 위성|통신 위성|기상 위성|지구관측 위성|퇴역 민간 상단 로켓|3U 큐브위성 예시|데이터 중계 위성|제임스 웹 우주망원경|보이저 1호|카시니-하위헌스|파커 태양 탐사선|주노|오시리스-렉스|퍼서비어런스 화성 로버|인저뉴어티 화성 헬리콥터|로제타 (67P 혜성)|인사이트 화성 착륙선|찬드라 X선 망원경|돈 (베스타·세레스)',
-  ru: 'Международная космическая станция|Тяньгун|Космический телескоп Хаббл|Земля|Луна|Starlink · пример V2 Mini|Навигационный спутник|Спутник связи|Метеоспутник|Спутник ДЗЗ|Отработавшая гражданская ступень|Пример кубсата 3U|Спутник-ретранслятор|Космический телескоп Джеймс Уэбб|Вояджер-1|Кассини–Гюйгенс|Паркер (солнечный зонд)|Юнона|Осирис-Рекс|Марсоход Персеверанс|Вертолёт Индженьюити|Розетта (комета 67P)|Посадочный модуль InSight|Обсерватория Чандра|Dawn (Веста и Церера)',
-  es: 'Estación Espacial Internacional|Tiangong|Telescopio espacial Hubble|Tierra|Luna|Starlink · ejemplo V2 Mini|Satélite de navegación|Satélite de comunicaciones|Satélite meteorológico|Satélite de observación|Etapa superior civil inactiva|Ejemplo CubeSat 3U|Satélite de retransmisión|Telescopio espacial James Webb|Voyager 1|Cassini-Huygens|Sonda solar Parker|Juno|OSIRIS-REx|Rover Perseverance (Marte)|Helicóptero Ingenuity (Marte)|Rosetta (cometa 67P)|Módulo de aterrizaje InSight|Observatorio Chandra|Dawn (Vesta y Ceres)',
-  pt: 'Estação Espacial Internacional|Tiangong|Telescópio Espacial Hubble|Terra|Lua|Starlink · exemplo V2 Mini|Satélite de navegação|Satélite de comunicações|Satélite meteorológico|Satélite de observação|Estágio superior civil inativo|Exemplo CubeSat 3U|Satélite de retransmissão|Telescópio Espacial James Webb|Voyager 1|Cassini-Huygens|Sonda Solar Parker|Juno|OSIRIS-REx|Rover Perseverance (Marte)|Helicóptero Ingenuity (Marte)|Rosetta (cometa 67P)|Sonda InSight (Marte)|Observatório Chandra|Dawn (Vesta e Ceres)',
-  fr: 'Station spatiale internationale|Tiangong|Télescope spatial Hubble|Terre|Lune|Starlink · exemple V2 Mini|Satellite de navigation|Satellite de télécommunications|Satellite météo|Satellite d’observation|Étage supérieur civil inactif|Exemple CubeSat 3U|Satellite relais|Télescope spatial James-Webb|Voyager 1|Cassini-Huygens|Sonde solaire Parker|Juno|OSIRIS-REx|Rover Perseverance (Mars)|Hélicoptère Ingenuity (Mars)|Rosetta (comète 67P)|Atterrisseur InSight (Mars)|Observatoire Chandra|Dawn (Vesta et Cérès)',
+  en: 'International Space Station|Tiangong|Hubble Space Telescope|Earth|Moon|Starlink · V2 Mini example|Navigation satellite|Communications satellite|Weather satellite|Earth observation satellite|Inactive civil upper stage|3U CubeSat example|Data relay satellite|James Webb Space Telescope|Voyager 1|Cassini-Huygens|Parker Solar Probe|Juno|OSIRIS-REx|Perseverance Mars Rover|Ingenuity Mars Helicopter|Rosetta (Comet 67P)|InSight Mars Lander|Chandra X-ray Observatory|Dawn (Vesta & Ceres)|MESSENGER (Mercury)|Magellan (Venus)',
+  zh: '国际空间站|中国空间站 · 天宫|哈勃空间望远镜|地球|月球|星链 · V2 Mini 示例|导航卫星|通信卫星|气象卫星|对地观测卫星|退役民用上面级|3U 立方星示例|数据中继卫星|詹姆斯·韦布空间望远镜|旅行者 1 号|卡西尼-惠更斯号|帕克太阳探测器|朱诺号|奥西里斯-雷克斯号|毅力号火星车|机智号火星直升机|罗塞塔号（67P 彗星）|洞察号火星着陆器|钱德拉 X 射线天文台|黎明号（灶神星与谷神星）|信使号（水星探测器）|麦哲伦号（金星探测器）',
+  ja: '国際宇宙ステーション|中国宇宙ステーション · 天宮|ハッブル宇宙望遠鏡|地球|月|Starlink · V2 Mini 例|測位衛星|通信衛星|気象衛星|地球観測衛星|退役民間上段ロケット|3U キューブサット例|データ中継衛星|ジェイムズ・ウェッブ宇宙望遠鏡|ボイジャー 1 号|カッシーニ・ホイヘンス|パーカー・ソーラー・プローブ|ジュノー|オシリス・レックス|パーサヴィアランス火星探査車|インジェニュイティ火星ヘリコプター|ロゼッタ（67P 彗星）|インサイト火星着陸機|チャンドラ X 線観測衛星|ドーン（ベスタ・ケレス）|メッセンジャー（水星探査機）|マゼラン（金星探査機）',
+  ko: '국제우주정거장|중국 우주정거장 · 톈궁|허블 우주망원경|지구|달|Starlink · V2 Mini 예시|항법 위성|통신 위성|기상 위성|지구관측 위성|퇴역 민간 상단 로켓|3U 큐브위성 예시|데이터 중계 위성|제임스 웹 우주망원경|보이저 1호|카시니-하위헌스|파커 태양 탐사선|주노|오시리스-렉스|퍼서비어런스 화성 로버|인저뉴어티 화성 헬리콥터|로제타 (67P 혜성)|인사이트 화성 착륙선|찬드라 X선 망원경|돈 (베스타·세레스)|메신저 (수성 탐사선)|마젤란 (금성 탐사선)',
+  ru: 'Международная космическая станция|Тяньгун|Космический телескоп Хаббл|Земля|Луна|Starlink · пример V2 Mini|Навигационный спутник|Спутник связи|Метеоспутник|Спутник ДЗЗ|Отработавшая гражданская ступень|Пример кубсата 3U|Спутник-ретранслятор|Космический телескоп Джеймс Уэбб|Вояджер-1|Кассини–Гюйгенс|Паркер (солнечный зонд)|Юнона|Осирис-Рекс|Марсоход Персеверанс|Вертолёт Индженьюити|Розетта (комета 67P)|Посадочный модуль InSight|Обсерватория Чандра|Dawn (Веста и Церера)|MESSENGER (Меркурий)|Магеллан (Венера)',
+  es: 'Estación Espacial Internacional|Tiangong|Telescopio espacial Hubble|Tierra|Luna|Starlink · ejemplo V2 Mini|Satélite de navegación|Satélite de comunicaciones|Satélite meteorológico|Satélite de observación|Etapa superior civil inactiva|Ejemplo CubeSat 3U|Satélite de retransmisión|Telescopio espacial James Webb|Voyager 1|Cassini-Huygens|Sonda solar Parker|Juno|OSIRIS-REx|Rover Perseverance (Marte)|Helicóptero Ingenuity (Marte)|Rosetta (cometa 67P)|Módulo de aterrizaje InSight|Observatorio Chandra|Dawn (Vesta y Ceres)|MESSENGER (Mercurio)|Magallanes (Venus)',
+  pt: 'Estação Espacial Internacional|Tiangong|Telescópio Espacial Hubble|Terra|Lua|Starlink · exemplo V2 Mini|Satélite de navegação|Satélite de comunicações|Satélite meteorológico|Satélite de observação|Estágio superior civil inativo|Exemplo CubeSat 3U|Satélite de retransmissão|Telescópio Espacial James Webb|Voyager 1|Cassini-Huygens|Sonda Solar Parker|Juno|OSIRIS-REx|Rover Perseverance (Marte)|Helicóptero Ingenuity (Marte)|Rosetta (cometa 67P)|Sonda InSight (Marte)|Observatório Chandra|Dawn (Vesta e Ceres)|MESSENGER (Mercúrio)|Magalhães (Vênus)',
+  fr: 'Station spatiale internationale|Tiangong|Télescope spatial Hubble|Terre|Lune|Starlink · exemple V2 Mini|Satellite de navigation|Satellite de télécommunications|Satellite météo|Satellite d’observation|Étage supérieur civil inactif|Exemple CubeSat 3U|Satellite relais|Télescope spatial James-Webb|Voyager 1|Cassini-Huygens|Sonde solaire Parker|Juno|OSIRIS-REx|Rover Perseverance (Mars)|Hélicoptère Ingenuity (Mars)|Rosetta (comète 67P)|Atterrisseur InSight (Mars)|Observatoire Chandra|Dawn (Vesta et Cérès)|MESSENGER (Mercure)|Magellan (Vénus)',
 };
 
 const COMET_67P_LINK: Record<Lang, string> = {
@@ -41,6 +41,33 @@ const COMET_67P_LINK: Record<Lang, string> = {
   pt: 'Ver cometa 67P ↗',
   fr: 'Voir comète 67P ↗',
 };
+
+type TargetBody = 'comet67p' | 'mercury' | 'venus' | 'mars';
+const MODEL_BODY_TARGETS: Partial<Record<ModelId, TargetBody>> = {
+  rosetta: 'comet67p',
+  messenger: 'mercury',
+  magellan: 'venus',
+  perseverance: 'mars',
+  ingenuity: 'mars',
+  insight: 'mars',
+};
+const MODEL_BODY_LABELS: Record<Exclude<TargetBody, 'comet67p'>, Record<Lang, string>> = {
+  mercury: {
+    en: 'View Mercury ↗', zh: '查看水星 ↗', ja: '水星を見る ↗', ko: '수성 보기 ↗',
+    ru: 'Открыть Меркурий ↗', es: 'Ver Mercurio ↗', pt: 'Ver Mercúrio ↗', fr: 'Voir Mercure ↗',
+  },
+  venus: {
+    en: 'View Venus ↗', zh: '查看金星 ↗', ja: '金星を見る ↗', ko: '금성 보기 ↗',
+    ru: 'Открыть Венеру ↗', es: 'Ver Venus ↗', pt: 'Ver Vênus ↗', fr: 'Voir Vénus ↗',
+  },
+  mars: {
+    en: 'View Mars ↗', zh: '查看火星 ↗', ja: '火星を見る ↗', ko: '화성 보기 ↗',
+    ru: 'Открыть Марс ↗', es: 'Ver Marte ↗', pt: 'Ver Marte ↗', fr: 'Voir Mars ↗',
+  },
+};
+function bodyLinkLabel(body: TargetBody, lang: Lang) {
+  return body === 'comet67p' ? (COMET_67P_LINK[lang] ?? COMET_67P_LINK.en) : (MODEL_BODY_LABELS[body][lang] ?? MODEL_BODY_LABELS[body].en);
+}
 
 interface ModelCameraPreset {
   oblique: [number, number, number];
@@ -100,6 +127,20 @@ const MODEL_CAMERA_PRESETS: Partial<Record<ModelId, ModelCameraPreset>> = {
     closeupDir: [0.42, 0.20, -0.88],
     closeupDist: 0.86,
   },
+  messenger: {
+    oblique: [-0.52, 0.38, 0.76],
+    obliqueTarget: [0.16, 0, 0],
+    obliqueDistScale: 0.94,
+    closeupTarget: [0.26, 0.02, 0],
+    closeupDir: [-0.72, 0.42, 0.55],
+    closeupDist: 1.32,
+  },
+  magellan: {
+    oblique: [0.48, 0.36, 0.80],
+    obliqueDistScale: 0.95,
+    closeupDir: [0.44, 0.28, 0.85],
+    closeupDist: 0.88,
+  },
 };
 
 export function modelViewerLabels(lang: string) {
@@ -112,7 +153,7 @@ export function modelViewerLabels(lang: string) {
     rocket: n[10], cubesat: n[11], relay: n[12], jwst: n[13], voyager1: n[14],
     cassini: n[15], parker: n[16], juno: n[17], osirisrex: n[18],
     perseverance: n[19], ingenuity: n[20], rosetta: n[21], insight: n[22],
-    chandra: n[23], dawn: n[24],
+    chandra: n[23], dawn: n[24], messenger: n[25], magellan: n[26],
   };
   return {
     locale: MODEL_LOCALES[key],
@@ -185,6 +226,8 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
   controlsGroup.append(cometLink);
   let handingOff = false;
   cometLink.addEventListener('click', () => {
+    const targetBody = cometLink.dataset.body as TargetBody | undefined;
+    if (!targetBody) return;
     const solarOpen = document.getElementById('solar-open') as HTMLButtonElement | null;
     if (!solarOpen) return;
     handingOff = true;
@@ -193,7 +236,7 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
     solarOpen.click();
     const deadline = performance.now() + 8_000;
     const trySelect = () => {
-      const chip = document.querySelector('#solar-dialog button[data-body="comet67p"]') as HTMLButtonElement | null;
+      const chip = document.querySelector(`#solar-dialog button[data-body="${targetBody}"]`) as HTMLButtonElement | null;
       if (chip) {
         chip.click();
         return;
@@ -466,6 +509,10 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
                   if (m.metalness < 0.3 && m.color.r > 0.8 && m.color.g > 0.8 && m.color.b > 0.8) {
                     m.color.multiplyScalar(0.82);
                   }
+                } else if (model.id === 'messenger' && m.name === 'AO_heatshield') {
+                  m.roughness = 0.84;
+                  m.envMapIntensity = 0.42;
+                  m.color.set('#d4cec4');
                 } else {
                   m.envMapIntensity = m.metalness > 0.65 ? 1.28 : 0.86;
                 }
@@ -483,7 +530,14 @@ export function mountModelViewer({ language, selected }: { language: () => Lang;
       const s = labels();
       dims.textContent = `${s.bounds}: ${formatDimensions(size, model.metresPerUnit)}`;
       renderer?.domElement.setAttribute('aria-label', s.names[model.id]);
-      cometLink.hidden = model.id !== 'rosetta';
+      const linkedBody = MODEL_BODY_TARGETS[model.id];
+      cometLink.hidden = !linkedBody;
+      if (linkedBody) {
+        cometLink.dataset.body = linkedBody;
+        cometLink.textContent = bodyLinkLabel(linkedBody, language());
+      } else {
+        delete cometLink.dataset.body;
+      }
       controlsGroup.hidden = false;
       resize();
       setView();

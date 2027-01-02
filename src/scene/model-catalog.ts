@@ -33,6 +33,8 @@ export const MODELS = [
   { id: 'insight', en: 'InSight Mars Lander', zh: '洞察号火星着陆器', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'chandra', en: 'Chandra X-ray Observatory', zh: '钱德拉 X 射线天文台', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'dawn', en: 'Dawn (Vesta & Ceres)', zh: '黎明号（灶神星与谷神星）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'messenger', en: 'MESSENGER (Mercury)', zh: '信使号（水星探测器）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'magellan', en: 'Magellan (Venus)', zh: '麦哲伦号（金星探测器）', kind: 'deep-space', metresPerUnit: 1 },
 ] as const satisfies readonly ModelInfo[];
 
 export type ModelId = typeof MODELS[number]['id'];

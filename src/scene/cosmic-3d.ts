@@ -181,6 +181,9 @@ function makeSpiralGalaxy(
     armSpreadScale?: number;
     cloudAlphaScale?: number;
     starAlphaScale?: number;
+    dustCountScale?: number;
+    dustAlphaScale?: number;
+    dustWarmColor?: string;
   } = {},
 ): THREE.Group {
   const group = new THREE.Group();
@@ -191,6 +194,8 @@ function makeSpiralGalaxy(
   const armSpreadScale = opts.armSpreadScale ?? 1;
   const cloudAlphaScale = opts.cloudAlphaScale ?? 1;
   const starAlphaScale = opts.starAlphaScale ?? 1;
+  const dustCountScale = opts.dustCountScale ?? 1;
+  const dustAlphaScale = opts.dustAlphaScale ?? 1;
   const cCore = new THREE.Color(coreColor);
   const cArm = new THREE.Color(armColor);
   const cBlue = new THREE.Color('#9ad1ff');
@@ -237,30 +242,33 @@ function makeSpiralGalaxy(
   cloudGeom.setAttribute('aAlpha', new THREE.BufferAttribute(cAlpha, 1));
   group.add(new THREE.Points(cloudGeom, makeVolumetricPointMaterial(true, true)));
 
-  // Layer 3: Dark reddish-brown dust lanes along concave inner spiral edges
-  const dustCount = Math.max(180, Math.floor(count * 0.07));
+  // Layer 3: Warm-dark reddish-brown dust lanes along concave inner spiral edges & backlit outer wisps
+  const dustCount = Math.max(180, Math.floor(count * 0.07 * dustCountScale));
   const dPos = new Float32Array(dustCount * 3);
   const dCol = new Float32Array(dustCount * 3);
   const dSize = new Float32Array(dustCount);
   const dAlpha = new Float32Array(dustCount);
-  const cDustA = new THREE.Color('#24100b');
-  const cDustB = new THREE.Color('#472015');
+  const cDustA = new THREE.Color('#1a0a06');
+  const cDustB = new THREE.Color(opts.dustWarmColor ?? '#5b2616');
+  const cDustWarm = new THREE.Color('#7a3820');
   for (let i = 0; i < dustCount; i++) {
     const rNorm = 0.14 + Math.pow(rng(), 0.78) * 0.72;
     const r = rNorm * radius;
     const arm = i % arms;
-    const spin = Math.log(1 + rNorm * 4.2) * armTwist - 0.15;
-    const spread = gauss() * (0.1 + rNorm * 0.12);
+    const isOuterWisp = i % 3 === 0;
+    const spin = Math.log(1 + rNorm * 4.2) * armTwist - (isOuterWisp ? 0.09 : 0.16);
+    const spread = gauss() * (isOuterWisp ? 0.13 + rNorm * 0.15 : 0.08 + rNorm * 0.10);
     const angle = (arm / arms) * Math.PI * 2 + spin + spread;
     dPos[i * 3] = Math.cos(angle) * r;
-    dPos[i * 3 + 1] = gauss() * radius * 0.016;
+    dPos[i * 3 + 1] = gauss() * radius * (isOuterWisp ? 0.020 : 0.013);
     dPos[i * 3 + 2] = Math.sin(angle) * r;
-    tmp.lerpColors(cDustA, cDustB, rng());
+    if (isOuterWisp) tmp.lerpColors(cDustB, cDustWarm, rng() * 0.72);
+    else tmp.lerpColors(cDustA, cDustB, rng() * 0.65);
     dCol[i * 3] = tmp.r;
     dCol[i * 3 + 1] = tmp.g;
     dCol[i * 3 + 2] = tmp.b;
-    dSize[i] = radius * (0.10 + rng() * 0.10);
-    dAlpha[i] = 0.28 + rng() * 0.20;
+    dSize[i] = radius * (isOuterWisp ? 0.11 + rng() * 0.10 : 0.09 + rng() * 0.09);
+    dAlpha[i] = (isOuterWisp ? 0.18 + rng() * 0.14 : 0.30 + rng() * 0.20) * dustAlphaScale;
   }
   const dustGeom = new THREE.BufferGeometry();
   dustGeom.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
@@ -569,6 +577,8 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
       armTwist: 3.15,
       bulgeRatio: 0.25,
       knotTint: '#f9a8d4',
+      dustCountScale: 1.65,
+      dustAlphaScale: 1.38,
     });
     disk.position.copy(sgraVec);
     disk.rotation.set(0.52, 0.36, -0.28);
@@ -619,6 +629,8 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
       barFactor: 0.55,
       armTwist: 3.0,
       bulgeRatio: 0.26,
+      dustCountScale: 1.45,
+      dustAlphaScale: 1.3,
     });
     mw.rotation.set(0.55, 0.2, -0.35);
     group.add(mw);
@@ -647,6 +659,8 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
             armSpreadScale: isM31 ? 1.52 : 1.0,
             cloudAlphaScale: isM31 ? 0.68 : 1.0,
             starAlphaScale: isM31 ? 0.78 : 1.0,
+            dustCountScale: isM31 ? 1.85 : 1.4,
+            dustAlphaScale: isM31 ? 1.45 : 1.25,
           },
         );
         gal.position.copy(v);

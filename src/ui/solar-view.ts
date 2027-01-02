@@ -142,7 +142,16 @@ export function mountSolarView(hooks: Hooks) {
   rosettaLink.type = 'button';
   rosettaLink.className = 'ghost';
   rosettaLink.hidden = true;
-  earthMoon.after(rosettaLink);
+  const probeLink = document.createElement('button');
+  probeLink.id = 'solar-probe-link';
+  probeLink.type = 'button';
+  probeLink.className = 'ghost';
+  probeLink.hidden = true;
+  const sheetHeading = dialog.querySelector('.solar-heading')!;
+  const probeLinksRow = document.createElement('div');
+  probeLinksRow.className = 'solar-probe-links';
+  probeLinksRow.append(rosettaLink, probeLink);
+  sheetHeading.after(probeLinksRow);
   const ROSETTA_LINK_LABEL: Record<Lang, string> = {
     en: 'Rosetta 3D ↗',
     zh: '罗塞塔号 3D ↗',
@@ -152,6 +161,26 @@ export function mountSolarView(hooks: Hooks) {
     es: 'Rosetta 3D ↗',
     pt: 'Rosetta 3D ↗',
     fr: 'Rosetta 3D ↗',
+  };
+  type BodyProbeId = 'messenger' | 'magellan' | 'perseverance';
+  const BODY_PROBE_MAP: Partial<Record<Id, BodyProbeId>> = {
+    mercury: 'messenger',
+    venus: 'magellan',
+    mars: 'perseverance',
+  };
+  const PROBE_LINK_LABELS: Record<BodyProbeId, Record<Lang, string>> = {
+    messenger: {
+      en: 'MESSENGER 3D ↗', zh: '信使号 3D ↗', ja: 'メッセンジャー 3D ↗', ko: '메신저 3D ↗',
+      ru: 'MESSENGER 3D ↗', es: 'MESSENGER 3D ↗', pt: 'MESSENGER 3D ↗', fr: 'MESSENGER 3D ↗',
+    },
+    magellan: {
+      en: 'Magellan 3D ↗', zh: '麦哲伦号 3D ↗', ja: 'マゼラン 3D ↗', ko: '마젤란 3D ↗',
+      ru: 'Магеллан 3D ↗', es: 'Magallanes 3D ↗', pt: 'Magalhães 3D ↗', fr: 'Magellan 3D ↗',
+    },
+    perseverance: {
+      en: 'Perseverance 3D ↗', zh: '毅力号 3D ↗', ja: 'パーサヴィアランス 3D ↗', ko: '퍼서비어런스 3D ↗',
+      ru: 'Персеверанс 3D ↗', es: 'Perseverance 3D ↗', pt: 'Perseverance 3D ↗', fr: 'Perseverance 3D ↗',
+    },
   };
   const scaleControl = get<HTMLSelectElement>('scale');
   const credits = get('credit');
@@ -235,7 +264,7 @@ export function mountSolarView(hooks: Hooks) {
   let cosmicToken = 0;
   const cosmicNotice = createLocaleNotice('solar-cosmic-notice', () => ensureCosmic(true));
   cosmicPanel.before(cosmicNotice.el);
-  function openModelGallery(id: 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex' | 'perseverance' | 'ingenuity' | 'rosetta') {
+  function openModelGallery(id: 'jwst' | 'voyager1' | 'cassini' | 'parker' | 'juno' | 'osirisrex' | 'perseverance' | 'ingenuity' | 'rosetta' | 'messenger' | 'magellan') {
     const trigger = document.getElementById('models-open') as HTMLButtonElement | null;
     if (!trigger) return;
     handingOff = true;
@@ -1563,6 +1592,15 @@ export function mountSolarView(hooks: Hooks) {
     earthMoon.textContent = ui.earthMoon;
     rosettaLink.hidden = current !== COMET;
     rosettaLink.textContent = ROSETTA_LINK_LABEL[hooks.language()] ?? ROSETTA_LINK_LABEL.en;
+    const bodyProbe = !moon ? BODY_PROBE_MAP[current.id] : undefined;
+    probeLink.hidden = !bodyProbe;
+    if (bodyProbe) {
+      probeLink.dataset.model = bodyProbe;
+      probeLink.textContent = PROBE_LINK_LABELS[bodyProbe][hooks.language()] ?? PROBE_LINK_LABELS[bodyProbe].en;
+    } else {
+      delete probeLink.dataset.model;
+    }
+    probeLinksRow.hidden = rosettaLink.hidden && probeLink.hidden;
     get('selected').textContent = label(subject);
     get('metrics').hidden = !!moon || dawnImage || hirise || hollows || ushas;
     if (hirise || hollows || ushas) compare.hidden = true;
@@ -1962,6 +2000,10 @@ export function mountSolarView(hooks: Hooks) {
   get('now').addEventListener('click', () => { hooks.now(); refresh(hooks.time(), true); });
   earthMoon.addEventListener('click', () => { handingOff = true; dialog.close(); hooks.earthMoon(); });
   rosettaLink.addEventListener('click', () => openModelGallery('rosetta'));
+  probeLink.addEventListener('click', () => {
+    const target = probeLink.dataset.model as BodyProbeId | undefined;
+    if (target) openModelGallery(target);
+  });
   orbitGroup.visible = true;
   detailGroup.visible = false;
   paintText();
