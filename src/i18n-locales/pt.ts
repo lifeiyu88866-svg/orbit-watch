@@ -216,4 +216,5 @@ export default {
   tonightCurrent: 'Passagens hoje deste satélite',
   observeList: 'Lista de observação',
   elStatus: '{body} adiantado em relação ao relógio|Não há elementos orbitais para este satélite. Os horários de passagem não são exibidos.|CelesTrak GP ao vivo. Obtido em {fetched}. Época TLE {epoch} (idade {age}). {url}|Elementos em cache da última obtenção bem-sucedida ({fetched}), não um download ao vivo. Época TLE {epoch} (idade {age}).|Instantâneo incluído no ORBIT WATCH (obtido em {fetched}). Não é um download ao vivo. Época TLE {epoch} (idade {age}).|Falha ao obter ao vivo: {err}.|Atualizando a partir do CelesTrak.|Estes elementos estão desatualizados. Os horários continuam calculados com eles, mas a órbita pode ter derivado.|A época está adiantada em relação a este relógio.|AO VIVO|CACHE|EMBUTIDO|SEM ELEMENTOS|ATUALIZANDO|época|alguns grupos usaram reserva',
+  layerUi: ' mín| máx|Camadas|Rótulos B|Radar V|Sismos E|Voos J|Aurora U|Nuvens C|Estrelas S|Grade G',
 }

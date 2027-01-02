@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMediaRange } from '../server/media.mjs';
-import { replayTimeTAI, resolveSolarRetryFocusTarget, SUN_REPLAY_FOCUS } from '../src/ui/solar-observation';
+import { replayTimeTAI, resolveSolarRetryFocusTarget, solarObsNote, solarObsText, SUN_REPLAY_FOCUS } from '../src/ui/solar-observation';
 
 describe('archived solar playback', () => {
   it('keeps each band’s distinct TAI frame offset at the same replay position', () => {
@@ -37,5 +37,42 @@ describe('archived solar playback', () => {
     expect(resolveSolarRetryFocusTarget(lostCanvas, [hiddenBtn, disabledBtn, closeBtn])).toBe(closeBtn);
     expect(resolveSolarRetryFocusTarget(ariaHiddenCanvas, [disabledBtn, closeBtn])).toBe(closeBtn);
     expect(resolveSolarRetryFocusTarget(null, [hiddenBtn, disabledBtn])).toBeNull();
+  });
+
+  it('localizes solarObsText (37 slots) and solarObsNote (10 IDs) across all 8 locales with en fallback', () => {
+    const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const;
+    const noteIds = ['hmi', '304', '171', 'occator', 'facula', 'octavia', 'ushas', 'hollows', 'hirise', 'ejecta'] as const;
+    const enText = solarObsText('en');
+    expect(enText.length).toBe(37);
+    for (const lang of langs) {
+      const ui = solarObsText(lang);
+      expect(ui.length, `${lang} ui slot count`).toBe(37);
+      for (const [idx, value] of ui.entries()) {
+        expect(value.trim().length, `${lang} ui[${idx}] empty`).toBeGreaterThan(0);
+        expect(value, `${lang} ui[${idx}] fullstop space`).not.toContain('。 ');
+        expect(value, `${lang} ui[${idx}] double space`).not.toContain('  ');
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(value, `${lang} ui[${idx}] Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
+        }
+      }
+      if (lang !== 'en') {
+        expect(ui.join('|'), `${lang} ui distinct from en`).not.toBe(enText.join('|'));
+      }
+      for (const id of noteIds) {
+        const note = solarObsNote(id, lang);
+        expect(note.trim().length, `${lang}.note.${id} empty`).toBeGreaterThan(0);
+        expect(note, `${lang}.note.${id} fullstop space`).not.toContain('。 ');
+        expect(note, `${lang}.note.${id} double space`).not.toContain('  ');
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(note, `${lang}.note.${id} Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
+        }
+        if (lang !== 'en') {
+          expect(note, `${lang}.note.${id} distinct from en`).not.toBe(solarObsNote(id, 'en'));
+        }
+      }
+    }
+    expect(solarObsText('xx')).toEqual(enText);
+    expect(solarObsNote('hmi', 'xx')).toBe(solarObsNote('hmi', 'en'));
+    expect(solarObsNote('missing', 'en')).toBe('');
   });
 });

@@ -181,3 +181,37 @@ describe('offline-card blob URL lifecycle', () => {
     card.close();
   });
 });
+
+describe('cardLabels 8-locale coverage', () => {
+  it('localizes all 8 locales with Intl locale tags and falls back to en for unknown codes', async () => {
+    const { cardLabels } = await import('../src/ui/offline-card-image');
+    const expectedLocales: Record<string, string> = {
+      en: 'en-GB', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR',
+      ru: 'ru-RU', es: 'es-ES', pt: 'pt-PT', fr: 'fr-FR',
+    };
+    const en = cardLabels('en');
+    for (const [lang, locale] of Object.entries(expectedLocales)) {
+      const labels = cardLabels(lang);
+      expect(labels.locale, `${lang}.locale`).toBe(locale);
+      expect(labels.cardinals.length, `${lang}.cardinals`).toBe(4);
+      const all = [
+        labels.title, ...labels.cardinals, labels.lookUp, labels.pathStart, labels.highest,
+        labels.ends, labels.pathEnd, labels.elevation, labels.legend, labels.elements,
+        labels.stale, labels.local, labels.disclaimer,
+      ];
+      for (const value of all) {
+        expect(value.trim().length, `${lang} empty`).toBeGreaterThan(0);
+        expect(value, `${lang} fullstop space`).not.toContain('。 ');
+        expect(value, `${lang} double space`).not.toContain('  ');
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(value, `${lang} Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
+        }
+      }
+      if (lang !== 'en') {
+        expect(labels.title, `${lang}.title`).not.toBe(en.title);
+        expect(labels.disclaimer, `${lang}.disclaimer`).not.toBe(en.disclaimer);
+      }
+    }
+    expect(cardLabels('xx')).toEqual(en);
+  });
+});

@@ -222,6 +222,7 @@ const en = {
   tonightCurrent: 'Tonight for this satellite',
   observeList: 'Observing list',
   elStatus: '{body} ahead of this clock|No orbital elements for this satellite. Pass times are not shown.|Live CelesTrak GP. Fetched {fetched}. TLE epoch {epoch} (age {age}). {url}|Cached elements from the last successful fetch at {fetched}, not a new live download. TLE epoch {epoch} (age {age}).|Bundled snapshot shipped with ORBIT WATCH (retrieved {fetched}). Not a live download. TLE epoch {epoch} (age {age}).|Live fetch failed: {err}.|Refreshing from CelesTrak.|These elements are stale. Times below are still computed from them, but the orbit may have drifted.|The epoch is ahead of this clock.|LIVE|CACHED|BUNDLED|NO ELEMENTS|REFRESHING|epoch|some groups fell back',
+  layerUi: ' min| max|Layers|Labels B|Radar V|Quakes E|Flights J|Aurora U|Clouds C|Stars S|Grid G',
 } as const;
 
 const zh = {
@@ -442,6 +443,7 @@ const zh = {
   tonightCurrent: '今晚看当前目标',
   observeList: '观测清单',
   elStatus: '超前 {body}|没有这个卫星的轨道根数。不显示过境时间。|实时 CelesTrak GP。抓取于 {fetched}。TLE 历元 {epoch}（数据年龄 {age}）。{url}|浏览器缓存的根数，来自上次成功抓取 {fetched}，不是这次的实时下载。TLE 历元 {epoch}（数据年龄 {age}）。|随应用提供的快照（获取于 {fetched}），不是实时下载。TLE 历元 {epoch}（数据年龄 {age}）。|实时抓取失败：{err}。|正在从 CelesTrak 刷新。|根数已过期。下面的时间仍由这些根数计算，但轨道可能已经漂移。|历元时间超前于本机时钟。|实时|缓存|内置快照|无根数|正在刷新|历元|部分分组回退',
+  layerUi: ' 最小| 最大|图层|地名标注 B|天气雷达 V|地震 E|航班 J|极光 U|云层 C|星空 S|经纬网 G',
 } as const satisfies Record<keyof typeof en, string>;
 
 export type I18nKey = keyof typeof en;
@@ -518,42 +520,44 @@ export function applyLanguage(lang: Lang): void {
     : 'Local / UTC|Planetary K index (NOAA)|Find a station|Return to passes|Language|Load group|Simulation time|Data layers|speed|keyboard shortcuts|Back one day|Forward one day|Predicted passes|Rehearsal timeline|Return|Close solar system|Zoom out|Zoom in|Imagery location'
   ).split('|');
   const setTitle = (id: string, text: string) => { const el = byId(id); if (el) el.title = text; };
-  setTitle('refresh', translate(lang, 'refresh'));
+  const tr = (k: I18nKey) => translate(lang, k);
+  setTitle('refresh', tr('refresh'));
   setTitle('wall-clock', wallTitle);
   setTitle('kp-info', kpTitle);
-  const alt = translate(lang, 'altRange');
-  const inc = translate(lang, 'incRange');
-  const [minSuffix, maxSuffix] = zh ? [' 最小', ' 最大'] : [' min', ' max'];
-  const closeLabel = translate(lang, 'close');
+  const alt = tr('altRange');
+  const inc = tr('incRange');
+  const [minSuffix, maxSuffix, layersTitle, ...layerLabels] = tr('layerUi').split('|');
+  const closeLabel = tr('close');
   const setAria = (id: string, label: string) => byId(id)?.setAttribute('aria-label', label);
   const ids = 'lang-select|add-group|scrub|layers|speed|help-btn|lunar-earlier|lunar-later|tonight-results|field-seek|offline-card-close|solar-close|surface-wider|surface-closer|surface-examples'.split('|');
   ids.forEach((id, i) => setAria(id, aria[i]));
   for (const id of ['station-close', 'tonight-close', 'surface-close', 'models-close']) setAria(id, closeLabel);
   for (const [id, label] of [
-    ['view-prev', prev], ['view-next', next], ['search', translate(lang, 'searchPh')],
+    ['view-prev', prev], ['view-next', next], ['search', tr('searchPh')],
     ['alt-min', alt + minSuffix], ['alt-max', alt + maxSuffix],
     ['inc-min', inc + minSuffix], ['inc-max', inc + maxSuffix],
-    ['station-filter', filterLabel], ['city-input', translate(lang, 'cityPh')],
-    ['coord-lat', translate(lang, 'latitude')], ['coord-lon', translate(lang, 'longitude')],
-    ['coord-h', translate(lang, 'height')], ['observe-close', backPasses], ['field-close', backPasses],
+    ['station-filter', filterLabel], ['city-input', tr('cityPh')],
+    ['coord-lat', tr('latitude')], ['coord-lon', tr('longitude')],
+    ['coord-h', tr('height')], ['observe-close', backPasses], ['field-close', backPasses],
   ] as const) setAria(id, label);
   const stationFilter = byId('station-filter') as HTMLInputElement | null;
   if (stationFilter) stationFilter.placeholder = filterLabel;
   const stationClose = byId('station-close');
   if (stationClose) stationClose.textContent = closeLabel;
   const title = document.querySelector('.layers-title');
-  if (title) title.textContent = zh ? '图层' : 'Layers';
+  if (title) title.textContent = layersTitle;
+  const layerKeys = 'labels|radar|quakes|flights|aurora|clouds|stars|graticule'.split('|');
   document.querySelectorAll<HTMLButtonElement>('[data-layer]').forEach(button => {
-    button.dataset.zh ??= button.textContent ?? '';
-    button.textContent = zh ? button.dataset.zh : button.dataset.en ?? button.dataset.zh;
+    const idx = layerKeys.indexOf(button.dataset.layer ?? '');
+    if (idx >= 0) button.textContent = layerLabels[idx];
   });
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
     const key = el.dataset.i18n as I18nKey | undefined;
-    if (key && key in en) el.textContent = translate(lang, key);
+    if (key && key in en) el.textContent = tr(key);
   });
   document.querySelectorAll<HTMLInputElement>('[data-i18n-placeholder]').forEach((el) => {
     const key = el.dataset.i18nPlaceholder as I18nKey | undefined;
-    if (key && key in en) el.placeholder = translate(lang, key);
+    if (key && key in en) el.placeholder = tr(key);
   });
   writeStorage('orbit-watch-lang', lang);
 }

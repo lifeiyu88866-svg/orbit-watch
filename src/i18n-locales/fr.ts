@@ -216,4 +216,5 @@ export default {
   tonightCurrent: 'Passages ce soir de ce satellite',
   observeList: 'Liste d’observation',
   elStatus: '{body} en avance sur l’horloge|Aucun élément orbital pour ce satellite. Les horaires de passage ne sont pas affichés.|CelesTrak GP en direct. Récupéré {fetched}. Époque TLE {epoch} (âge {age}). {url}|Éléments en cache du dernier téléchargement réussi ({fetched}), pas une mise à jour en direct. Époque TLE {epoch} (âge {age}).|Instantané intégré à ORBIT WATCH (récupéré {fetched}). Pas un téléchargement en direct. Époque TLE {epoch} (âge {age}).|Échec du téléchargement en direct : {err}.|Actualisation depuis CelesTrak.|Ces éléments sont périmés. Les horaires ci-dessous restent calculés avec eux, mais l’orbite a pu dériver.|L’époque est en avance sur cette horloge.|EN DIRECT|CACHE|INTÉGRÉ|SANS ÉLÉMENTS|ACTUALISATION|époque|certains groupes en secours',
+  layerUi: ' min| max|Calques|Libellés B|Radar V|Séismes E|Vols J|Aurores U|Nuages C|Étoiles S|Grille G',
 }

@@ -90,6 +90,7 @@ describe('i18n tables', () => {
         expect(translate(lang, 'nextPassIn'), `${lang}.nextPassIn localized`).not.toBe(translate('en', 'nextPassIn'));
         expect(translate(lang, 'visibleFilter'), `${lang}.visibleFilter localized`).not.toBe(translate('en', 'visibleFilter'));
         expect(translate(lang, 'sunEl'), `${lang}.sunEl localized`).not.toBe(translate('en', 'sunEl'));
+        expect(translate(lang, 'layerUi'), `${lang}.layerUi localized`).not.toBe(translate('en', 'layerUi'));
         for (const k of [
           'watchToggle', 'ipInfoTip', 'consoleLeft', 'consoleTimebar', 'compareEmpty',
           'densitySummary', 'densityStarlinkReady', 'densityStarlinkOff',
@@ -98,6 +99,16 @@ describe('i18n tables', () => {
           'noSelectedSat', 'screeningBusy', 'planBusy', 'watchlistEmpty', 'historyBusy', 'moduleLoadFail',
         ] as const) {
           expect(translate(lang, k), `${lang}.${k} localized`).not.toBe(translate('en', k));
+        }
+      }
+      const layerSlots = translate(lang, 'layerUi').split('|');
+      expect(layerSlots.length, `${lang}.layerUi slot count`).toBe(11);
+      for (const [idx, slot] of layerSlots.entries()) {
+        expect(slot.trim().length, `${lang}.layerUi[${idx}] empty`).toBeGreaterThan(0);
+        expect(slot, `${lang}.layerUi[${idx}] fullstop space`).not.toContain('。 ');
+        expect(slot, `${lang}.layerUi[${idx}] double space`).not.toContain('  ');
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(slot, `${lang}.layerUi[${idx}] Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
         }
       }
     }
@@ -127,11 +138,18 @@ describe('i18n tables', () => {
     const els = new Map(ids.map((id) => [id, makeEl(id)]));
     const consoleClose = { dataset: { i18n: 'close' }, textContent: 'Close' };
     const helpClose = { dataset: { i18n: 'close' }, textContent: 'Close' };
+    const layersTitle = { textContent: 'Layers' };
+    const layerKeys = ['labels', 'radar', 'quakes', 'flights', 'aurora', 'clouds', 'stars', 'graticule'];
+    const layerButtons = layerKeys.map((layer) => ({ dataset: { layer }, textContent: '' }));
     vi.stubGlobal('document', {
       documentElement: { lang: 'en' },
       getElementById: (id: string) => els.get(id) ?? null,
-      querySelector: () => null,
-      querySelectorAll: (selector: string) => (selector === '[data-i18n]' ? [consoleClose, helpClose] : []),
+      querySelector: (selector: string) => (selector === '.layers-title' ? layersTitle : null),
+      querySelectorAll: (selector: string) => (
+        selector === '[data-i18n]' ? [consoleClose, helpClose]
+          : selector === '[data-layer]' ? layerButtons
+          : []
+      ),
     });
     try {
       applyLanguage('en');
@@ -193,8 +211,10 @@ describe('i18n tables', () => {
 
       applyLanguage('ja');
       expect(attrs.get('search')?.['aria-label']).toBe(ja.searchPh);
-      expect(attrs.get('alt-min')?.['aria-label']).toBe(`${ja.altRange} min`);
-      expect(attrs.get('inc-max')?.['aria-label']).toBe(`${ja.incRange} max`);
+      expect(attrs.get('alt-min')?.['aria-label']).toBe(`${ja.altRange} 最小`);
+      expect(attrs.get('inc-max')?.['aria-label']).toBe(`${ja.incRange} 最大`);
+      expect(layersTitle.textContent).toBe('レイヤー');
+      expect(layerButtons[0].textContent).toBe('地名ラベル B');
       expect(attrs.get('city-input')?.['aria-label']).toBe(ja.cityPh);
       expect(attrs.get('coord-h')?.['aria-label']).toBe(ja.height);
       expect(attrs.get('add-group')?.['aria-label']).toBe('Load group');
@@ -209,6 +229,11 @@ describe('i18n tables', () => {
 
       for (const [code, table] of Object.entries({ ja, ko, ru, es, pt, fr }) as Array<['ja' | 'ko' | 'ru' | 'es' | 'pt' | 'fr', typeof ja]>) {
         applyLanguage(code);
+        const [minS, maxS, lTitle, ...lBtns] = table.layerUi.split('|');
+        expect(attrs.get('alt-min')?.['aria-label'], `${code} alt-min`).toBe(`${table.altRange}${minS}`);
+        expect(attrs.get('inc-max')?.['aria-label'], `${code} inc-max`).toBe(`${table.incRange}${maxS}`);
+        expect(layersTitle.textContent, `${code} layers-title`).toBe(lTitle);
+        expect(layerButtons.map((b) => b.textContent), `${code} layer buttons`).toEqual(lBtns);
         expect(els.get('station-close')?.textContent, `${code} station-close text`).toBe(table.close);
         expect(attrs.get('station-close')?.['aria-label'], `${code} station-close aria`).toBe(table.close);
         expect(els.get('station-filter')?.placeholder, `${code} station-filter`).toBe('Find a station');

@@ -202,3 +202,33 @@ describe('mountTonight completed-list live localize', () => {
     dialog.close();
   });
 });
+
+describe('skyFigureLabels 8-locale coverage', () => {
+  it('localizes all 8 locales without residue and falls back to en for unknown codes', async () => {
+    const { skyFigureLabels } = await import('../src/ui/tonight-sky');
+    const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const;
+    const en = skyFigureLabels('en');
+    for (const lang of langs) {
+      const labels = skyFigureLabels(lang);
+      expect(labels.cardinals.length, `${lang}.cardinals`).toBe(4);
+      const all = [
+        labels.ariaLabel, ...labels.cardinals, labels.arrowKey, labels.circleKey,
+        labels.elevation, labels.rises, labels.chartStart, labels.highest,
+        labels.drops, labels.chartEnd, labels.legend,
+      ];
+      for (const value of all) {
+        expect(value.trim().length, `${lang} empty`).toBeGreaterThan(0);
+        expect(value, `${lang} fullstop space`).not.toContain('。 ');
+        expect(value, `${lang} double space`).not.toContain('  ');
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(value, `${lang} Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
+        }
+      }
+      if (lang !== 'en') {
+        expect(labels.ariaLabel, `${lang}.ariaLabel`).not.toBe(en.ariaLabel);
+        expect(labels.legend, `${lang}.legend`).not.toBe(en.legend);
+      }
+    }
+    expect(skyFigureLabels('xx')).toEqual(en);
+  });
+});
