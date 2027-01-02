@@ -268,10 +268,11 @@ describe('formatLegacyArchiveReport', () => {
 
     try {
       mod.syncLegacyLanguage('ja', false, onReady, onState);
-      await new Promise((r) => setTimeout(r, 15));
+      await vi.waitFor(() => {
+        expect(stateCalls).toBe(1);
+      });
       expect(loaderCalls).toBe(1);
       expect(readyCalls).toBe(0);
-      expect(stateCalls).toBe(1);
       expect(observedFailed).toEqual([true]);
 
       // Non-retry sync skips network (no retry storm).
@@ -283,9 +284,10 @@ describe('formatLegacyArchiveReport', () => {
       // Explicit retry loads pack, invokes onReady + onState, and clears failed state.
       shouldFail = false;
       mod.syncLegacyLanguage('ja', true, onReady, onState);
-      await new Promise((r) => setTimeout(r, 15));
+      await vi.waitFor(() => {
+        expect(stateCalls).toBe(2);
+      });
       expect(readyCalls).toBe(1);
-      expect(stateCalls).toBe(2);
       expect(observedFailed).toEqual([true, false]);
       expect(mod.legacyLanguageFailed('ja')).toBe(false);
       expect(mod.isLegacyLanguageLoaded('ja')).toBe(true);
