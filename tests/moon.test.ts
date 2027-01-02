@@ -127,6 +127,10 @@ describe('shouldEnableSpacecraftModelsOnIdle', () => {
     expect(shouldEnableSpacecraftModelsOnIdle(1280, { deviceMemory: 8 })).toBe(true);
     expect(shouldEnableSpacecraftModelsOnIdle(1280, { saveData: true })).toBe(false);
     expect(shouldEnableSpacecraftModelsOnIdle(1280, { deviceMemory: 2 })).toBe(false);
+    expect(shouldEnableSpacecraftModelsOnIdle(1280, { effectiveType: '2g' })).toBe(false);
+    expect(shouldEnableSpacecraftModelsOnIdle(1280, { effectiveType: 'slow-2g' })).toBe(false);
+    expect(shouldEnableSpacecraftModelsOnIdle(1280, { effectiveType: '3g' })).toBe(true);
+    expect(shouldEnableSpacecraftModelsOnIdle(1280, { effectiveType: '4g' })).toBe(true);
   });
 });
 

@@ -525,7 +525,7 @@ body.solid #city-go, body.solid .step {
   .layer-btn{white-space:nowrap}
 }
 .layer-btn:hover{border-color:rgba(180,230,255,.95);transform:translateY(-1px)}
-.layer-btn{transition:all .15s ease}
+.layer-btn{transition:background-color .15s ease,border-color .15s ease,transform .15s ease}
 
 /* Model atlas: close-up hardware inspection without changing the orbit view. */
 #models-open {

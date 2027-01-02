@@ -172,6 +172,7 @@ export function postProcessProfile(qualityTier: number, highQuality: boolean): {
 export interface QualityHints {
   saveData?: boolean;
   deviceMemory?: number;
+  effectiveType?: string;
 }
 
 /** Start low-memory (<= 2 GB) or data-saver devices at tier 1 (skips 3-pass SMAA
@@ -202,6 +203,7 @@ export function shouldLoadSmaaPass(
 }
 
 export function shouldEnableSpacecraftModelsOnIdle(viewportWidth: number, hints: QualityHints): boolean {
+  if (hints.effectiveType === '2g' || hints.effectiveType === 'slow-2g') return false;
   return viewportWidth >= SMAA_AUTO_MIN_WIDTH && initialQualityTier(hints) === 0;
 }
 
@@ -264,11 +266,12 @@ export function disposeObjectTree(root: { traverse: (cb: (obj: unknown) => void)
 
 function readQualityHints(): QualityHints {
   const nav = typeof navigator !== 'undefined'
-    ? (navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number })
+    ? (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string }; deviceMemory?: number })
     : undefined;
   return {
     saveData: nav?.connection?.saveData,
     deviceMemory: nav?.deviceMemory,
+    effectiveType: nav?.connection?.effectiveType,
   };
 }
 
@@ -958,46 +961,41 @@ export class EarthView {
     if (this.earthDetailStarted) return;
     this.earthDetailStarted = true;
     const earth = this.earthSurface;
-    // Retain the shader sphere if the terrain asset cannot be loaded.
+    // Retain the shader sphere if the terrain asset cannot load.
     void loadModel('earth').then((scene) => {
-          const geometry = planetGeometry(scene);
           earth.geometry.dispose();
-          earth.geometry = geometry;
+          earth.geometry = planetGeometry(scene);
           const mat = new THREE.MeshStandardMaterial({
-            vertexColors: true, roughness: 0.82, metalness: 0.05,
-            emissive: 0x060a12,
+            vertexColors: true, roughness: 0.82, metalness: 0.05, emissive: 0x060a12,
           });
           earth.material = mat;
           this.earthStdMat = mat;
+          const loader = new THREE.TextureLoader();
           // Night-lights shell: city lights fade in on the dark side.
-          new THREE.TextureLoader().load('/textures/earth-night.jpg', (nightTex) => {
+          loader.load('/textures/earth-night.jpg', (nightTex) => {
             nightTex.colorSpace = THREE.SRGBColorSpace;
             const nightMat = new THREE.ShaderMaterial({
-              uniforms: {
-                map: { value: nightTex },
-                sunDirection: { value: this.sunDir },
-              },
+              uniforms: { map: { value: nightTex }, sunDirection: { value: this.sunDir } },
               vertexShader: `varying vec2 vUv;varying vec3 vN;void main(){vUv=uv;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
               fragmentShader: `uniform sampler2D map;uniform vec3 sunDirection;varying vec2 vUv;varying vec3 vN;void main(){float d=dot(normalize(vN),normalize(sunDirection));float night=1.-smoothstep(-.25,.12,d);vec3 c=texture2D(map,vUv).rgb;gl_FragColor=vec4(c*2.3,night*.98);}`,
-              transparent: true, depthWrite: false,
-              blending: THREE.AdditiveBlending,
+              transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
             });
             const nightMesh = new THREE.Mesh(earth.geometry, nightMat);
             nightMesh.scale.setScalar(1.003);
             this.scene.add(nightMesh);
           });
-          new THREE.TextureLoader().load('/textures/earth-normal.jpg', (normalTex) => {
+          loader.load('/textures/earth-normal.jpg', (normalTex) => {
             mat.normalMap = normalTex;
             mat.normalScale = new THREE.Vector2(0.85, 0.85);
             mat.needsUpdate = true;
           });
-          new THREE.TextureLoader().load('/textures/earth-roughness.jpg', (roughTex) => {
+          loader.load('/textures/earth-roughness.jpg', (roughTex) => {
             mat.roughnessMap = roughTex;
             mat.roughness = 1.0;
             mat.metalness = 0.12;
             mat.needsUpdate = true;
           });
-          new THREE.TextureLoader().load('/textures/earth-day.jpg', (tex) => {
+          loader.load('/textures/earth-day.jpg', (tex) => {
             tex.colorSpace = THREE.SRGBColorSpace;
             tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
             mat.map = tex;
@@ -1013,19 +1011,19 @@ export class EarthView {
     this.moonDetailStarted = true;
     // The procedural geometry remains the fallback if this GLB cannot load.
     void loadModel('moon').then((scene) => {
-          const geometry = planetGeometry(scene);
           this.moon.geometry.dispose();
-          this.moon.geometry = geometry;
+          this.moon.geometry = planetGeometry(scene);
           const mat = new THREE.MeshStandardMaterial({
             vertexColors: true, roughness: 0.96, metalness: 0, emissive: 0x0b0e13,
           });
           this.moon.material = mat;
-          new THREE.TextureLoader().load('/textures/moon-normal.jpg', (normalTex) => {
+          const loader = new THREE.TextureLoader();
+          loader.load('/textures/moon-normal.jpg', (normalTex) => {
             mat.normalMap = normalTex;
             mat.normalScale = new THREE.Vector2(1.1, 1.1);
             mat.needsUpdate = true;
           });
-          new THREE.TextureLoader().load('/textures/moon-nasa.jpg', (tex) => {
+          loader.load('/textures/moon-nasa.jpg', (tex) => {
             tex.colorSpace = THREE.SRGBColorSpace;
             tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
             mat.map = tex;
@@ -1384,49 +1382,6 @@ export class EarthView {
     this.shellPoints.frustumCulled = false;
   }
 
-  syncShell(lat: Float32Array, lon: Float32Array, alt: Float32Array, ready: Uint8Array, incl: Float32Array): void {
-    let count = 0;
-    for (let i = 0; i < ready.length; i += 1) if (ready[i]) count += 1;
-    const geometry = this.shellPoints.geometry;
-    if (count !== this.shellCount) {
-      this.shellCount = count;
-      const positions = new Float32Array(count * 3);
-      const colors = new Float32Array(count * 3);
-      const sizes = new Float32Array(count);
-      let write = 0;
-      for (let i = 0; i < ready.length; i += 1) {
-        if (!ready[i]) continue;
-        const tint = shellColor(incl[i] ?? 0);
-        colors[write * 3] = tint[0];
-        colors[write * 3 + 1] = tint[1];
-        colors[write * 3 + 2] = tint[2];
-        sizes[write] = 0.08;
-        const v = latLonAltToScene(lat[i], lon[i], alt[i]);
-        positions[write * 3] = v.x;
-        positions[write * 3 + 1] = v.y;
-        positions[write * 3 + 2] = v.z;
-        write += 1;
-      }
-      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
-      geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-    } else if (count > 0) {
-      const positions = geometry.getAttribute('position') as THREE.BufferAttribute;
-      const array = positions.array as Float32Array;
-      let write = 0;
-      for (let i = 0; i < ready.length; i += 1) {
-        if (!ready[i]) continue;
-        const v = latLonAltToScene(lat[i], lon[i], alt[i]);
-        array[write * 3] = v.x;
-        array[write * 3 + 1] = v.y;
-        array[write * 3 + 2] = v.z;
-        write += 1;
-      }
-      positions.needsUpdate = true;
-    }
-    this.shellPoints.visible = count > 0;
-  }
-
   setStations(stations: { id: number; lat: number; lon: number; online: boolean }[] | null): void {
     if (this.stationPoints) {
       this.scene.remove(this.stationPoints);
@@ -1745,10 +1700,6 @@ export class EarthView {
     this.controls.update();
   }
 
-  focusMoon(): void {
-    this.setLunarView('moon');
-  }
-
   resetView(): void {
     this.setLunarView('globe');
   }
@@ -1805,6 +1756,14 @@ export class EarthView {
   }
 
   /** 4K mode: full internal resolution (up to 2x), no adaptive downgrade below 1.5. */
+  private syncQualityLayers(tier = this.qualityTier): void {
+    const showClouds = cloudLayersVisible(this.cloudsOn, tier);
+    this.cloudMesh.visible = showClouds;
+    this.cloudMesh2.visible = showClouds;
+    this.atmosMesh.visible = this.atmosOn && tier < 2;
+    if (this.smaaPass) this.smaaPass.enabled = this.smaaEnabledNow(tier);
+  }
+
   setQuality(high: boolean): void {
     this.highQuality = high;
     this.maxPixelRatio = high
@@ -1813,12 +1772,8 @@ export class EarthView {
     this.pixelRatio = this.maxPixelRatio;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.qualityTier = high ? 0 : initialQualityTier(readQualityHints());
-    const showClouds = cloudLayersVisible(this.cloudsOn, this.qualityTier);
-    this.cloudMesh.visible = showClouds;
-    this.cloudMesh2.visible = showClouds;
-    this.atmosMesh.visible = this.atmosOn && this.qualityTier < 2;
     if (high) this.smaaCooldown.reset();
-    if (this.smaaPass) this.smaaPass.enabled = this.smaaEnabledNow();
+    this.syncQualityLayers();
     this.resize();
   }
 
@@ -2051,11 +2006,7 @@ export class EarthView {
         const tier = this.highQuality ? 0 : this.frameEmaMs > 90 ? 2 : this.frameEmaMs > 45 ? 1 : this.frameEmaMs < 24 ? 0 : this.qualityTier;
         if (tier !== this.qualityTier) {
           this.qualityTier = tier;
-          const showClouds = cloudLayersVisible(this.cloudsOn, tier);
-          this.cloudMesh.visible = showClouds;
-          this.cloudMesh2.visible = showClouds;
-          this.atmosMesh.visible = tier < 2 && this.atmosOn;
-          if (this.smaaPass) this.smaaPass.enabled = this.smaaEnabledNow(tier);
+          this.syncQualityLayers(tier);
         }
         if (next !== this.pixelRatio) {
           this.pixelRatio = next;
@@ -2157,14 +2108,8 @@ export class EarthView {
   }
 
   private clearGroup(group: THREE.Group): void {
-    for (const child of [...group.children]) {
-      group.remove(child);
-      const mesh = child as THREE.Mesh;
-      mesh.geometry?.dispose();
-      const material = mesh.material;
-      if (Array.isArray(material)) material.forEach((item) => item.dispose());
-      else material?.dispose();
-    }
+    disposeObjectTree(group);
+    group.clear();
   }
 
   dispose(): void {
