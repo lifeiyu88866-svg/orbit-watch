@@ -347,22 +347,28 @@ describe('i18n tables', () => {
   });
 
   it('keeps whitespace separator between status text and retry button across all 5 .locale-notice banners', () => {
-    const checks: Array<[string, string]> = [
-      ['src/ui/app.ts', "localeNotice.append(localeNoticeText, ' ', localeRetryBtn);"],
-      ['src/ui/solar-view.ts', "localeNotice.append(localeNoticeText, ' ', localeRetryBtn);"],
-      ['src/ui/solar-view.ts', "obsNotice.append(obsNoticeText, ' ', obsRetryBtn);"],
-      ['src/ui/tonight.ts', "localeNotice.append(localeNoticeText, ' ', localeRetryBtn);"],
-      ['src/ui/tonight.ts', "guideNotice.append(guideNoticeText, ' ', guideRetryBtn);"],
+    const factorySrc = readFileSync(join(process.cwd(), 'src/ui/lazy-modules.ts'), 'utf8');
+    expect(factorySrc).toContain("el.className = 'locale-notice';");
+    expect(factorySrc).toContain("text.setAttribute('role', 'status');");
+    expect(factorySrc).toContain("el.append(text, ' ', button);");
+
+    const expectedIds: Array<[string, string]> = [
+      ['src/ui/app.ts', 'app-locale-notice'],
+      ['src/ui/solar-view.ts', 'solar-locale-notice'],
+      ['src/ui/solar-view.ts', 'solar-obs-notice'],
+      ['src/ui/tonight.ts', 'tonight-locale-notice'],
+      ['src/ui/tonight.ts', 'tonight-guide-notice'],
     ];
     const files = ['src/ui/app.ts', 'src/ui/solar-view.ts', 'src/ui/tonight.ts'];
-    let classCount = 0;
+    let factoryCalls = 0;
     for (const rel of files) {
       const src = readFileSync(join(process.cwd(), rel), 'utf8');
-      classCount += (src.match(/\.className\s*=\s*['"]locale-notice['"]/g) ?? []).length;
+      expect(src, `${rel} must not hand-roll .locale-notice`).not.toMatch(/\.className\s*=\s*['"]locale-notice['"]/);
+      factoryCalls += (src.match(/createLocaleNotice\(/g) ?? []).length;
     }
-    expect(classCount).toBe(checks.length);
-    for (const [rel, expected] of checks) {
-      expect(readFileSync(join(process.cwd(), rel), 'utf8'), `${rel}: ${expected}`).toContain(expected);
+    expect(factoryCalls).toBe(expectedIds.length);
+    for (const [rel, id] of expectedIds) {
+      expect(readFileSync(join(process.cwd(), rel), 'utf8'), `${rel}: ${id}`).toContain(`createLocaleNotice('${id}'`);
     }
   });
 });

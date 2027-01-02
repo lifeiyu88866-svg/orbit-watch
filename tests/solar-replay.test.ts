@@ -86,7 +86,7 @@ describe('archived solar playback', () => {
     expect(src).toContain('solar-obs-notice');
     expect(src).toContain('ui.obsOffline');
     expect(src).toContain('ui.obsRetry');
-    expect(src).toContain("obsNotice.append(obsNoticeText, ' ', obsRetryBtn)");
+    expect(src).toContain("createLocaleNotice('solar-obs-notice'");
     expect(src).toMatch(/paintLocaleNotice\(\);\s+paintObsNotice\(\);/);
   });
 });

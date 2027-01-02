@@ -214,6 +214,43 @@ describe('service worker caching policy', () => {
     expect(sw.fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('excludes conditional 3D assets from precache in vite.config.ts while runtime-caching them on first use', async () => {
+    const viteSrc = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
+    expect(viteSrc).toContain('SMAAPass|GLTFLoader|meshopt_decoder\\.module|model-viewer');
+    expect(viteSrc).not.toContain('field-guide|');
+    expect(viteSrc).not.toContain('offline-card-image|');
+    expect(viteSrc).not.toContain('solar-observation|');
+
+    const sw = loadSw({
+      assets: ['/assets/index-abc.js', '/assets/field-guide-abc.js', '/assets/offline-card-image-abc.js', '/assets/solar-observation-abc.js'],
+      fetchImpl: async () => createResponse('export const ok = 1;', { status: 200 }),
+    });
+    for (const asset of [
+      '/assets/SMAAPass-abc.js',
+      '/assets/GLTFLoader-abc.js',
+      '/assets/meshopt_decoder.module-abc.js',
+      '/assets/model-viewer-abc.js',
+    ]) {
+      const first = sw.dispatchFetch(asset);
+      await first.responsePromise;
+      await Promise.all(first.waits);
+      expect(sw.store.get(CACHE_NAME)?.has(asset), `${asset} runtime cached`).toBe(true);
+    }
+    expect(sw.fetchMock).toHaveBeenCalledTimes(4);
+    // Repeat offline hits serve from immutable cache with zero network traffic.
+    for (const asset of [
+      '/assets/SMAAPass-abc.js',
+      '/assets/GLTFLoader-abc.js',
+      '/assets/meshopt_decoder.module-abc.js',
+      '/assets/model-viewer-abc.js',
+    ]) {
+      const repeat = sw.dispatchFetch(asset);
+      await repeat.responsePromise;
+      await Promise.all(repeat.waits);
+    }
+    expect(sw.fetchMock).toHaveBeenCalledTimes(4);
+  });
+
   it('returns cached mutable data immediately and refreshes it in the background', async () => {
     const stale = createResponse('old-omm');
     const fresh = createResponse('new-omm');

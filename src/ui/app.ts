@@ -89,6 +89,7 @@ import {
   loadShellClientModule,
   loadStationsModule,
   attachPageHideCleanup,
+  createLocaleNotice,
 } from './lazy-modules';
 import {
   decideStarlinkClick,
@@ -1903,32 +1904,24 @@ export async function startApp(): Promise<void> {
   elLang.value = lang;
   let localeToken = 0;
   let localeLoadingLang: Lang | null = null;
-  const localeNotice = mk('div');
-  localeNotice.id = 'app-locale-notice';
-  localeNotice.className = 'locale-notice';
-  localeNotice.hidden = true;
-  const localeNoticeText = mk('span');
-  localeNoticeText.setAttribute('role', 'status');
-  const localeRetryBtn = mk('button');
-  localeRetryBtn.type = 'button';
-  localeRetryBtn.className = 'ghost';
-  const setRetryBusy = (b: boolean) => localeRetryBtn.setAttribute('aria-disabled', String(b));
-  setRetryBusy(false);
-  localeNotice.append(localeNoticeText, ' ', localeRetryBtn);
-  document.body.append(localeNotice);
+  const localeNotice = createLocaleNotice('app-locale-notice', () => {
+    syncAppLocale(true);
+    if (chartsLangMod?.chartLanguageFailed(lang)) syncChartsLang(chartsLangMod, true);
+    if (legacyLangMod?.legacyLanguageFailed(lang)) syncLegacyLang(legacyLangMod, true);
+    if (surfaceImagery.localeFailed()) surfaceImagery.localize(true);
+  }, lifeSignal);
+  document.body.append(localeNotice.el);
   const paintLocaleNotice = () => {
     const failed = (languageFailed(lang) && !isLanguageLoaded(lang))
       || chartsLangMod?.chartLanguageFailed(lang)
       || legacyLangMod?.legacyLanguageFailed(lang)
       || surfaceImagery.localeFailed();
     if (!failed) {
-      localeNotice.hidden = true;
+      localeNotice.hide();
       return;
     }
     const msg = localeFallbackNotice(lang);
-    setText(localeNoticeText, msg.text);
-    setText(localeRetryBtn, msg.retry);
-    localeNotice.hidden = false;
+    localeNotice.show(msg.text, msg.retry);
   };
   let chartsLangMod: typeof import('./charts') | null = null;
   let chartLocaleToken = 0;
@@ -2006,7 +1999,7 @@ export async function startApp(): Promise<void> {
     if (isLanguageLoaded(target)) {
       localeToken += 1;
       localeLoadingLang = null;
-      setRetryBusy(false);
+      localeNotice.setBusy(false);
       paintLocaleNotice();
       return;
     }
@@ -2014,23 +2007,16 @@ export async function startApp(): Promise<void> {
     if (!retry && (languageFailed(target) || localeLoadingLang === target)) return;
     const token = ++localeToken;
     localeLoadingLang = target;
-    setRetryBusy(true);
+    localeNotice.setBusy(true);
     void ensureLanguage(target, { retry }).then((ok) => {
       if (token !== localeToken) return;
       localeLoadingLang = null;
-      setRetryBusy(false);
+      localeNotice.setBusy(false);
       if (lang !== target || disposed) return;
       paintLocaleNotice();
       if (ok) repaintLanguage(retry);
     });
   };
-  onClick(localeRetryBtn, () => {
-    if (localeRetryBtn.getAttribute('aria-disabled') === 'true') return;
-    syncAppLocale(true);
-    if (chartsLangMod?.chartLanguageFailed(lang)) syncChartsLang(chartsLangMod, true);
-    if (legacyLangMod?.legacyLanguageFailed(lang)) syncLegacyLang(legacyLangMod, true);
-    if (surfaceImagery.localeFailed()) surfaceImagery.localize(true);
-  });
   if (!isLanguageLoaded(lang)) syncAppLocale();
   onChange(elLang, () => {
     lang = elLang.value as Lang;

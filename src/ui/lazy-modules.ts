@@ -185,3 +185,58 @@ export function attachPageHideCleanup(
     signal ? { signal } : undefined,
   );
 }
+
+export interface LocaleNoticeControl {
+  el: HTMLDivElement;
+  text: HTMLSpanElement;
+  button: HTMLButtonElement;
+  setBusy: (busy: boolean) => void;
+  show: (message: string, retryLabel: string) => void;
+  hide: () => void;
+}
+
+/**
+ * Build a consistent .locale-notice banner with role="status", an aria-disabled
+ * retry button, and a literal whitespace text node so textContent/screen readers
+ * never concatenate message text with the button label (e.g. "offline.Retry").
+ */
+export function createLocaleNotice(
+  id: string,
+  onRetry: () => void,
+  signal?: AbortSignal,
+): LocaleNoticeControl {
+  const el = document.createElement('div');
+  el.id = id;
+  el.className = 'locale-notice';
+  el.hidden = true;
+  const text = document.createElement('span');
+  text.setAttribute('role', 'status');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'ghost';
+  const setBusy = (busy: boolean) => button.setAttribute('aria-disabled', String(busy));
+  setBusy(false);
+  button.addEventListener(
+    'click',
+    () => {
+      if (button.getAttribute('aria-disabled') === 'true') return;
+      onRetry();
+    },
+    signal ? { signal } : undefined,
+  );
+  el.append(text, ' ', button);
+  return {
+    el,
+    text,
+    button,
+    setBusy,
+    show(message, retryLabel) {
+      text.textContent = message;
+      button.textContent = retryLabel;
+      el.hidden = false;
+    },
+    hide() {
+      el.hidden = true;
+    },
+  };
+}

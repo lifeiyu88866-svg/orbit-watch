@@ -7,7 +7,7 @@ import { compassIndex, matchTonightTargets, tonightRows, tonightWindow, type Ton
 import type { SkyTrack } from '../orbit/sky';
 import type { SkyTrackPoint } from '../orbit/sky';
 import type { mountFieldGuide } from './field-guide';
-import { createLazyLoader, createRetryGate } from './lazy-modules';
+import { createLazyLoader, createLocaleNotice, createRetryGate } from './lazy-modules';
 import { mountTonightWeather, type ForecastCity } from './tonight-weather';
 import { mountObservingList } from './observing-list';
 import { matchRefreshedPass, savedCheckWindow, type SavedPlace } from '../orbit/observing-list';
@@ -133,80 +133,54 @@ export function mountTonight(hooks: Hooks) {
   let expandedRouteId: string | null = null;
   let localeToken = 0;
 
-  const localeNotice = document.createElement('div');
-  localeNotice.id = 'tonight-locale-notice';
-  localeNotice.className = 'locale-notice';
-  localeNotice.hidden = true;
-  const localeNoticeText = document.createElement('span');
-  localeNoticeText.setAttribute('role', 'status');
-  const localeRetryBtn = document.createElement('button');
-  localeRetryBtn.type = 'button';
-  localeRetryBtn.className = 'ghost';
-  localeRetryBtn.setAttribute('aria-disabled', 'false');
-  localeRetryBtn.addEventListener('click', () => {
-    if (localeRetryBtn.getAttribute('aria-disabled') === 'true') return;
-    syncTonightLocale(true);
-  });
-  localeNotice.append(localeNoticeText, ' ', localeRetryBtn);
-  el('intro').after(localeNotice);
+  const localeNotice = createLocaleNotice('tonight-locale-notice', () => syncTonightLocale(true));
+  el('intro').after(localeNotice.el);
 
-  const guideNotice = document.createElement('div');
-  guideNotice.id = 'tonight-guide-notice';
-  guideNotice.className = 'locale-notice';
-  guideNotice.hidden = true;
-  const guideNoticeText = document.createElement('span');
-  guideNoticeText.setAttribute('role', 'status');
-  const guideRetryBtn = document.createElement('button');
-  guideRetryBtn.type = 'button';
-  guideRetryBtn.className = 'ghost';
-  guideRetryBtn.setAttribute('aria-disabled', 'false');
-  guideRetryBtn.addEventListener('click', () => {
-    if (guideRetryBtn.getAttribute('aria-disabled') === 'true' || !pendingGuideSession) return;
-    openGuide(pendingGuideSession, true);
+  const guideNotice = createLocaleNotice('tonight-guide-notice', () => {
+    if (pendingGuideSession) openGuide(pendingGuideSession, true);
   });
-  guideNotice.append(guideNoticeText, ' ', guideRetryBtn);
-  localeNotice.after(guideNotice);
+  localeNotice.el.after(guideNotice.el);
   function paintGuideNotice() {
     const s = tonightLabels(hooks.language());
-    guideNoticeText.textContent = s.guideOffline;
-    guideRetryBtn.textContent = s.guideRetry;
+    guideNotice.text.textContent = s.guideOffline;
+    guideNotice.button.textContent = s.guideRetry;
   }
   paintGuideNotice();
 
   function openGuide(session: FieldGuideSession, retry = false) {
     pendingGuideSession = session;
     if (guideApi) {
-      guideNotice.hidden = true;
+      guideNotice.hide();
       guideApi.open(session);
       return;
     }
     if (guideLoading) return;
     if (guideGate.skip(retry)) {
       paintGuideNotice();
-      guideNotice.hidden = false;
+      guideNotice.el.hidden = false;
       return;
     }
     guideLoading = true;
     const token = ++guideToken;
-    guideRetryBtn.setAttribute('aria-disabled', 'true');
+    guideNotice.setBusy(true);
     void loadFieldGuide()
       .then((mod) => {
         guideGate.ok();
         guideLoading = false;
-        guideRetryBtn.setAttribute('aria-disabled', 'false');
+        guideNotice.setBusy(false);
         if (token !== guideToken) return;
         if (!guideApi) guideApi = mod.mountFieldGuide(hooks.language);
-        guideNotice.hidden = true;
+        guideNotice.hide();
         const latest = pendingGuideSession ?? session;
         guideApi.open(latest);
       })
       .catch(() => {
         guideGate.fail();
         guideLoading = false;
-        guideRetryBtn.setAttribute('aria-disabled', 'false');
+        guideNotice.setBusy(false);
         if (token !== guideToken) return;
         paintGuideNotice();
-        guideNotice.hidden = false;
+        guideNotice.el.hidden = false;
       });
   }
 
@@ -216,7 +190,7 @@ export function mountTonight(hooks: Hooks) {
     close: () => {
       guideToken += 1;
       pendingGuideSession = null;
-      guideNotice.hidden = true;
+      guideNotice.hide();
       guideApi?.close();
     },
   };
@@ -224,13 +198,11 @@ export function mountTonight(hooks: Hooks) {
   function paintLocaleNotice() {
     const target = hooks.language();
     if (isTonightLanguageLoaded(target) || !tonightLanguageFailed(target)) {
-      localeNotice.hidden = true;
+      localeNotice.hide();
       return;
     }
     const msg = tonightLocaleFallbackNotice(target);
-    localeNoticeText.textContent = msg.text;
-    localeRetryBtn.textContent = msg.retry;
-    localeNotice.hidden = false;
+    localeNotice.show(msg.text, msg.retry);
   }
 
   function syncTonightLocale(retry = false) {
@@ -238,17 +210,17 @@ export function mountTonight(hooks: Hooks) {
     const target = hooks.language();
     if (isTonightLanguageLoaded(target)) {
       localeToken += 1;
-      localeRetryBtn.setAttribute('aria-disabled', 'false');
+      localeNotice.setBusy(false);
       paintLocaleNotice();
       return;
     }
     paintLocaleNotice();
     if (!retry && tonightLanguageFailed(target)) return;
     const token = ++localeToken;
-    localeRetryBtn.setAttribute('aria-disabled', 'true');
+    localeNotice.setBusy(true);
     void ensureTonightLanguage(target, { retry }).then((ok) => {
       if (token !== localeToken) return;
-      localeRetryBtn.setAttribute('aria-disabled', 'false');
+      localeNotice.setBusy(false);
       if (hooks.language() !== target || !dialog.open) return;
       paintLocaleNotice();
       if (ok) localize();

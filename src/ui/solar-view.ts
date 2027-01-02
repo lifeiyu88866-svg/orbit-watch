@@ -21,7 +21,7 @@ import {
   applyPlanetTerrain, DEFAULT_TERRAIN_FACTOR, setTerrainFactor, SOLAR_TERRAIN, terrainLocation,
 } from '../scene/solar-terrain';
 import type { mountSolarObservation, solarObsNote as solarObsNoteFn } from './solar-observation';
-import { createLazyLoader, createRetryGate } from './lazy-modules';
+import { createLazyLoader, createLocaleNotice, createRetryGate } from './lazy-modules';
 import {
   ensureSolarLanguage,
   fillSolarTemplate,
@@ -190,43 +190,17 @@ export function mountSolarView(hooks: Hooks) {
   let localeToken = 0;
   let localeLoadingLang: Lang | null = null;
 
-  const localeNotice = document.createElement('div');
-  localeNotice.id = 'solar-locale-notice';
-  localeNotice.className = 'locale-notice';
-  localeNotice.hidden = true;
-  const localeNoticeText = document.createElement('span');
-  localeNoticeText.setAttribute('role', 'status');
-  const localeRetryBtn = document.createElement('button');
-  localeRetryBtn.type = 'button';
-  localeRetryBtn.className = 'ghost';
-  localeRetryBtn.setAttribute('aria-disabled', 'false');
-  localeRetryBtn.addEventListener('click', () => {
-    if (localeRetryBtn.getAttribute('aria-disabled') === 'true') return;
-    syncSolarLocale(true);
-  });
-  localeNotice.append(localeNoticeText, ' ', localeRetryBtn);
-  dialog.querySelector('.solar-head')!.after(localeNotice);
+  const localeNotice = createLocaleNotice('solar-locale-notice', () => syncSolarLocale(true));
+  dialog.querySelector('.solar-head')!.after(localeNotice.el);
 
-  const obsNotice = document.createElement('div');
-  obsNotice.id = 'solar-obs-notice';
-  obsNotice.className = 'locale-notice';
-  obsNotice.hidden = true;
-  const obsNoticeText = document.createElement('span');
-  obsNoticeText.setAttribute('role', 'status');
-  const obsRetryBtn = document.createElement('button');
-  obsRetryBtn.type = 'button';
-  obsRetryBtn.className = 'ghost';
-  obsRetryBtn.setAttribute('aria-disabled', 'false');
-  obsRetryBtn.addEventListener('click', () => {
-    if (obsRetryBtn.getAttribute('aria-disabled') === 'true' || !obsTarget) return;
-    ensureObservation(obsTarget, obsNoModel, true);
+  const obsNotice = createLocaleNotice('solar-obs-notice', () => {
+    if (obsTarget) ensureObservation(obsTarget, obsNoModel, true);
   });
-  obsNotice.append(obsNoticeText, ' ', obsRetryBtn);
-  localeNotice.after(obsNotice);
+  localeNotice.el.after(obsNotice.el);
   function paintObsNotice() {
     const { ui } = loc();
-    obsNoticeText.textContent = ui.obsOffline;
-    obsRetryBtn.textContent = ui.obsRetry;
+    obsNotice.text.textContent = ui.obsOffline;
+    obsNotice.button.textContent = ui.obsRetry;
   }
   paintObsNotice();
 
@@ -238,31 +212,31 @@ export function mountSolarView(hooks: Hooks) {
     obsTarget = active;
     obsNoModel = withoutModel;
     if (obsApi) {
-      obsNotice.hidden = true;
+      obsNotice.hide();
       obsApi.sync(active, hooks.language(), withoutModel);
       return;
     }
     if (obsLoading) return;
     if (obsGate.skip(retry)) {
       paintObsNotice();
-      obsNotice.hidden = false;
+      obsNotice.el.hidden = false;
       return;
     }
     obsLoading = true;
     const token = ++obsToken;
-    obsRetryBtn.setAttribute('aria-disabled', 'true');
+    obsNotice.setBusy(true);
     void loadObservation()
       .then((mod) => {
         obsMod = mod;
         obsGate.ok();
         obsLoading = false;
-        obsRetryBtn.setAttribute('aria-disabled', 'false');
+        obsNotice.setBusy(false);
         if (!dialog.open || token !== obsToken) return;
         if (!obsApi) {
           obsApi = mod.mountSolarObservation(viewport, get('spectrum'), () => { paintText(); render(); });
         }
         obsApi.connect();
-        obsNotice.hidden = true;
+        obsNotice.hide();
         if (obsTarget) obsApi.sync(obsTarget, hooks.language(), obsNoModel);
         paintText();
         render();
@@ -270,23 +244,21 @@ export function mountSolarView(hooks: Hooks) {
       .catch(() => {
         obsGate.fail();
         obsLoading = false;
-        obsRetryBtn.setAttribute('aria-disabled', 'false');
+        obsNotice.setBusy(false);
         if (!dialog.open || token !== obsToken || !obsTarget) return;
         paintObsNotice();
-        obsNotice.hidden = false;
+        obsNotice.el.hidden = false;
       });
   }
 
   function paintLocaleNotice() {
     const target = hooks.language();
     if (isSolarLanguageLoaded(target) || !solarLanguageFailed(target)) {
-      localeNotice.hidden = true;
+      localeNotice.hide();
       return;
     }
     const msg = solarLocaleFallbackNotice(target);
-    localeNoticeText.textContent = msg.text;
-    localeRetryBtn.textContent = msg.retry;
-    localeNotice.hidden = false;
+    localeNotice.show(msg.text, msg.retry);
   }
 
   function syncSolarLocale(retry = false) {
@@ -295,7 +267,7 @@ export function mountSolarView(hooks: Hooks) {
     if (isSolarLanguageLoaded(target)) {
       localeToken += 1;
       localeLoadingLang = null;
-      localeRetryBtn.setAttribute('aria-disabled', 'false');
+      localeNotice.setBusy(false);
       paintLocaleNotice();
       return;
     }
@@ -303,11 +275,11 @@ export function mountSolarView(hooks: Hooks) {
     if (!retry && (solarLanguageFailed(target) || localeLoadingLang === target)) return;
     const token = ++localeToken;
     localeLoadingLang = target;
-    localeRetryBtn.setAttribute('aria-disabled', 'true');
+    localeNotice.setBusy(true);
     void ensureSolarLanguage(target, { retry }).then((ok) => {
       if (token !== localeToken) return;
       localeLoadingLang = null;
-      localeRetryBtn.setAttribute('aria-disabled', 'false');
+      localeNotice.setBusy(false);
       if (hooks.language() !== target || !dialog.open) return;
       paintLocaleNotice();
       if (ok) {
@@ -1294,13 +1266,13 @@ export function mountSolarView(hooks: Hooks) {
     obsTarget = active;
     obsNoModel = noModel;
     if (obsApi) {
-      obsNotice.hidden = true;
+      obsNotice.hide();
       obsApi.sync(active, hooks.language(), noModel);
     } else if (active) {
       ensureObservation(active, noModel, false);
     } else {
       obsToken += 1;
-      obsNotice.hidden = true;
+      obsNotice.hide();
     }
     const archive = observation.frame();
     viewport.hidden = viewError && hasDetail && !archive;
@@ -1816,7 +1788,7 @@ export function mountSolarView(hooks: Hooks) {
     closeJump();
     clearLink();
     obsToken += 1;
-    obsNotice.hidden = true;
+    obsNotice.hide();
     observation.dispose();
     clearArchiveDetail();
     loadToken += 1;
