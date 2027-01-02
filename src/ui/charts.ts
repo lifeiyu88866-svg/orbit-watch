@@ -7,8 +7,9 @@ import type { Lang } from '../i18n';
 import { formatUtc } from '../data/status';
 import { formatNumber } from './format';
 import type { LegacySummary, TleSet } from '../orbit/legacy';
+import { createLazyLoader, createRetryGate } from './lazy-modules';
 
-interface ChartLocale {
+export interface ChartLocale {
   rise: string;
   set: string;
   skyLegend: (visibleLikely: boolean, maxEl: string) => string;
@@ -21,106 +22,98 @@ interface ChartLocale {
   historyLegend: (count: number, incMin: string, incMax: string, mmMin: string, mmMax: string) => string;
 }
 
-const CHART_LOCALES: Record<string, ChartLocale> = {
-  en: {
-    rise: 'rise',
-    set: 'set',
-    skyLegend: (v, el) => `Sky chart (first shown pass): zenith at centre, horizon at rim, north up, east right; ${v ? 'green = likely visible' : 'blue = geometric pass'}, pink dot culmination ${el}°.`,
-    compareLegend: (a0, a1, i0, i1) => `Comparison chart: blue bars current altitude (${a0}–${a1} km), orange dots inclination (${i0}°–${i1}°), each normalized.`,
-    screenLegend: (b, cap, m) => `Separation timeline vs closest object ${b}: ECI distance capped at ${cap} km, red dashed line is the threshold, pink dot is the closest approach ${m} km.`,
-    noSat: 'No satellite selected.',
-    trackTitle: (n) => `${n} ground track (past 45 min → next 90 min, yellow dot is the sub-satellite point)`,
-    inc: 'inclination',
-    mm: 'mean motion',
-    historyLegend: (c, i0, i1, m0, m1) => `Evolution chart (${c} sampled sets): blue inclination ${i0}°–${i1}°, orange mean motion ${m0}–${m1} rev/day, each normalized to its archive range. Hover for values, click to jump to that epoch.`,
-  },
-  zh: {
-    rise: '升起',
-    set: '落下',
-    skyLegend: (v, el) => `天空图（第一次显示的过境）：中心天顶、边缘地平线，北上东右；${v ? '绿线=可能可见' : '蓝线=几何过境'}，粉点最高点 ${el}°。`,
-    compareLegend: (a0, a1, i0, i1) => `对比图：蓝柱当前高度（${a0}–${a1} km），橙点倾角（${i0}°–${i1}°），各自归一化。`,
-    screenLegend: (b, cap, m) => `距离时间线：与最近目标 ${b} 的 ECI 间距（纵轴截断在 ${cap} km，红虚线为阈值，粉点为最近点 ${m} km）。`,
-    noSat: '没有选中的卫星。',
-    trackTitle: (n) => `${n} 地面轨迹（过去 45 分钟 → 未来 90 分钟，黄点为星下点）`,
-    inc: '倾角',
-    mm: '平均运动',
-    historyLegend: (c, i0, i1, m0, m1) => `演化图（${c} 个采样点）：蓝线倾角 ${i0}°–${i1}°，橙线平均运动 ${m0}–${m1} rev/day，各自按全档案范围归一化。悬停看读数，点击跳到该历元。`,
-  },
-  ja: {
-    rise: '出',
-    set: '入り',
-    skyLegend: (v, el) => `全天図（最初の通過）：中心が天頂、外周が地平線、上が北、右が東。${v ? '緑線=可視の可能性あり' : '青線=幾何通過'}、ピンク点は最高高度 ${el}°。`,
-    compareLegend: (a0, a1, i0, i1) => `比較図：青棒は現在高度（${a0}–${a1} km）、橙点は軌道傾斜角（${i0}°–${i1}°）、それぞれ正規化表示。`,
-    screenLegend: (b, cap, m) => `距離タイムライン：最近接対象 ${b} との ECI 距離（上限 ${cap} km、赤破線はしきい値、ピンク点は最接近 ${m} km）。`,
-    noSat: '衛星が選択されていません。',
-    trackTitle: (n) => `${n} 地上軌跡（過去45分 → 今後90分、黄点は直下点）`,
-    inc: '傾斜角',
-    mm: '平均運動',
-    historyLegend: (c, i0, i1, m0, m1) => `推移図（${c} サンプル）：青線は傾斜角 ${i0}°–${i1}°、橙線は平均運動 ${m0}–${m1} rev/day（各アーカイブ範囲で正規化）。ホバーで値表示、クリックでその元期へ移動。`,
-  },
-  ko: {
-    rise: '뜨기',
-    set: '지기',
-    skyLegend: (v, el) => `하늘 차트(첫 통과): 중심은 천정, 테두리는 지평선, 위는 북쪽, 오른쪽은 동쪽. ${v ? '초록선=관측 가능' : '파란선=기하 통과'}, 분홍 점은 최고 고도 ${el}°.`,
-    compareLegend: (a0, a1, i0, i1) => `비교 차트: 파란 막대는 현재 고도(${a0}–${a1} km), 주황 점은 경사각(${i0}°–${i1}°), 각각 정규화됨.`,
-    screenLegend: (b, cap, m) => `거리 타임라인: 최근접 대상 ${b}와의 ECI 거리(상한 ${cap} km, 빨간 점선은 임계값, 분홍 점은 최근접 ${m} km).`,
-    noSat: '선택된 위성이 없습니다.',
-    trackTitle: (n) => `${n} 지상 궤적(지난 45분 → 다음 90분, 노란 점은 위성 직하점)`,
-    inc: '경사각',
-    mm: '평균 운동',
-    historyLegend: (c, i0, i1, m0, m1) => `변화 차트(${c}개 샘플): 파란선은 경사각 ${i0}°–${i1}°, 주황선은 평균 운동 ${m0}–${m1} rev/day(각 아카이브 범위로 정규화). 마우스를 올리면 값 표시, 클릭하면 해당 역기점으로 이동.`,
-  },
-  ru: {
-    rise: 'восход',
-    set: 'заход',
-    skyLegend: (v, el) => `Карта неба (первый показанный пролёт): зенит в центре, горизонт по краю, север сверху, восток справа; ${v ? 'зелёная = вероятно видим' : 'синяя = геометрический пролёт'}, розовая точка — кульминация ${el}°.`,
-    compareLegend: (a0, a1, i0, i1) => `Диаграмма сравнения: синие столбцы — текущая высота (${a0}–${a1} км), оранжевые точки — наклонение (${i0}°–${i1}°), шкалы нормализованы.`,
-    screenLegend: (b, cap, m) => `График сближения с ближайшим объектом ${b}: расстояние ECI ограничено ${cap} км, красный пунктир — порог, розовая точка — минимальная дистанция ${m} км.`,
-    noSat: 'Спутник не выбран.',
-    trackTitle: (n) => `${n}: наземная трасса (прошлые 45 мин → следующие 90 мин, жёлтая точка — подспутниковая точка)`,
-    inc: 'наклонение',
-    mm: 'среднее движение',
-    historyLegend: (c, i0, i1, m0, m1) => `График эволюции (${c} выборок): синяя — наклонение ${i0}°–${i1}°, оранжевая — среднее движение ${m0}–${m1} rev/day, каждая нормализована по диапазону архива. Наведите для значений, нажмите для перехода к эпохе.`,
-  },
-  es: {
-    rise: 'salida',
-    set: 'puesta',
-    skyLegend: (v, el) => `Carta celeste (primer paso mostrado): cenit en el centro, horizonte en el borde, norte arriba, este a la derecha; ${v ? 'verde = probablemente visible' : 'azul = paso geométrico'}, punto rosa culminación ${el}°.`,
-    compareLegend: (a0, a1, i0, i1) => `Gráfico comparativo: barras azules altitud actual (${a0}–${a1} km), puntos naranjas inclinación (${i0}°–${i1}°), normalizados por separado.`,
-    screenLegend: (b, cap, m) => `Línea de separación frente al objeto más cercano ${b}: distancia ECI limitada a ${cap} km, línea roja discontinua es el umbral, punto rosa es el acercamiento máximo ${m} km.`,
-    noSat: 'Ningún satélite seleccionado.',
-    trackTitle: (n) => `${n}: traza terrestre (últimos 45 min → próximos 90 min, punto amarillo es el punto subsatelital)`,
-    inc: 'inclinación',
-    mm: 'movimiento medio',
-    historyLegend: (c, i0, i1, m0, m1) => `Gráfico de evolución (${c} muestras): azul inclinación ${i0}°–${i1}°, naranja movimiento medio ${m0}–${m1} rev/day, cada uno normalizado a su rango del archivo. Pase el cursor para ver valores o haga clic para saltar a esa época.`,
-  },
-  pt: {
-    rise: 'nascer',
-    set: 'pôr',
-    skyLegend: (v, el) => `Carta celeste (primeira passagem exibida): zênite no centro, horizonte na borda, norte acima, leste à direita; ${v ? 'verde = provavelmente visível' : 'azul = passagem geométrica'}, ponto rosa culminação ${el}°.`,
-    compareLegend: (a0, a1, i0, i1) => `Gráfico comparativo: barras azuis altitude atual (${a0}–${a1} km), pontos laranjas inclinação (${i0}°–${i1}°), normalizados separadamente.`,
-    screenLegend: (b, cap, m) => `Linha de separação frente ao objeto mais próximo ${b}: distância ECI limitada a ${cap} km, linha vermelha tracejada é o limite, ponto rosa é a aproximação máxima ${m} km.`,
-    noSat: 'Nenhum satélite selecionado.',
-    trackTitle: (n) => `${n}: traço no solo (últimos 45 min → próximos 90 min, ponto amarelo é o ponto subsatélite)`,
-    inc: 'inclinação',
-    mm: 'movimento médio',
-    historyLegend: (c, i0, i1, m0, m1) => `Gráfico de evolução (${c} amostras): azul inclinação ${i0}°–${i1}°, laranja movimento médio ${m0}–${m1} rev/day, cada um normalizado à sua faixa do arquivo. Passe o cursor para valores ou clique para ir a essa época.`,
-  },
-  fr: {
-    rise: 'lever',
-    set: 'coucher',
-    skyLegend: (v, el) => `Carte du ciel (premier passage affiché) : zénith au centre, horizon au bord, nord en haut, est à droite ; ${v ? 'vert = probablement visible' : 'bleu = passage géométrique'}, point rose culmination ${el}°.`,
-    compareLegend: (a0, a1, i0, i1) => `Graphique comparatif : barres bleues altitude actuelle (${a0}–${a1} km), points orange inclinaison (${i0}°–${i1}°), chacun normalisé.`,
-    screenLegend: (b, cap, m) => `Chronologie de séparation face à l’objet le plus proche ${b} : distance ECI plafonnée à ${cap} km, ligne rouge pointillée = seuil, point rose = rapprochement maximal ${m} km.`,
-    noSat: 'Aucun satellite sélectionné.',
-    trackTitle: (n) => `${n} : trace au sol (45 min passées → 90 min suivantes, point jaune = point sous-satellite)`,
-    inc: 'inclinaison',
-    mm: 'moyen mouvement',
-    historyLegend: (c, i0, i1, m0, m1) => `Graphique d’évolution (${c} échantillons) : bleu inclinaison ${i0}°–${i1}°, orange moyen mouvement ${m0}–${m1} rev/day, chacun normalisé sur sa plage d’archive. Survolez pour les valeurs, cliquez pour aller à cette époque.`,
-  },
+type ExtraLang = Exclude<Lang, 'en' | 'zh'>;
+
+const enLocale: ChartLocale = {
+  rise: 'rise',
+  set: 'set',
+  skyLegend: (v, el) => `Sky chart (first shown pass): zenith at centre, horizon at rim, north up, east right; ${v ? 'green = likely visible' : 'blue = geometric pass'}, pink dot culmination ${el}°.`,
+  compareLegend: (a0, a1, i0, i1) => `Comparison chart: blue bars current altitude (${a0}–${a1} km), orange dots inclination (${i0}°–${i1}°), each normalized.`,
+  screenLegend: (b, cap, m) => `Separation timeline vs closest object ${b}: ECI distance capped at ${cap} km, red dashed line is the threshold, pink dot is the closest approach ${m} km.`,
+  noSat: 'No satellite selected.',
+  trackTitle: (n) => `${n} ground track (past 45 min → next 90 min, yellow dot is the sub-satellite point)`,
+  inc: 'inclination',
+  mm: 'mean motion',
+  historyLegend: (c, i0, i1, m0, m1) => `Evolution chart (${c} sampled sets): blue inclination ${i0}°–${i1}°, orange mean motion ${m0}–${m1} rev/day, each normalized to its archive range. Hover for values, click to jump to that epoch.`,
 };
 
-const chartLocale = (lang?: string): ChartLocale => CHART_LOCALES[lang ?? 'en'] ?? CHART_LOCALES.en;
+const zhLocale: ChartLocale = {
+  rise: '升起',
+  set: '落下',
+  skyLegend: (v, el) => `天空图（第一次显示的过境）：中心天顶、边缘地平线，北上东右；${v ? '绿线=可能可见' : '蓝线=几何过境'}，粉点最高点 ${el}°。`,
+  compareLegend: (a0, a1, i0, i1) => `对比图：蓝柱当前高度（${a0}–${a1} km），橙点倾角（${i0}°–${i1}°），各自归一化。`,
+  screenLegend: (b, cap, m) => `距离时间线：与最近目标 ${b} 的 ECI 间距（纵轴截断在 ${cap} km，红虚线为阈值，粉点为最近点 ${m} km）。`,
+  noSat: '没有选中的卫星。',
+  trackTitle: (n) => `${n} 地面轨迹（过去 45 分钟 → 未来 90 分钟，黄点为星下点）`,
+  inc: '倾角',
+  mm: '平均运动',
+  historyLegend: (c, i0, i1, m0, m1) => `演化图（${c} 个采样点）：蓝线倾角 ${i0}°–${i1}°，橙线平均运动 ${m0}–${m1} rev/day，各自按全档案范围归一化。悬停看读数，点击跳到该历元。`,
+};
+
+const CHART_TABLES: Partial<Record<Lang, ChartLocale>> = { en: enLocale, zh: zhLocale };
+const IN_FLIGHT = new Map<Lang, Promise<boolean>>();
+const RETRY_GATES = new Map<Lang, ReturnType<typeof createRetryGate>>();
+
+const DEFAULT_LOADERS: Record<ExtraLang, () => Promise<{ default: ChartLocale }>> = {
+  ja: createLazyLoader(() => import('./charts-locales/ja')),
+  ko: createLazyLoader(() => import('./charts-locales/ko')),
+  ru: createLazyLoader(() => import('./charts-locales/ru')),
+  es: createLazyLoader(() => import('./charts-locales/es')),
+  pt: createLazyLoader(() => import('./charts-locales/pt')),
+  fr: createLazyLoader(() => import('./charts-locales/fr')),
+};
+
+function getGate(lang: Lang) {
+  let gate = RETRY_GATES.get(lang);
+  if (!gate) {
+    gate = createRetryGate();
+    RETRY_GATES.set(lang, gate);
+  }
+  return gate;
+}
+
+export function isChartLanguageLoaded(lang: Lang): boolean {
+  return Boolean(CHART_TABLES[lang]);
+}
+
+export function chartLanguageFailed(lang: Lang): boolean {
+  return RETRY_GATES.get(lang)?.failed ?? false;
+}
+
+/**
+ * Lazily load a non-core chart locale pack (ja/ko/ru/es/pt/fr).
+ * Built-in en/zh resolve immediately with zero network requests.
+ */
+export function ensureChartLanguage(
+  lang: Lang,
+  options?: { retry?: boolean; loader?: () => Promise<{ default: ChartLocale }> },
+): Promise<boolean> {
+  if (CHART_TABLES[lang]) return Promise.resolve(true);
+  const pending = IN_FLIGHT.get(lang);
+  if (pending) return pending;
+  const loader = options?.loader ?? DEFAULT_LOADERS[lang as ExtraLang];
+  if (!loader) return Promise.resolve(false);
+  const gate = getGate(lang);
+  if (gate.skip(options?.retry)) return Promise.resolve(false);
+  const promise = loader()
+    .then((mod) => {
+      CHART_TABLES[lang] = mod.default;
+      gate.ok();
+      return true;
+    })
+    .catch(() => {
+      gate.fail();
+      return false;
+    })
+    .finally(() => {
+      IN_FLIGHT.delete(lang);
+    });
+  IN_FLIGHT.set(lang, promise);
+  return promise;
+}
+
+const chartLocale = (lang?: string): ChartLocale =>
+  (lang && Object.prototype.hasOwnProperty.call(CHART_TABLES, lang) ? CHART_TABLES[lang as Lang] : undefined) ?? enLocale;
 
 export function renderSkyChart(
   canvas: HTMLCanvasElement,

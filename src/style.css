@@ -1219,3 +1219,14 @@ body.solid #city-go, body.solid .step {
 }
 .locale-notice button { min-height: 36px; padding: 4px 12px; font-size: 12px; }
 .locale-notice[hidden] { display: none; }
+
+#app-locale-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 30;
+  width: min(calc(100% - 20px), 440px);
+  margin: 0;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}

@@ -5,24 +5,21 @@ export function formatNumber(value: number, digits: number): string {
   return value.toFixed(digits);
 }
 
-const LATIN_DURATION: readonly [string, string, string, string] = [' h', ' min', ' s', ' '];
-const DURATION_UNITS: Record<Lang, readonly [string, string, string, string]> = {
-  en: ['h', 'm', 's', ' '],
-  zh: ['小时', '分', '秒', ''],
-  ja: ['時間', '分', '秒', ''],
-  ko: ['시간', '분', '초', ' '],
-  ru: [' ч', ' мин', ' с', ' '],
-  es: LATIN_DURATION,
-  pt: LATIN_DURATION,
-  fr: LATIN_DURATION,
-};
+type FmtUnits = readonly [string, string, string, string, string];
+const FMT_UNITS: Partial<Record<Lang, FmtUnits>> = { en: ['h', 'm', 's', ' ', 'SIM'] };
+
+/** Register packed `h|m|s|sep|SIM` units when a locale pack initializes or loads. */
+export function setFormatUnits(lang: Lang, packed: string): void {
+  const parts = packed.split('|');
+  if (parts.length === 5) FMT_UNITS[lang] = parts as unknown as FmtUnits;
+}
 
 export function formatDuration(seconds: number, lang: Lang): string {
   const total = Math.max(0, Math.round(seconds));
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const secs = total % 60;
-  const [hu, mu, su, sep] = DURATION_UNITS[lang] ?? DURATION_UNITS.en;
+  const [hu, mu, su, sep] = FMT_UNITS[lang] ?? FMT_UNITS.en!;
   if (hours > 0) return `${hours}${hu}${sep}${minutes}${mu}${sep}${secs}${su}`;
   if (minutes > 0) return `${minutes}${mu}${sep}${secs}${su}`;
   return `${secs}${su}`;
@@ -55,17 +52,6 @@ export function formatInstant(ms: number, timeZone: string | null): { utc: strin
   return { utc: `${utc} UTC`, local };
 }
 
-const SIM_PREFIX: Record<Lang, string> = {
-  en: 'SIM',
-  zh: '模拟',
-  ja: '模擬',
-  ko: '모의',
-  ru: 'СИМ',
-  es: 'SIM',
-  pt: 'SIM',
-  fr: 'SIM',
-};
-
 export function formatOffset(deltaMs: number, lang: Lang): string {
   const sign = deltaMs >= 0 ? '+' : '−';
   const abs = Math.abs(deltaMs);
@@ -75,7 +61,7 @@ export function formatOffset(deltaMs: number, lang: Lang): string {
   const seconds = totalSec % 60;
   const p = (value: number) => String(value).padStart(2, '0');
   const clock = `${sign}${p(hours)}:${p(minutes)}:${p(seconds)}`;
-  return `${SIM_PREFIX[lang]} ${clock}`;
+  return `${(FMT_UNITS[lang] ?? FMT_UNITS.en!)[4]} ${clock}`;
 }
 
 /** Milliseconds until the next pass event (rise, or culmination if already up). */

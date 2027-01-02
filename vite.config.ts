@@ -50,7 +50,7 @@ function offlineShell(): Plugin {
     name: 'orbit-watch-offline',
     enforce: 'post',
     generateBundle(_, bundle) {
-      const nonCoreLocale = /[/\\](?:i18n-locales|solar-view-locales|tonight-locales)[/\\](?:ja|ko|ru|es|pt|fr)\.ts$/;
+      const nonCoreLocale = /[/\\](?:i18n-locales|solar-view-locales|tonight-locales|charts-locales)[/\\](?:ja|ko|ru|es|pt|fr)\.ts$/;
       const assets = Object.entries(bundle)
         .filter(([p, item]) => /^assets\/.*\.(js|css)$/.test(p) && !(item.type === 'chunk' && nonCoreLocale.test(item.facadeModuleId ?? '')))
         .map(([p]) => '/' + p)

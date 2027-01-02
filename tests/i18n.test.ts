@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { applyLanguage, ensureLanguage, isLanguageLoaded, LANGS, translate, type I18nKey } from '../src/i18n';
+import { applyLanguage, ensureLanguage, isLanguageLoaded, LANGS, languageFailed, localeFallbackNotice, translate, type I18nKey } from '../src/i18n';
 import ja from '../src/i18n-locales/ja';
 import ko from '../src/i18n-locales/ko';
 import ru from '../src/i18n-locales/ru';
@@ -41,12 +41,26 @@ describe('i18n tables', () => {
     expect(first).toBe(false);
     expect(attempts).toBe(1);
     expect(isLanguageLoaded(fakeLang)).toBe(false);
+    expect(languageFailed(fakeLang)).toBe(true);
+    const notice = localeFallbackNotice('ja');
+    expect(notice.text).toContain('JA');
+    expect(notice.retry.length).toBeGreaterThan(0);
+    // Without retry:true, background call is skipped by the retry gate.
+    const skipped = await ensureLanguage(fakeLang, {
+      loader: async () => {
+        attempts += 1;
+        return { default: {} as ReturnType<typeof Object> };
+      },
+    });
+    expect(skipped).toBe(false);
+    expect(attempts).toBe(1);
     const second = await ensureLanguage(fakeLang, async () => {
       attempts += 1;
       return { default: {} as ReturnType<typeof Object> };
     });
     expect(second).toBe(true);
     expect(attempts).toBe(2);
+    expect(languageFailed(fakeLang)).toBe(false);
   });
 
   it('keeps all 8 locales non-empty, leak-free, and placeholder-aligned with en', () => {
@@ -127,6 +141,15 @@ describe('i18n tables', () => {
         // 'Local / UTC' (slot 2) is shared across Latin-script locales.
         if (lang !== 'en' && idx !== 2) {
           expect(slot, `${lang}.ariaUi[${idx}] localized`).not.toBe(enAriaSlots[idx]);
+        }
+      }
+      const fmtSlots = translate(lang, 'fmtUnits').split('|');
+      expect(fmtSlots.length, `${lang}.fmtUnits slot count`).toBe(5);
+      for (const idx of [0, 1, 2, 4]) {
+        expect(fmtSlots[idx].trim().length, `${lang}.fmtUnits[${idx}] empty`).toBeGreaterThan(0);
+        expect(fmtSlots[idx], `${lang}.fmtUnits[${idx}] double space`).not.toContain('  ');
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(fmtSlots[idx], `${lang}.fmtUnits[${idx}] Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
         }
       }
     }

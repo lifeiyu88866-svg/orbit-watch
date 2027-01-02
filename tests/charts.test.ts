@@ -4,7 +4,10 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, vi } from 'vitest';
 import {
+  chartLanguageFailed,
+  ensureChartLanguage,
   formatHistoryHover,
+  isChartLanguageLoaded,
   pickHistoryPoint,
   renderCompareChart,
   renderHistoryChart,
@@ -83,7 +86,56 @@ describe('history chart helpers', () => {
     expect(legend.textContent).toBe('');
   });
 
-  it('localizes all chart labels and legends across 8 locales and falls back to en', () => {
+  it('keeps en/zh built in, deduplicates lazy chart locale loads, and gates retries after failure', async () => {
+    expect(isChartLanguageLoaded('en')).toBe(true);
+    expect(isChartLanguageLoaded('zh')).toBe(true);
+    await expect(ensureChartLanguage('en', { loader: () => Promise.reject(new Error('nope')) })).resolves.toBe(true);
+    await expect(ensureChartLanguage('zh', { loader: () => Promise.reject(new Error('nope')) })).resolves.toBe(true);
+
+    const fakeFail = 'tlh-fail' as Lang;
+    let failCalls = 0;
+    const first = ensureChartLanguage(fakeFail, {
+      loader: async () => {
+        failCalls += 1;
+        await Promise.resolve();
+        throw new Error('offline');
+      },
+    });
+    const second = ensureChartLanguage(fakeFail, {
+      loader: async () => {
+        failCalls += 1;
+        throw new Error('should dedupe');
+      },
+    });
+    await expect(Promise.all([first, second])).resolves.toEqual([false, false]);
+    expect(failCalls).toBe(1);
+    expect(chartLanguageFailed(fakeFail)).toBe(true);
+    expect(isChartLanguageLoaded(fakeFail)).toBe(false);
+
+    // Background retry without { retry: true } is gated.
+    await expect(ensureChartLanguage(fakeFail, {
+      loader: async () => {
+        failCalls += 1;
+        return (await import('../src/ui/charts-locales/ja'));
+      },
+    })).resolves.toBe(false);
+    expect(failCalls).toBe(1);
+
+    // Explicit retry succeeds and clears failure flag.
+    await expect(ensureChartLanguage(fakeFail, {
+      retry: true,
+      loader: async () => {
+        failCalls += 1;
+        return (await import('../src/ui/charts-locales/ja'));
+      },
+    })).resolves.toBe(true);
+    expect(failCalls).toBe(2);
+    expect(chartLanguageFailed(fakeFail)).toBe(false);
+    expect(isChartLanguageLoaded(fakeFail)).toBe(true);
+  });
+
+  it('localizes all chart labels and legends across 8 locales and falls back to en', async () => {
+    await Promise.all(ALL_LANGS.map((code) => ensureChartLanguage(code)));
     vi.stubGlobal('window', { devicePixelRatio: 1 });
     const doc = JSON.parse(readFileSync(resolve(root, 'public/data/fallback-omm.json'), 'utf8')) as {
       satellites: { omm: Omm }[];

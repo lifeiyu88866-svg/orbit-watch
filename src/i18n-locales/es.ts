@@ -217,4 +217,5 @@ export default {
   layerUi: ' mín| máx|Capas|Etiquetas B|Radar V|Sismos E|Vuelos J|Aurora U|Nubes C|Estrellas S|Malla G',
   ariaUi: 'Ver vistas anteriores|Ver más vistas|Local / UTC|Índice Kp planetario (NOAA)|Buscar estación|Volver a pasos|Idioma|Cargar grupo|Hora de simulación|Capas de datos|velocidad|atajos de teclado|Un día atrás|Un día adelante|Pasos previstos|Línea de ensayo|Volver|Cerrar sistema solar|Alejar|Acercar|Ubicación de imagen',
   lazyUi: 'No se pudo cargar: {name}. Pulsa de nuevo o recarga la página.|Galería de modelos 3D|Imágenes de calle|Sistema solar|Vista del sistema solar',
+  fmtUnits: ' h| min| s| |SIM',
 }

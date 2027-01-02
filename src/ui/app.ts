@@ -29,7 +29,7 @@ import { CONSOLE_KEY, CONSOLE_MODULES, loadConsole, saveConsole, type ConsoleMod
 import type { drawDensity as DrawDensityFn } from './density-view';
 import type { drawDistribution as DrawDistributionFn, DistroPoint } from './distribution';
 import { elementFacts, formatAge, formatElementBanner, formatUtc, headerPill } from '../data/status';
-import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, translate, type I18nKey, type Lang } from '../i18n';
+import { applyLanguage, detectLanguage, ensureLanguage, isLanguageLoaded, languageFailed, localeFallbackNotice, translate, type I18nKey, type Lang } from '../i18n';
 import type { IpLocation } from '../data/ip-location';
 import { createTogglePrefs, formatClockLine, formatDuration, formatInstant, formatNumber, formatOffset, nextPassInMs, readJsonStorage, readStorage, reminderDelayMs, resolveEscapePanel, resolveFocusTarget, runKeyAction, setExpanded, setPressed, syncToggleState, triggerBlobDownload, writeStorage } from './format';
 import type { Feed, FeedPoint } from '../data/point-feeds';
@@ -146,15 +146,15 @@ function mountViewBar() {
   };
   prev.onclick = () => page(false);
   next.onclick = () => page(true);
-  bar.addEventListener('scroll', update);
-  bar.addEventListener('scrollend', () => {
+  on(bar, 'scroll', update);
+  on(bar, 'scrollend', () => {
     // A swipe can stop between two long translations with neither fully visible.
     if (update()) return;
     const middle = items.find(b => itemEnd(b) >= bar.scrollLeft + bar.clientWidth / 2);
     if (middle) reveal(middle);
   });
   for (const item of items) {
-    item.addEventListener('focus', () => reveal(item));
+    on(item, 'focus', () => reveal(item));
     onClick(item, () => reveal(item));
   }
   const resize = new ResizeObserver(() => {
@@ -169,138 +169,141 @@ function mountViewBar() {
 
 const focusQuiet = (el: HTMLElement | null | undefined) => el?.focus({ preventScroll: true });
 const mk = <K extends keyof HTMLElementTagNameMap>(tag: K) => document.createElement(tag);
-const onClick = (el: EventTarget, fn: (event: MouseEvent) => void) => el.addEventListener('click', fn as EventListener);
-const onChange = (el: EventTarget, fn: (event: Event) => void) => el.addEventListener('change', fn);
+function on<K extends keyof MediaQueryListEventMap>(el: MediaQueryList, ev: K, fn: (event: MediaQueryListEventMap[K]) => void, opts?: AddEventListenerOptions): void;
+function on<K extends keyof HTMLElementEventMap>(el: EventTarget, ev: K, fn: (event: HTMLElementEventMap[K]) => void, opts?: AddEventListenerOptions): void;
+function on(el: EventTarget, ev: string, fn: EventListenerOrEventListenerObject, opts?: AddEventListenerOptions): void;
+function on(el: EventTarget, ev: string, fn: EventListenerOrEventListenerObject, opts?: AddEventListenerOptions): void { el.addEventListener(ev, fn, opts); }
+const onClick = (el: EventTarget, fn: (event: MouseEvent) => void) => on(el, 'click', fn as EventListener);
+const onChange = (el: EventTarget, fn: (event: Event) => void) => on(el, 'change', fn);
 const setText = (el: { textContent: string | null }, text: string) => { el.textContent = text; };
+const errMsg = (error: unknown, fallback = 'error') => error instanceof Error ? error.message : fallback;
 
 export async function startApp(): Promise<void> {
-  const els = {
-    pill: must<HTMLButtonElement>('status-pill'),
-    ipInfo: must<HTMLButtonElement>('ip-info'),
-    wallClock: must<HTMLElement>('wall-clock'),
-    kpInfo: must<HTMLElement>('kp-info'),
-    fps: must<HTMLElement>('fps'),
-    lang: must<HTMLSelectElement>('lang-select'),
-    fullscreen: must<HTMLButtonElement>('fullscreen'),
-    themeToggle: must<HTMLButtonElement>('theme-toggle'),
-    qualityToggle: must<HTMLButtonElement>('quality-toggle'),
-    refresh: must<HTMLButtonElement>('refresh'),
-    search: must<HTMLInputElement>('search'),
-    watchOnly: must<HTMLInputElement>('watch-only'),
-    sortBy: must<HTMLSelectElement>('sort-by'),
-    regime: must<HTMLSelectElement>('regime'),
-    prefsExport: must<HTMLButtonElement>('prefs-export'),
-    catalogCsv: must<HTMLButtonElement>('catalog-csv'),
-    prefsImport: must<HTMLButtonElement>('prefs-import'),
-    prefsFile: must<HTMLInputElement>('prefs-file'),
-    altMin: must<HTMLInputElement>('alt-min'),
-    altMax: must<HTMLInputElement>('alt-max'),
-    incMin: must<HTMLInputElement>('inc-min'),
-    incMax: must<HTMLInputElement>('inc-max'),
-    searchRemote: must<HTMLButtonElement>('search-remote'),
-    groups: must<HTMLDivElement>('groups'),
-    listMeta: must<HTMLDivElement>('list-meta'),
-    listScroll: must<HTMLDivElement>('list-scroll'),
-    listSpacer: must<HTMLDivElement>('list-spacer'),
-    listRows: must<HTMLDivElement>('list-rows'),
-    addGroup: must<HTMLSelectElement>('add-group'),
-    loadNote: must<HTMLDivElement>('load-note'),
-    satName: must<HTMLDivElement>('sat-name'),
-    satId: must<HTMLDivElement>('sat-id'),
-    alt: must<HTMLElement>('metric-alt'),
-    spd: must<HTMLElement>('metric-spd'),
-    inc: must<HTMLElement>('metric-inc'),
-    per: must<HTMLElement>('metric-per'),
-    lat: must<HTMLElement>('metric-lat'),
-    lon: must<HTMLElement>('metric-lon'),
-    apo: must<HTMLElement>('metric-apo'),
-    peri: must<HTMLElement>('metric-peri'),
-    ecc: must<HTMLElement>('metric-ecc'),
-    sun: must<HTMLElement>('metric-sun'),
-    epoch: must<HTMLElement>('metric-epoch'),
-    age: must<HTMLElement>('metric-age'),
-    focusSat: must<HTMLButtonElement>('focus-sat'),
-    banner: must<HTMLDivElement>('banner'),
-    city: must<HTMLInputElement>('city-input'),
-    cityGo: must<HTMLButtonElement>('city-go'),
-    suggest: must<HTMLUListElement>('city-suggest'),
-    cityNote: must<HTMLDivElement>('city-note'),
-    resolved: must<HTMLDivElement>('resolved'),
-    modeSky: must<HTMLInputElement>('mode-sky'),
-    modeRegion: must<HTMLInputElement>('mode-region'),
-    visibleOnly: must<HTMLInputElement>('visible-only'),
-    minEl: must<HTMLInputElement>('min-el'),
-    radius: must<HTMLInputElement>('radius'),
-    window: must<HTMLSelectElement>('window'),
-    coordLat: must<HTMLInputElement>('coord-lat'),
-    coordLon: must<HTMLInputElement>('coord-lon'),
-    coordH: must<HTMLInputElement>('coord-h'),
-    coordGo: must<HTMLButtonElement>('coord-go'),
-    coordError: must<HTMLDivElement>('coord-error'),
-    focusCity: must<HTMLButtonElement>('focus-city'),
-    look: must<HTMLDivElement>('look-now'),
-    countdown: must<HTMLDivElement>('countdown'),
-    historyWindow: must<HTMLSelectElement>('history-window'),
-    historyPlay: must<HTMLButtonElement>('history-play'),
-    libraryStatus: must<HTMLDivElement>('library-status'),
-    libraryBody: must<HTMLElement>('library-body'),
-    viewGlobe: must<HTMLButtonElement>('view-globe'),
-    viewDistro: must<HTMLButtonElement>('view-distro'),
-    distro: must<HTMLCanvasElement>('distro'),
-    starlinkBtn: must<HTMLButtonElement>('toggle-starlink'),
-    stationsBtn: must<HTMLButtonElement>('toggle-stations'),
-    layerNote: must<HTMLDivElement>('layer-note'),
-    stationCard: must<HTMLDivElement>('station-card'),
-    stationTitle: must<HTMLElement>('station-title'),
-    stationBody: must<HTMLElement>('station-body'),
-    stationSource: must<HTMLElement>('station-source'),
-    stationClose: must<HTMLButtonElement>('station-close'),
-    stationFilter: must<HTMLInputElement>('station-filter'),
-    stationResults: must<HTMLDivElement>('station-results'),
-    viewDensity: must<HTMLButtonElement>('view-density'),
-    viewTrack: must<HTMLButtonElement>('view-track'),
-    consoleBtn: must<HTMLButtonElement>('console-btn'),
-    consolePanel: must<HTMLDivElement>('console-panel'),
-    consoleClose: must<HTMLButtonElement>('console-close'),
-    consoleOptions: must<HTMLDivElement>('console-options'),
-    screenGo: must<HTMLButtonElement>('screen-go'),
-    screenKm: must<HTMLInputElement>('screen-km'),
-    screenHours: must<HTMLInputElement>('screen-hours'),
-    screenList: must<HTMLDivElement>('screen-list'),
-    screenChart: must<HTMLCanvasElement>('screen-chart'),
-    screenLegend: must<HTMLDivElement>('screen-legend'),
-    screenExport: must<HTMLButtonElement>('screen-export'),
-    screenCsv: must<HTMLButtonElement>('screen-csv'),
-    comparePin: must<HTMLButtonElement>('compare-pin'),
-    compareClear: must<HTMLButtonElement>('compare-clear'),
-    compareCsv: must<HTMLButtonElement>('compare-csv'),
-    compareBody: must<HTMLDivElement>('compare-body'),
-    compareChart: must<HTMLCanvasElement>('compare-chart'),
-    compareLegend: must<HTMLDivElement>('compare-legend'),
-    planGo: must<HTMLButtonElement>('plan-go'),
-    planWatch: must<HTMLButtonElement>('plan-watch'),
-    planBody: must<HTMLDivElement>('plan-body'),
-    planExport: must<HTMLButtonElement>('plan-export'),
-    planCsv: must<HTMLButtonElement>('plan-csv'),
-    historyCompare: must<HTMLButtonElement>('history-compare'),
-    historyBody: must<HTMLDivElement>('history-body'),
-    historyExport: must<HTMLButtonElement>('history-export'),
-    historyChart: must<HTMLCanvasElement>('history-chart'),
-    historyLegend: must<HTMLDivElement>('history-legend'),
-    passMeta: must<HTMLDivElement>('pass-meta'),
-    passCountdown: must<HTMLDivElement>('pass-countdown'),
-    passList: must<HTMLDivElement>('pass-list'),
-    skyChart: must<HTMLCanvasElement>('sky-chart'),
-    skyLegend: must<HTMLDivElement>('sky-legend'),
-    play: must<HTMLButtonElement>('play'),
-    speed: must<HTMLSelectElement>('speed'),
-    scrub: must<HTMLInputElement>('scrub'),
-    now: must<HTMLButtonElement>('now'),
-    clock: must<HTMLDivElement>('clock'),
-    clockMode: must<HTMLDivElement>('clock-mode'),
-    autoRotate: must<HTMLInputElement>('auto-rotate'),
-    hud: must<HTMLDivElement>('hud'),
-  };
+  const elPill = must<HTMLButtonElement>('status-pill');
+  const elIpInfo = must<HTMLButtonElement>('ip-info');
+  const elWallClock = must<HTMLElement>('wall-clock');
+  const elKpInfo = must<HTMLElement>('kp-info');
+  const elFps = must<HTMLElement>('fps');
+  const elLang = must<HTMLSelectElement>('lang-select');
+  const elFullscreen = must<HTMLButtonElement>('fullscreen');
+  const elThemeToggle = must<HTMLButtonElement>('theme-toggle');
+  const elQualityToggle = must<HTMLButtonElement>('quality-toggle');
+  const elRefresh = must<HTMLButtonElement>('refresh');
+  const elSearch = must<HTMLInputElement>('search');
+  const elWatchOnly = must<HTMLInputElement>('watch-only');
+  const elSortBy = must<HTMLSelectElement>('sort-by');
+  const elRegime = must<HTMLSelectElement>('regime');
+  const elPrefsExport = must<HTMLButtonElement>('prefs-export');
+  const elCatalogCsv = must<HTMLButtonElement>('catalog-csv');
+  const elPrefsImport = must<HTMLButtonElement>('prefs-import');
+  const elPrefsFile = must<HTMLInputElement>('prefs-file');
+  const elAltMin = must<HTMLInputElement>('alt-min');
+  const elAltMax = must<HTMLInputElement>('alt-max');
+  const elIncMin = must<HTMLInputElement>('inc-min');
+  const elIncMax = must<HTMLInputElement>('inc-max');
+  const elSearchRemote = must<HTMLButtonElement>('search-remote');
+  const elGroups = must<HTMLDivElement>('groups');
+  const elListMeta = must<HTMLDivElement>('list-meta');
+  const elListScroll = must<HTMLDivElement>('list-scroll');
+  const elListSpacer = must<HTMLDivElement>('list-spacer');
+  const elListRows = must<HTMLDivElement>('list-rows');
+  const elAddGroup = must<HTMLSelectElement>('add-group');
+  const elLoadNote = must<HTMLDivElement>('load-note');
+  const elSatName = must<HTMLDivElement>('sat-name');
+  const elSatId = must<HTMLDivElement>('sat-id');
+  const elAlt = must<HTMLElement>('metric-alt');
+  const elSpd = must<HTMLElement>('metric-spd');
+  const elInc = must<HTMLElement>('metric-inc');
+  const elPer = must<HTMLElement>('metric-per');
+  const elLat = must<HTMLElement>('metric-lat');
+  const elLon = must<HTMLElement>('metric-lon');
+  const elApo = must<HTMLElement>('metric-apo');
+  const elPeri = must<HTMLElement>('metric-peri');
+  const elEcc = must<HTMLElement>('metric-ecc');
+  const elSun = must<HTMLElement>('metric-sun');
+  const elEpoch = must<HTMLElement>('metric-epoch');
+  const elAge = must<HTMLElement>('metric-age');
+  const elFocusSat = must<HTMLButtonElement>('focus-sat');
+  const elBanner = must<HTMLDivElement>('banner');
+  const elCity = must<HTMLInputElement>('city-input');
+  const elCityGo = must<HTMLButtonElement>('city-go');
+  const elSuggest = must<HTMLUListElement>('city-suggest');
+  const elCityNote = must<HTMLDivElement>('city-note');
+  const elResolved = must<HTMLDivElement>('resolved');
+  const elModeSky = must<HTMLInputElement>('mode-sky');
+  const elModeRegion = must<HTMLInputElement>('mode-region');
+  const elVisibleOnly = must<HTMLInputElement>('visible-only');
+  const elMinEl = must<HTMLInputElement>('min-el');
+  const elRadius = must<HTMLInputElement>('radius');
+  const elWindow = must<HTMLSelectElement>('window');
+  const elCoordLat = must<HTMLInputElement>('coord-lat');
+  const elCoordLon = must<HTMLInputElement>('coord-lon');
+  const elCoordH = must<HTMLInputElement>('coord-h');
+  const elCoordGo = must<HTMLButtonElement>('coord-go');
+  const elCoordError = must<HTMLDivElement>('coord-error');
+  const elFocusCity = must<HTMLButtonElement>('focus-city');
+  const elLook = must<HTMLDivElement>('look-now');
+  const elCountdown = must<HTMLDivElement>('countdown');
+  const elHistoryWindow = must<HTMLSelectElement>('history-window');
+  const elHistoryPlay = must<HTMLButtonElement>('history-play');
+  const elLibraryStatus = must<HTMLDivElement>('library-status');
+  const elLibraryBody = must<HTMLElement>('library-body');
+  const elViewGlobe = must<HTMLButtonElement>('view-globe');
+  const elViewDistro = must<HTMLButtonElement>('view-distro');
+  const elDistro = must<HTMLCanvasElement>('distro');
+  const elStarlinkBtn = must<HTMLButtonElement>('toggle-starlink');
+  const elStationsBtn = must<HTMLButtonElement>('toggle-stations');
+  const elLayerNote = must<HTMLDivElement>('layer-note');
+  const elStationCard = must<HTMLDivElement>('station-card');
+  const elStationTitle = must<HTMLElement>('station-title');
+  const elStationBody = must<HTMLElement>('station-body');
+  const elStationSource = must<HTMLElement>('station-source');
+  const elStationClose = must<HTMLButtonElement>('station-close');
+  const elStationFilter = must<HTMLInputElement>('station-filter');
+  const elStationResults = must<HTMLDivElement>('station-results');
+  const elViewDensity = must<HTMLButtonElement>('view-density');
+  const elViewTrack = must<HTMLButtonElement>('view-track');
+  const elConsoleBtn = must<HTMLButtonElement>('console-btn');
+  const elConsolePanel = must<HTMLDivElement>('console-panel');
+  const elConsoleClose = must<HTMLButtonElement>('console-close');
+  const elConsoleOptions = must<HTMLDivElement>('console-options');
+  const elScreenGo = must<HTMLButtonElement>('screen-go');
+  const elScreenKm = must<HTMLInputElement>('screen-km');
+  const elScreenHours = must<HTMLInputElement>('screen-hours');
+  const elScreenList = must<HTMLDivElement>('screen-list');
+  const elScreenChart = must<HTMLCanvasElement>('screen-chart');
+  const elScreenLegend = must<HTMLDivElement>('screen-legend');
+  const elScreenExport = must<HTMLButtonElement>('screen-export');
+  const elScreenCsv = must<HTMLButtonElement>('screen-csv');
+  const elComparePin = must<HTMLButtonElement>('compare-pin');
+  const elCompareClear = must<HTMLButtonElement>('compare-clear');
+  const elCompareCsv = must<HTMLButtonElement>('compare-csv');
+  const elCompareBody = must<HTMLDivElement>('compare-body');
+  const elCompareChart = must<HTMLCanvasElement>('compare-chart');
+  const elCompareLegend = must<HTMLDivElement>('compare-legend');
+  const elPlanGo = must<HTMLButtonElement>('plan-go');
+  const elPlanWatch = must<HTMLButtonElement>('plan-watch');
+  const elPlanBody = must<HTMLDivElement>('plan-body');
+  const elPlanExport = must<HTMLButtonElement>('plan-export');
+  const elPlanCsv = must<HTMLButtonElement>('plan-csv');
+  const elHistoryCompare = must<HTMLButtonElement>('history-compare');
+  const elHistoryBody = must<HTMLDivElement>('history-body');
+  const elHistoryExport = must<HTMLButtonElement>('history-export');
+  const elHistoryChart = must<HTMLCanvasElement>('history-chart');
+  const elHistoryLegend = must<HTMLDivElement>('history-legend');
+  const elPassMeta = must<HTMLDivElement>('pass-meta');
+  const elPassCountdown = must<HTMLDivElement>('pass-countdown');
+  const elPassList = must<HTMLDivElement>('pass-list');
+  const elSkyChart = must<HTMLCanvasElement>('sky-chart');
+  const elSkyLegend = must<HTMLDivElement>('sky-legend');
+  const elPlay = must<HTMLButtonElement>('play');
+  const elSpeed = must<HTMLSelectElement>('speed');
+  const elScrub = must<HTMLInputElement>('scrub');
+  const elNow = must<HTMLButtonElement>('now');
+  const elClock = must<HTMLDivElement>('clock');
+  const elClockMode = must<HTMLDivElement>('clock-mode');
+  const elAutoRotate = must<HTMLInputElement>('auto-rotate');
+  const elHud = must<HTMLDivElement>('hud');
 
   const disposeViewBar = mountViewBar();
   const lifecycle = new AbortController();
@@ -316,7 +319,7 @@ export async function startApp(): Promise<void> {
     earth = new EarthView(must<HTMLCanvasElement>('globe'), must<HTMLDivElement>('labels'));
   } catch (error) {
     // Keep the required child so the panel and radar fallback can still start.
-    els.hud.replaceChildren(`${tr('webgl')} ${error instanceof Error ? error.message : ''}`, must('moon-info'));
+    elHud.replaceChildren(`${tr('webgl')} ${errMsg(error, '')}`, must('moon-info'));
   }
 
   const catalog = new Catalog();
@@ -332,25 +335,25 @@ export async function startApp(): Promise<void> {
   let theme: 'glass' | 'solid' = 'glass';
   const applyTheme = () => {
     document.body.classList.toggle('solid', theme === 'solid');
-    setText(els.themeToggle, tr(theme === 'glass' ? 'themeGlass' : 'themeSolid'));
+    setText(elThemeToggle, tr(theme === 'glass' ? 'themeGlass' : 'themeSolid'));
   };
   const savePrefs = () => {
     const coords = observer?.kind === 'coords'
       ? { lat: observer.lat, lon: observer.lon, heightM: observer.heightM }
       : null;
-    writeStorage(PREFS_KEY, serializePrefs({ coords, visibleOnly: els.visibleOnly.checked, pinned, watchlist, theme }));
+    writeStorage(PREFS_KEY, serializePrefs({ coords, visibleOnly: elVisibleOnly.checked, pinned, watchlist, theme }));
   };
   try {
     const prefs = parseStoredPrefs(readStorage(PREFS_KEY), sanitizeWatchlist);
-    if (prefs.visibleOnly) els.visibleOnly.checked = true;
+    if (prefs.visibleOnly) elVisibleOnly.checked = true;
     theme = prefs.theme;
     watchlist = prefs.watchlist;
     pinned = prefs.pinned;
     const c = prefs.coords;
     if (c) {
-      els.coordLat.value = String(c.lat);
-      els.coordLon.value = String(c.lon);
-      els.coordH.value = String(c.heightM);
+      elCoordLat.value = String(c.lat);
+      elCoordLon.value = String(c.lon);
+      elCoordH.value = String(c.heightM);
       observer = { kind: 'coords', lat: c.lat, lon: c.lon, heightM: c.heightM, tz: null, tzNote: '' };
     }
   } catch {
@@ -478,6 +481,7 @@ export async function startApp(): Promise<void> {
   let shellRebuildPending = false;
   let shellUpdateMs = 0;
   let lastHistoryKey = '';
+  const clearTrack = (withTrack = true) => { if (withTrack) trackKey = ''; lastHistoryKey = ''; };
   let lastHistoryAt = 0;
   let lastMapAt = 0;
   let lastCountAt = 0;
@@ -489,7 +493,7 @@ export async function startApp(): Promise<void> {
     const option = mk('option');
     option.value = group;
     setText(option, group);
-    els.addGroup.append(option);
+    elAddGroup.append(option);
   }
 
   const placeOf = (): PlaceView | null => {
@@ -531,12 +535,12 @@ export async function startApp(): Promise<void> {
   const surfaceImagery = createLazySurfaceImagery({ language: () => lang, start: placeOf });
 
   const paintChrome = () => {
-    setText(els.play, playing ? tr('pause') : tr('play'));
-    els.fullscreen.textContent = document.fullscreenElement
+    setText(elPlay, playing ? tr('pause') : tr('play'));
+    elFullscreen.textContent = document.fullscreenElement
       ? tr('exitFullscreen')
       : tr('fullscreen');
-    els.lang.value = lang;
-    document.body.classList.toggle('region', els.modeRegion.checked);
+    elLang.value = lang;
+    document.body.classList.toggle('region', elModeRegion.checked);
   };
 
   const paintBanner = () => {
@@ -546,32 +550,34 @@ export async function startApp(): Promise<void> {
       pendingLive: catalog.pendingLive,
     });
     const banner = formatElementBanner(facts, lang);
-    setText(els.banner, banner.text);
-    els.banner.className = `banner ${banner.level}`;
+    setText(elBanner, banner.text);
+    elBanner.className = `banner ${banner.level}`;
     const pill = headerPill(facts, lang, catalog.groupErrors.length > 0);
-    setText(els.pill, pill.text);
-    els.pill.className = `pill ${pill.level}`;
-    els.pill.title = banner.text;
+    setText(elPill, pill.text);
+    elPill.className = `pill ${pill.level}`;
+    elPill.title = banner.text;
   };
 
   const paintResolved = () => {
     const view = placeOf();
-    setText(els.resolved, view ? `${tr('resolved')}: ${view.label}\n${view.detail}` : '');
-    const radius = els.modeRegion.checked ? Number(els.radius.value) : null;
+    setText(elResolved, view ? `${tr('resolved')}: ${view.label}\n${view.detail}` : '');
+    const radius = elModeRegion.checked ? Number(elRadius.value) : null;
     earth?.setObserver(view ? { lat: view.lat, lon: view.lon, label: view.label } : null, radius);
   };
 
   const drawSkyChart = (pass: Pass | null, view: PlaceView, skyMode: boolean) => {
-    const canvas = els.skyChart;
+    const canvas = elSkyChart;
     const satrec = catalog.satrecFor(selectedId);
     if (!pass || !skyMode || !satrec || pass.riseMs == null || pass.setMs == null) {
       canvas.hidden = true;
-      setText(els.skyLegend, '');
+      setText(elSkyLegend, '');
       return;
     }
     void loadChartsModule()
-      .then(({ renderSkyChart }) => {
-        if (!disposed) renderSkyChart(canvas, els.skyLegend, pass, satrec, view, skyMode, lang);
+      .then((mod) => {
+        if (disposed) return;
+        mod.renderSkyChart(canvas, elSkyLegend, pass, satrec, view, skyMode, lang);
+        syncChartsLang(mod);
       })
       .catch(() => {});
   };
@@ -580,21 +586,21 @@ export async function startApp(): Promise<void> {
   const currentPrediction = () => {
     if (!prediction || prediction.entry !== catalog.byId.get(selectedId) || prediction.site !== observer) return null;
     const { options } = prediction;
-    return options.mode === (els.modeRegion.checked ? 'region' : 'sky')
-      && options.minElevationDeg === Number(els.minEl.value) && options.radiusKm === Number(els.radius.value)
-      && options.windowHours === Number(els.window.value) ? prediction : null;
+    return options.mode === (elModeRegion.checked ? 'region' : 'sky')
+      && options.minElevationDeg === Number(elMinEl.value) && options.radiusKm === Number(elRadius.value)
+      && options.windowHours === Number(elWindow.value) ? prediction : null;
   };
-  const shown = (forecast: PassForecast) => els.visibleOnly.checked
+  const shown = (forecast: PassForecast) => elVisibleOnly.checked
     ? forecast.passes.filter(pass => pass.visibleLikely) : forecast.passes;
 
   const paintPassCountdown = () => {
     const result = currentPrediction();
     if (!result) {
-      setText(els.passCountdown, '');
+      setText(elPassCountdown, '');
       return;
     }
     const inMs = nextPassInMs(shown(result.forecast), Date.now());
-    els.passCountdown.textContent = inMs == null
+    elPassCountdown.textContent = inMs == null
       ? ''
       : tr('nextPassIn').replace('{time}', formatDuration(inMs / 1000, lang));
   };
@@ -603,11 +609,11 @@ export async function startApp(): Promise<void> {
     const result = currentPrediction();
     exportPasses.disabled = remindPass.disabled = !result;
     paintPassCountdown();
-    els.passList.replaceChildren();
-    els.skyChart.hidden = true;
-    setText(els.skyLegend, '');
+    elPassList.replaceChildren();
+    elSkyChart.hidden = true;
+    setText(elSkyLegend, '');
     if (!result) {
-      setText(els.passMeta, tr(!observer ? 'noCity' : pendingPasses ? 'calculating' : 'propagationFailed'));
+      setText(elPassMeta, tr(!observer ? 'noCity' : pendingPasses ? 'calculating' : 'propagationFailed'));
       return;
     }
     const { entry, view, forecast } = result;
@@ -619,11 +625,11 @@ export async function startApp(): Promise<void> {
       facts.origin === 'live' ? 'LIVE' : facts.origin === 'cached' ? 'CACHED' : facts.origin === 'bundled' ? 'BUNDLED' : 'NO ELEMENTS';
     const head = `${entry.name} · ${originWord} · epoch ${facts.epochMs == null ? '—' : formatUtc(facts.epochMs)} · ${tr('passAfter')} ${formatUtc(forecast.referenceMs)} · ${forecast.windowHours} h · ${tr('geometric')}`;
     if (!forecast.passes.length) {
-      setText(els.passMeta, `${head}\n${tr('noPass')}`);
+      setText(elPassMeta, `${head}\n${tr('noPass')}`);
       return;
     }
     const shownPasses = shown(forecast);
-    els.passMeta.textContent = els.visibleOnly.checked
+    elPassMeta.textContent = elVisibleOnly.checked
       ? `${head}\n${tr('visibleFilter').replace('{shown}', String(shownPasses.length)).replace('{total}', String(forecast.passes.length))}`
       : head;
     const sky = forecast.mode === 'sky';
@@ -668,7 +674,7 @@ export async function startApp(): Promise<void> {
           : tr('daylight');
       addRow(tr('visibility'), `${visText} · ${tr('sunEl')} ${formatNumber(pass.observerSunElDeg, 1)}°`);
       if (!sky) addRow(tr('minRange'), `${formatNumber(pass.minGroundKm, 0)} km`);
-      els.passList.append(card);
+      elPassList.append(card);
     });
     drawSkyChart(shownPasses[0] ?? null, view, sky);
   };
@@ -677,7 +683,7 @@ export async function startApp(): Promise<void> {
     const token = ++passToken;
     prediction = null;
     cancelReminder();
-    setText(els.countdown, '');
+    setText(elCountdown, '');
     const site = observer;
     const view = placeOf();
     const entry = catalog.byId.get(selectedId);
@@ -699,10 +705,10 @@ export async function startApp(): Promise<void> {
         observer: { latDeg: view.lat, lonDeg: view.lon, heightKm: view.heightKm },
         observerLabel: view.label,
         startMs: simMs,
-        windowHours: Number(els.window.value) || 24,
-        mode: els.modeRegion.checked ? 'region' as const : 'sky' as const,
-        minElevationDeg: Number(els.minEl.value),
-        radiusKm: Number(els.radius.value),
+        windowHours: Number(elWindow.value) || 24,
+        mode: elModeRegion.checked ? 'region' as const : 'sky' as const,
+        minElevationDeg: Number(elMinEl.value),
+        radiusKm: Number(elRadius.value),
         lang,
       };
       ensureScreeningClient()
@@ -763,17 +769,17 @@ export async function startApp(): Promise<void> {
       return input.value.trim() && Number.isFinite(value) ? value : null;
     };
     const ranges = {
-      altMinKm: rangeValue(els.altMin),
-      altMaxKm: rangeValue(els.altMax),
-      incMinDeg: rangeValue(els.incMin),
-      incMaxDeg: rangeValue(els.incMax),
+      altMinKm: rangeValue(elAltMin),
+      altMaxKm: rangeValue(elAltMax),
+      incMinDeg: rangeValue(elIncMin),
+      incMaxDeg: rangeValue(elIncMax),
     };
-    const key = `${catalogGen}|${els.search.value}|${[...enabled].sort().join(',')}|${JSON.stringify(ranges)}|${els.watchOnly.checked ? watchlist.join(',') : ''}|${els.sortBy.value}|${els.regime.value}`;
+    const key = `${catalogGen}|${elSearch.value}|${[...enabled].sort().join(',')}|${JSON.stringify(ranges)}|${elWatchOnly.checked ? watchlist.join(',') : ''}|${elSortBy.value}|${elRegime.value}`;
     if (key !== filterKey) {
       filterKey = key;
-      filteredCache = filterSatellites(catalog.entries, els.search.value, enabled, ranges, els.sortBy.value as CatalogSort, els.regime.value as OrbitRegime);
-      if (!els.search.value.trim()) filteredCache = filteredCache.filter((entry) => entry.group !== 'starlink');
-      if (els.watchOnly.checked) filteredCache = filteredCache.filter((entry) => watchlist.includes(entry.noradId));
+      filteredCache = filterSatellites(catalog.entries, elSearch.value, enabled, ranges, elSortBy.value as CatalogSort, elRegime.value as OrbitRegime);
+      if (!elSearch.value.trim()) filteredCache = filteredCache.filter((entry) => entry.group !== 'starlink');
+      if (elWatchOnly.checked) filteredCache = filteredCache.filter((entry) => watchlist.includes(entry.noradId));
     }
     return filteredCache;
   };
@@ -782,15 +788,15 @@ export async function startApp(): Promise<void> {
     const filtered = currentFiltered();
     const batch = catalog.entries.length > 2500 ? ` · ${tr('batching')}` : '';
     const pending = catalog.pendingLive ? ' · CelesTrak…' : '';
-    setText(els.listMeta, `${filtered.length} ${tr('shown')} / ${catalog.entries.length} ${tr('satellites')}${pending}${batch}`);
+    setText(elListMeta, `${filtered.length} ${tr('shown')} / ${catalog.entries.length} ${tr('satellites')}${pending}${batch}`);
     const rowH = 34;
-    const scroll = els.listScroll.scrollTop;
-    const viewH = els.listScroll.clientHeight || 400;
+    const scroll = elListScroll.scrollTop;
+    const viewH = elListScroll.clientHeight || 400;
     const start = Math.max(0, Math.floor(scroll / rowH) - 3);
     const end = Math.min(filtered.length, Math.ceil((scroll + viewH) / rowH) + 3);
-    els.listSpacer.style.height = `${filtered.length * rowH}px`;
-    els.listRows.style.transform = `translateY(${start * rowH}px)`;
-    els.listRows.replaceChildren();
+    elListSpacer.style.height = `${filtered.length * rowH}px`;
+    elListRows.style.transform = `translateY(${start * rowH}px)`;
+    elListRows.replaceChildren();
     for (let i = start; i < end; i += 1) {
       const entry = filtered[i];
       const button = mk('button');
@@ -809,7 +815,7 @@ export async function startApp(): Promise<void> {
       star.title = tr('watchToggle');
       setText(star, watchlist.includes(entry.noradId) ? '★' : '☆');
       button.append(name, id, star);
-      els.listRows.append(button);
+      elListRows.append(button);
     }
   };
 
@@ -820,14 +826,14 @@ export async function startApp(): Promise<void> {
       if (!enabled.has(group) && !disabled.has(group)) enabled.add(group);
     }
     if (sig === groupSig) {
-      els.groups.querySelectorAll<HTMLInputElement>('input').forEach((input) => {
+      elGroups.querySelectorAll<HTMLInputElement>('input').forEach((input) => {
         const group = input.parentElement?.dataset.group;
         if (group) input.checked = enabled.has(group);
       });
       return;
     }
     groupSig = sig;
-    els.groups.replaceChildren();
+    elGroups.replaceChildren();
     for (const group of groups) {
       const label = mk('label');
       const input = mk('input');
@@ -846,7 +852,7 @@ export async function startApp(): Promise<void> {
       });
       label.dataset.group = group;
       label.append(input, document.createTextNode(` ${group}`));
-      els.groups.append(label);
+      elGroups.append(label);
     }
   };
 
@@ -854,46 +860,46 @@ export async function startApp(): Promise<void> {
     const entry = catalog.byId.get(selectedId);
     const state = states.get(selectedId);
     if (!entry) {
-      setText(els.satName, tr('selectPrompt'));
-      setText(els.satId, '');
+      setText(elSatName, tr('selectPrompt'));
+      setText(elSatId, '');
       return;
     }
-    setText(els.satName, entry.name);
-    setText(els.satId, `${entry.objectId} · NORAD ${entry.noradId} · ${entry.group} · ${entry.origin}`);
+    setText(elSatName, entry.name);
+    setText(elSatId, `${entry.objectId} · NORAD ${entry.noradId} · ${entry.group} · ${entry.origin}`);
     const meanMotion = asNumber(entry.omm.MEAN_MOTION);
     const ecc = asNumber(entry.omm.ECCENTRICITY);
     const incl = asNumber(entry.omm.INCLINATION);
     const mean = meanElements(meanMotion, ecc);
-    setText(els.alt, state ? `${formatNumber(state.altKm, 1)} km` : tr('decayed'));
-    setText(els.spd, state ? `${formatNumber(state.speedKms, 3)} km/s` : '—');
-    setText(els.inc, `${formatNumber(incl, 3)}°`);
-    setText(els.per, `${formatNumber(periodMinutes(meanMotion), 2)} min`);
-    setText(els.lat, state ? `${formatNumber(state.latDeg, 3)}°` : '—');
-    setText(els.lon, state ? `${formatNumber(state.lonDeg, 3)}°` : '—');
-    setText(els.apo, `${formatNumber(mean.apoKm, 1)} km`);
+    setText(elAlt, state ? `${formatNumber(state.altKm, 1)} km` : tr('decayed'));
+    setText(elSpd, state ? `${formatNumber(state.speedKms, 3)} km/s` : '—');
+    setText(elInc, `${formatNumber(incl, 3)}°`);
+    setText(elPer, `${formatNumber(periodMinutes(meanMotion), 2)} min`);
+    setText(elLat, state ? `${formatNumber(state.latDeg, 3)}°` : '—');
+    setText(elLon, state ? `${formatNumber(state.lonDeg, 3)}°` : '—');
+    setText(elApo, `${formatNumber(mean.apoKm, 1)} km`);
     const risk = decayRisk(mean.periKm);
-    setText(els.peri, `${formatNumber(mean.periKm, 1)} km${risk === 'low' ? '' : ` · ${tr(risk === 'high' ? 'decayHigh' : 'decayElevated')}`}`);
-    setText(els.ecc, formatNumber(ecc, 7));
+    setText(elPeri, `${formatNumber(mean.periKm, 1)} km${risk === 'low' ? '' : ` · ${tr(risk === 'high' ? 'decayHigh' : 'decayElevated')}`}`);
+    setText(elEcc, formatNumber(ecc, 7));
     const sunSatrec = catalog.satrecFor(selectedId);
     const sunPv = sunSatrec ? propagate(sunSatrec, date) : null;
-    els.sun.textContent = sunPv && typeof sunPv.position === 'object'
+    elSun.textContent = sunPv && typeof sunPv.position === 'object'
       ? isSunlit(sunPv.position, sunDirectionEci(date))
         ? tr('sunlitNow')
         : tr('eclipsed')
       : '—';
-    setText(els.epoch, formatUtc(entry.epochMs));
+    setText(elEpoch, formatUtc(entry.epochMs));
     const ageH = (Date.now() - entry.epochMs) / 3_600_000;
-    setText(els.age, formatAge(ageH, lang));
+    setText(elAge, formatAge(ageH, lang));
     const view = placeOf();
     const satrec = catalog.satrecFor(selectedId);
     if (view && satrec) {
       const look = lookAt(satrec, date, { latDeg: view.lat, lonDeg: view.lon, heightKm: view.heightKm });
       if (look) {
-        const mask = Number(els.minEl.value);
+        const mask = Number(elMinEl.value);
         const above = look.elDeg >= mask;
-        setText(els.look, `${above ? tr('inView') : tr('below')} · ${tr('elevation')} ${formatNumber(look.elDeg, 1)}° · ${tr('azimuth')} ${formatNumber(look.azDeg, 0)}° · ${tr('range')} ${formatNumber(look.rangeKm, 0)} km · ${tr('ground')} ${formatNumber(look.groundKm, 0)} km`);
-      } else els.look.textContent = tr('decayed');
-    } else els.look.textContent = '';
+        setText(elLook, `${above ? tr('inView') : tr('below')} · ${tr('elevation')} ${formatNumber(look.elDeg, 1)}° · ${tr('azimuth')} ${formatNumber(look.azDeg, 0)}° · ${tr('range')} ${formatNumber(look.rangeKm, 0)} km · ${tr('ground')} ${formatNumber(look.groundKm, 0)} km`);
+      } else elLook.textContent = tr('decayed');
+    } else elLook.textContent = '';
   };
 
   const updateTracks = (date: Date) => {
@@ -966,9 +972,9 @@ export async function startApp(): Promise<void> {
   const showSuggestions = (items: Suggestion[]) => {
     suggestions = items;
     highlight = 0;
-    els.suggest.replaceChildren();
+    elSuggest.replaceChildren();
     if (!items.length) {
-      els.suggest.hidden = true;
+      elSuggest.hidden = true;
       return;
     }
     items.forEach((item, index) => {
@@ -983,9 +989,9 @@ export async function startApp(): Promise<void> {
       }
       onClick(button, () => chooseSuggestion(item));
       li.append(button);
-      els.suggest.append(li);
+      elSuggest.append(li);
     });
-    els.suggest.hidden = false;
+    elSuggest.hidden = false;
   };
 
   // Searching alone is not a selection. A GPS request or a confirmed choice
@@ -994,16 +1000,16 @@ export async function startApp(): Promise<void> {
   let cityRequest = 0;
   const startSiteChoice = () => {
     ++cityRequest;
-    setText(els.cityNote, '');
+    setText(elCityNote, '');
     return ++gpsRequest;
   };
 
   const chooseSuggestion = (item: Suggestion) => {
     startSiteChoice();
-    els.suggest.hidden = true;
+    elSuggest.hidden = true;
     if (item.kind === 'city') {
       observer = { kind: 'city', city: item.city };
-      els.city.value = item.city.name;
+      elCity.value = item.city.name;
     } else {
       let tz: string | null = null;
       let tzNote = tr('noTz');
@@ -1023,7 +1029,7 @@ export async function startApp(): Promise<void> {
         tz,
         tzNote,
       };
-      els.city.value = item.place.label;
+      elCity.value = item.place.label;
     }
     paintResolved();
     schedulePasses();
@@ -1073,11 +1079,10 @@ export async function startApp(): Promise<void> {
       playing = false;
       followNow = false;
       simMs = peak;
-      trackKey = '';
-      lastHistoryKey = '';
+      clearTrack();
       covered = false;
       ensureSpan();
-      els.viewGlobe.click();
+      elViewGlobe.click();
       earth?.focus(place.lat, place.lon);
       propOne(id, new Date(peak));
       paintList();
@@ -1087,7 +1092,7 @@ export async function startApp(): Promise<void> {
       schedulePasses();
       const stage = must('stage');
       stage.scrollIntoView({ block: 'center' });
-      focusQuiet(els.viewGlobe);
+      focusQuiet(elViewGlobe);
     },
   });
 
@@ -1103,7 +1108,7 @@ export async function startApp(): Promise<void> {
     const local = resolveLocal(readyIndex, trimmed);
     if (local.status === 'unique' && local.chosen) {
       observer = { kind: 'city', city: local.chosen };
-      els.suggest.hidden = true;
+      elSuggest.hidden = true;
       startSiteChoice();
       paintResolved();
       schedulePasses();
@@ -1111,13 +1116,13 @@ export async function startApp(): Promise<void> {
     }
     if (local.status === 'ambiguous') {
       showSuggestions(local.options.map((city) => ({ kind: 'city', city })));
-      setText(els.cityNote, tr('ambiguous'));
+      setText(elCityNote, tr('ambiguous'));
       return;
     }
     const localSuggestions = suggestCities(readyIndex, trimmed, 6);
     if (localSuggestions.length === 1) {
       observer = { kind: 'city', city: localSuggestions[0] };
-      els.suggest.hidden = true;
+      elSuggest.hidden = true;
       startSiteChoice();
       paintResolved();
       schedulePasses();
@@ -1125,17 +1130,17 @@ export async function startApp(): Promise<void> {
     }
     if (localSuggestions.length > 1) {
       showSuggestions(localSuggestions.map((city) => ({ kind: 'city', city })));
-      setText(els.cityNote, tr('chooseList'));
+      setText(elCityNote, tr('chooseList'));
       return;
     }
     try {
       const places = await searchNominatim(trimmed);
       if (request !== cityRequest) return;
       if (!places.length) {
-        els.cityNote.textContent = observer
+        elCityNote.textContent = observer
           ? `${tr('unresolved')} ${tr('keptPrevious')}`
           : `${tr('unresolved')} ${tr('onlineEmpty')}`;
-        els.suggest.hidden = true;
+        elSuggest.hidden = true;
         return;
       }
       if (places.length === 1) {
@@ -1143,10 +1148,10 @@ export async function startApp(): Promise<void> {
         return;
       }
       showSuggestions(places.map((place) => ({ kind: 'osm', place })));
-      setText(els.cityNote, tr('ambiguous'));
+      setText(elCityNote, tr('ambiguous'));
     } catch (error) {
       if (request !== cityRequest) return;
-      setText(els.cityNote, `${tr('onlineFail')}: ${error instanceof Error ? error.message : 'error'}. ${tr('unresolved')}`);
+      setText(elCityNote, `${tr('onlineFail')}: ${errMsg(error)}. ${tr('unresolved')}`);
     }
   };
 
@@ -1160,8 +1165,8 @@ export async function startApp(): Promise<void> {
     };
   };
 
-  els.listScroll.addEventListener('scroll', () => paintList());
-  onClick(els.listRows, (event) => {
+  on(elListScroll, 'scroll', () => paintList());
+  onClick(elListRows, (event) => {
     const star = (event.target as HTMLElement).closest<HTMLElement>('[data-star]');
     if (star?.dataset.star) {
       watchlist = toggleWatchlist(watchlist, Number(star.dataset.star));
@@ -1172,16 +1177,15 @@ export async function startApp(): Promise<void> {
     const row = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-norad]');
     if (!row?.dataset.norad) return;
     selectedId = Number(row.dataset.norad);
-    trackKey = '';
-    lastHistoryKey = '';
+    clearTrack();
     paintList();
     ensureSatcat();
     schedulePasses();
   });
-  els.search.addEventListener('input', () => paintList());
-  onChange(els.watchOnly, () => paintList());
-  onChange(els.sortBy, () => paintList());
-  onChange(els.regime, () => paintList());
+  on(elSearch, 'input', () => paintList());
+  onChange(elWatchOnly, () => paintList());
+  onChange(elSortBy, () => paintList());
+  onChange(elRegime, () => paintList());
   const exportCsv = async (
     statusEl: HTMLElement,
     build: (csv: Awaited<ReturnType<typeof loadCsvModule>>) => [string, string],
@@ -1194,7 +1198,7 @@ export async function startApp(): Promise<void> {
       showMsg(statusEl, () => moduleFail('exportCsv'));
     }
   };
-  onClick(els.catalogCsv, () => void exportCsv(els.layerNote, (m) => [m.catalogToCsv(currentFiltered()), 'orbit-watch-catalog.csv']));
+  onClick(elCatalogCsv, () => void exportCsv(elLayerNote, (m) => [m.catalogToCsv(currentFiltered()), 'orbit-watch-catalog.csv']));
   let lastIp: IpLocation | null | undefined;
   let ipPending: Promise<void> | null = null;
   const paintIp = (): Promise<void> => {
@@ -1206,23 +1210,23 @@ export async function startApp(): Promise<void> {
         if (disposed) return;
         lastIp = loc;
         if (!loc) {
-          setText(els.ipInfo, tr('ipFailed'));
+          setText(elIpInfo, tr('ipFailed'));
           return;
         }
         const place = [loc.city, loc.region, loc.country].filter(Boolean).join(', ');
-        setText(els.ipInfo, `${loc.ip} · ${place} · ${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}`);
-        els.ipInfo.title = tr('ipInfoTip');
+        setText(elIpInfo, `${loc.ip} · ${place} · ${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}`);
+        elIpInfo.title = tr('ipInfoTip');
       })
       .finally(() => {
         ipPending = null;
       });
     return ipPending;
   };
-  onClick(els.ipInfo, () => {
+  onClick(elIpInfo, () => {
     if (lastIp) {
-      els.coordLat.value = lastIp.lat.toFixed(4);
-      els.coordLon.value = lastIp.lon.toFixed(4);
-      els.coordGo.click();
+      elCoordLat.value = lastIp.lat.toFixed(4);
+      elCoordLon.value = lastIp.lon.toFixed(4);
+      elCoordGo.click();
     }
     void paintIp();
   });
@@ -1242,7 +1246,7 @@ export async function startApp(): Promise<void> {
       clockDateKey = dateKey;
       clockDateText = clockDateFmt.format(now);
     }
-    setText(els.wallClock, formatClockLine(now, clockDateText));
+    setText(elWallClock, formatClockLine(now, clockDateText));
   };
   paintClock();
   const clockTimer = window.setInterval(paintClock, 1000);
@@ -1263,8 +1267,8 @@ export async function startApp(): Promise<void> {
       if (last?.Kp == null || !Number.isFinite(kp) || kp < 0 || kp > 9) throw Error('Invalid Kp');
       // NOAA geomagnetic storm levels. Keep the combined G3+ display.
       const level = kp >= 7 ? 'G3+ storm' : kp >= 6 ? 'G2 storm' : kp >= 5 ? 'G1 storm' : kp >= 4 ? 'active' : 'quiet';
-      setText(els.kpInfo, `Kp ${kp.toFixed(1)} · ${level}`);
-    } catch { els.kpInfo.textContent = 'Kp —'; }
+      setText(elKpInfo, `Kp ${kp.toFixed(1)} · ${level}`);
+    } catch { elKpInfo.textContent = 'Kp —'; }
   };
   void loadKp();
   const kpTimer = window.setInterval(() => void loadKp(), 30 * 60 * 1000);
@@ -1455,11 +1459,11 @@ export async function startApp(): Promise<void> {
   };
   const feedList = Object.values(pointLayers);
   const syncFeeds = () => feedList.forEach(feed => { if (feed.on) feed.sync(); });
-  must('globe').addEventListener('webglcontextlost', () => { contextLost = true; syncFeeds(); });
-  must('globe').addEventListener('webglcontextrestored', () => { contextLost = false; syncFeeds(); });
+  on(must('globe'), 'webglcontextlost', () => { contextLost = true; syncFeeds(); });
+  on(must('globe'), 'webglcontextrestored', () => { contextLost = false; syncFeeds(); });
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const applyRotation = (on: boolean) => {
-    els.autoRotate.checked = on;
+    elAutoRotate.checked = on;
     earth?.setAutoRotate(on);
   };
   const sceneToggles = createTogglePrefs([
@@ -1477,11 +1481,11 @@ export async function startApp(): Promise<void> {
   const savedRotation = readStorage('orbit-watch-rotate') === 'on';
   applyRotation(savedRotation && !reducedMotion.matches);
   // Only an explicit choice can start motion again or change the saved preference.
-  reducedMotion.addEventListener('change', ({ matches }) => {
+  on(reducedMotion, 'change', ({ matches }) => {
     if (matches) applyRotation(false);
   });
-  onChange(els.autoRotate, () => {
-    const on = els.autoRotate.checked;
+  onChange(elAutoRotate, () => {
+    const on = elAutoRotate.checked;
     applyRotation(on);
     writeStorage('orbit-watch-rotate', on ? 'on' : 'off');
   });
@@ -1512,11 +1516,11 @@ export async function startApp(): Promise<void> {
   syncLayers();
   const applyQuality = () => {
     earth?.setQuality(highQuality);
-    setText(els.qualityToggle, highQuality ? '4K ✓' : '4K');
-    syncToggleState(els.qualityToggle, highQuality, 'ok');
+    setText(elQualityToggle, highQuality ? '4K ✓' : '4K');
+    syncToggleState(elQualityToggle, highQuality, 'ok');
     writeStorage('orbit-watch-quality', highQuality ? '4k' : 'auto');
   };
-  onClick(els.qualityToggle, () => {
+  onClick(elQualityToggle, () => {
     highQuality = !highQuality;
     applyQuality();
   });
@@ -1524,13 +1528,13 @@ export async function startApp(): Promise<void> {
     highQuality = true;
     applyQuality();
   }
-  onClick(els.themeToggle, () => {
+  onClick(elThemeToggle, () => {
     theme = theme === 'glass' ? 'solid' : 'glass';
     applyTheme();
     savePrefs();
   });
   applyTheme();
-  onClick(els.prefsExport, () => {
+  onClick(elPrefsExport, () => {
     const coords = observer?.kind === 'coords'
       ? { lat: observer.lat, lon: observer.lon, heightM: observer.heightM }
       : null;
@@ -1538,39 +1542,39 @@ export async function startApp(): Promise<void> {
       .then(({ serializePrefs }) => {
         triggerBlobDownload(
           new Blob(
-            [serializePrefs({ watchlist, pinned, coords, visibleOnly: els.visibleOnly.checked, theme })],
+            [serializePrefs({ watchlist, pinned, coords, visibleOnly: elVisibleOnly.checked, theme })],
             { type: 'application/json;charset=utf-8' },
           ),
           'orbit-watch-settings.json',
         );
       })
       .catch(() => {
-        showMsg(els.listMeta, () => moduleFail('prefsExport'));
+        showMsg(elListMeta, () => moduleFail('prefsExport'));
       });
   });
   let prefsImportToken = 0;
-  onClick(els.prefsImport, () => els.prefsFile.click());
-  onChange(els.prefsFile, () => {
-    const file = els.prefsFile.files?.[0];
-    els.prefsFile.value = '';
+  onClick(elPrefsImport, () => elPrefsFile.click());
+  onChange(elPrefsFile, () => {
+    const file = elPrefsFile.files?.[0];
+    elPrefsFile.value = '';
     if (!file) return;
     const token = ++prefsImportToken;
     void Promise.all([file.text(), loadPrefsIoModule()]).then(([text, { parsePrefs, formatPrefsError }]) => {
       if (token !== prefsImportToken) return;
       const prefs = parsePrefs(text, reason => {
-        setText(els.listMeta, formatPrefsError(reason, lang));
+        setText(elListMeta, formatPrefsError(reason, lang));
       });
       if (!prefs) return;
       watchlist = prefs.watchlist;
       pinned = prefs.pinned;
-      els.visibleOnly.checked = prefs.visibleOnly;
+      elVisibleOnly.checked = prefs.visibleOnly;
       theme = prefs.theme;
       applyTheme();
       if (prefs.coords) {
         startSiteChoice();
-        els.coordLat.value = String(prefs.coords.lat);
-        els.coordLon.value = String(prefs.coords.lon);
-        els.coordH.value = String(prefs.coords.heightM);
+        elCoordLat.value = String(prefs.coords.lat);
+        elCoordLon.value = String(prefs.coords.lon);
+        elCoordH.value = String(prefs.coords.heightM);
         observer = { kind: 'coords', lat: prefs.coords.lat, lon: prefs.coords.lon, heightM: prefs.coords.heightM, tz: null, tzNote: '' };
       }
       savePrefs();
@@ -1580,91 +1584,91 @@ export async function startApp(): Promise<void> {
     }, () => {
       if (token !== prefsImportToken) return;
       void loadPrefsIoModule().then(({ formatPrefsError }) => {
-        if (token === prefsImportToken) setText(els.listMeta, formatPrefsError('read', lang));
+        if (token === prefsImportToken) setText(elListMeta, formatPrefsError('read', lang));
       }, () => {});
     });
   });
-  for (const input of [els.altMin, els.altMax, els.incMin, els.incMax]) {
-    input.addEventListener('input', () => paintList());
+  for (const input of [elAltMin, elAltMax, elIncMin, elIncMax]) {
+    on(input, 'input', () => paintList());
   }
-  onClick(els.searchRemote, async () => {
-    const query = els.search.value.trim();
+  onClick(elSearchRemote, async () => {
+    const query = elSearch.value.trim();
     if (!query) return;
-    setText(els.loadNote, tr('loadingGroup'));
+    setText(elLoadNote, tr('loadingGroup'));
     try {
       const count = await catalog.searchRemote(query);
-      setText(els.loadNote, count ? '' : tr('remoteEmpty'));
+      setText(elLoadNote, count ? '' : tr('remoteEmpty'));
       if (/^\d+$/.test(query) && catalog.byId.has(Number(query)) && selectedId !== Number(query)) {
         selectedId = Number(query);
         paintList();
         schedulePasses();
       }
     } catch (error) {
-      setText(els.loadNote, `${tr('remoteFail')}: ${error instanceof Error ? error.message : 'error'}`);
+      setText(elLoadNote, `${tr('remoteFail')}: ${errMsg(error)}`);
     }
   });
-  onClick(els.refresh, () => {
+  onClick(elRefresh, () => {
     void catalog.refresh();
   });
-  onChange(els.addGroup, async () => {
-    const group = els.addGroup.value;
-    els.addGroup.value = '';
+  onChange(elAddGroup, async () => {
+    const group = elAddGroup.value;
+    elAddGroup.value = '';
     if (!group) return;
-    if (group === 'starlink' || group === 'active') setText(els.loadNote, tr('batching'));
-    else els.loadNote.textContent = tr('loadingGroup');
+    if (group === 'starlink' || group === 'active') setText(elLoadNote, tr('batching'));
+    else setText(elLoadNote, tr('loadingGroup'));
     try {
       await catalog.addGroup(group);
-      setText(els.loadNote, group === 'starlink' || group === 'active' ? tr('batching') : '');
+      setText(elLoadNote, group === 'starlink' || group === 'active' ? tr('batching') : '');
     } catch (error) {
-      setText(els.loadNote, `${tr('groupFail')}: ${error instanceof Error ? error.message : 'error'}`);
+      setText(elLoadNote, `${tr('groupFail')}: ${errMsg(error)}`);
     }
   });
-  onClick(els.focusSat, () => {
+  onClick(elFocusSat, () => {
     const state = states.get(selectedId);
     if (state) earth?.focus(state.latDeg, state.lonDeg);
     paintLunar();
   });
-  onClick(els.focusCity, () => {
+  onClick(elFocusCity, () => {
     const view = placeOf();
     if (view) earth?.focus(view.lat, view.lon, 1.05);
     paintLunar();
   });
-  els.city.addEventListener('input', () => {
+  on(elCity, 'input', () => {
     if (!cityIndex) {
-      const typed = els.city.value;
+      const typed = elCity.value;
       void ensureCities().then((loaded) => {
-        if (loaded && els.city.value === typed && typed.trim()) {
+        if (loaded && elCity.value === typed && typed.trim()) {
           showSuggestions(suggestCities(loaded, typed, 8).map((city) => ({ kind: 'city', city })));
         }
       });
       return;
     }
-    showSuggestions(suggestCities(cityIndex, els.city.value, 8).map((city) => ({ kind: 'city', city })));
+    showSuggestions(suggestCities(cityIndex, elCity.value, 8).map((city) => ({ kind: 'city', city })));
   });
-  els.city.addEventListener('focus', () => { void ensureCities(); }, { once: true });
+  on(elCity, 'focus', () => { void ensureCities(); }, { once: true });
   document.getElementById('tonight-open')?.addEventListener('click', () => { void ensureCities(); });
-  els.city.addEventListener('keydown', (event) => {
+  on(elCity, 'keydown', (event) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       if (!suggestions.length) return;
       highlight = (highlight + (event.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length;
-      [...els.suggest.querySelectorAll('button')].forEach((button, index) => button.classList.toggle('active', index === highlight));
+      [...elSuggest.querySelectorAll('button')].forEach((button, index) => button.classList.toggle('active', index === highlight));
       return;
     }
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (!els.suggest.hidden && suggestions[highlight]) chooseSuggestion(suggestions[highlight]);
-      else void commitCity(els.city.value);
+      if (!elSuggest.hidden && suggestions[highlight]) chooseSuggestion(suggestions[highlight]);
+      else void commitCity(elCity.value);
     }
-    if (event.key === 'Escape') els.suggest.hidden = true;
+    if (event.key === 'Escape') elSuggest.hidden = true;
   });
-  onClick(els.cityGo, () => {
-    void commitCity(els.city.value);
+  onClick(elCityGo, () => {
+    void commitCity(elCity.value);
   });
   document.querySelectorAll<HTMLButtonElement>('[data-city]').forEach((button) => {
     onClick(button, () => {
       const name = button.dataset.city ?? '';
-      els.city.value = name;
+      elCity.value = name;
       void commitCity(name);
     });
   });
@@ -1687,7 +1691,7 @@ export async function startApp(): Promise<void> {
         `orbit-watch-passes-${entry.noradId}.ics`,
       );
     } catch {
-      showMsg(els.passMeta, () => moduleFail('exportIcs'));
+      showMsg(elPassMeta, () => moduleFail('exportIcs'));
     }
   });
   onClick(remindPass, async () => {
@@ -1697,23 +1701,23 @@ export async function startApp(): Promise<void> {
     const rise = shown(result.forecast).find(pass => pass.riseMs != null && pass.riseMs > now);
     const noRise = tr('remindNoPass');
     if (!rise || rise.riseMs == null) {
-      setText(els.passMeta, noRise);
+      setText(elPassMeta, noRise);
       return;
     }
     if (!('Notification' in window)) {
-      setText(els.passMeta, tr('remindUnsupported'));
+      setText(elPassMeta, tr('remindUnsupported'));
       return;
     }
     const request = ++reminderRequest;
     const permission = await Notification.requestPermission().catch(() => 'denied');
     if (request !== reminderRequest || result !== currentPrediction()) return;
     if (permission !== 'granted') {
-      setText(els.passMeta, tr('remindDenied'));
+      setText(elPassMeta, tr('remindDenied'));
       return;
     }
     const delay = reminderDelayMs([rise], Date.now());
     if (delay == null) {
-      setText(els.passMeta, noRise);
+      setText(elPassMeta, noRise);
       return;
     }
     if (remindTimer != null) window.clearTimeout(remindTimer);
@@ -1724,12 +1728,12 @@ export async function startApp(): Promise<void> {
         body: tr('remindBody'),
       });
     }, Math.min(delay, 2_147_000_000));
-    setText(els.passMeta, tr('remindSet').replace('{time}', formatUtc(riseMs)));
+    setText(elPassMeta, tr('remindSet').replace('{time}', formatUtc(riseMs)));
   });
-  onChange(els.visibleOnly, () => { cancelReminder(); savePrefs(); paintPasses(); });
-  const passInputs = [els.modeSky, els.modeRegion, els.minEl, els.radius, els.window];
+  onChange(elVisibleOnly, () => { cancelReminder(); savePrefs(); paintPasses(); });
+  const passInputs = [elModeSky, elModeRegion, elMinEl, elRadius, elWindow];
   for (const input of passInputs) {
-    input.addEventListener('input', () => {
+    on(input, 'input', () => {
       paintChrome();
       paintResolved();
       schedulePasses();
@@ -1738,19 +1742,19 @@ export async function startApp(): Promise<void> {
   onClick(must<HTMLButtonElement>('geo-go'), () => {
     const request = startSiteChoice();
     const failed = () => {
-      if (request === gpsRequest) setText(els.cityNote, tr('locationFailed'));
+      if (request === gpsRequest) setText(elCityNote, tr('locationFailed'));
     };
     if (!navigator.geolocation) return failed();
-    setText(els.cityNote, tr('locating'));
+    setText(elCityNote, tr('locating'));
     const located = ({ coords }: GeolocationPosition) => {
       if (request !== gpsRequest) return;
       const { latitude, longitude, altitude } = coords;
       // Check the original fix before rounding or touching any of the fields.
       if (!Number.isFinite(latitude) || Math.abs(latitude) > 90
         || !Number.isFinite(longitude) || Math.abs(longitude) > 180) return failed();
-      els.coordLat.value = latitude.toFixed(4);
-      els.coordLon.value = longitude.toFixed(4);
-      els.coordH.value = String(Number.isFinite(altitude) ? altitude : 0);
+      elCoordLat.value = latitude.toFixed(4);
+      elCoordLon.value = longitude.toFixed(4);
+      elCoordH.value = String(Number.isFinite(altitude) ? altitude : 0);
       applyCoordinates('gps');
     };
     try {
@@ -1759,34 +1763,34 @@ export async function startApp(): Promise<void> {
       failed();
     }
   });
-  const coordFields = [els.coordLat, els.coordLon];
+  const coordFields = [elCoordLat, elCoordLon];
   const validateCoordinates = () => {
     // The spinner step is a convenience, not a precision limit.
     const badKeys = invalidCoordKeys(coordFields.map((field) => ({
-      key: field === els.coordLat ? 'invalidLat' : 'invalidLon',
+      key: field === elCoordLat ? 'invalidLat' : 'invalidLon',
       rawValue: field.value,
       valueAsNumber: field.valueAsNumber,
       outOfRange: field.validity.rangeUnderflow || field.validity.rangeOverflow,
     })));
     const invalid = coordFields.filter((field) =>
-      badKeys.includes(field === els.coordLat ? 'invalidLat' : 'invalidLon'),
+      badKeys.includes(field === elCoordLat ? 'invalidLat' : 'invalidLon'),
     );
     for (const field of coordFields) {
       if (invalid.includes(field)) {
         field.setAttribute('aria-invalid', 'true');
-        field.setAttribute('aria-describedby', els.coordError.id);
+        field.setAttribute('aria-describedby', elCoordError.id);
       } else {
         field.removeAttribute('aria-invalid');
         field.removeAttribute('aria-describedby');
       }
     }
     const message = badKeys.map((key) => tr(key)).join(' ');
-    if (els.coordError.textContent !== message) setText(els.coordError, message);
+    if (elCoordError.textContent !== message) setText(elCoordError, message);
     return invalid[0];
   };
   for (const field of coordFields) {
-    field.addEventListener('input', () => {
-      if (els.coordError.textContent) validateCoordinates();
+    on(field, 'input', () => {
+      if (elCoordError.textContent) validateCoordinates();
     });
   }
   const applyCoordinates = (source: 'manual' | 'gps') => {
@@ -1796,29 +1800,29 @@ export async function startApp(): Promise<void> {
       return;
     }
     if (source === 'manual') startSiteChoice();
-    const lat = els.coordLat.valueAsNumber;
-    const lon = els.coordLon.valueAsNumber;
-    const heightM = Number(els.coordH.value);
+    const lat = elCoordLat.valueAsNumber;
+    const lon = elCoordLon.valueAsNumber;
+    const heightM = Number(elCoordH.value);
     const zone = timezoneFor(lat, lon);
     observer = { kind: 'coords', lat, lon, heightM: Number.isFinite(heightM) ? heightM : 0, ...zone };
     savePrefs();
-    setText(els.cityNote, '');
+    setText(elCityNote, '');
     paintResolved();
     schedulePasses();
   };
-  onClick(els.coordGo, () => applyCoordinates('manual'));
-  onClick(els.play, () => {
+  onClick(elCoordGo, () => applyCoordinates('manual'));
+  onClick(elPlay, () => {
     playing = !playing;
     if (!playing) schedulePasses();
-    speed = Number(els.speed.value) || 60;
+    speed = Number(elSpeed.value) || 60;
     if (playing && speed !== 1) followNow = false;
     paintChrome();
   });
-  onChange(els.speed, () => {
-    speed = Number(els.speed.value) || 1;
+  onChange(elSpeed, () => {
+    speed = Number(elSpeed.value) || 1;
     if (playing && speed !== 1) followNow = false;
   });
-  onClick(els.now, () => {
+  onClick(elNow, () => {
     playing = false;
     followNow = true;
     simMs = Date.now();
@@ -1837,7 +1841,7 @@ export async function startApp(): Promise<void> {
       schedulePasses();
     });
   });
-  els.scrub.addEventListener('pointerdown', () => {
+  on(elScrub, 'pointerdown', () => {
     scrubbing = true;
     playing = false;
     followNow = false;
@@ -1848,12 +1852,12 @@ export async function startApp(): Promise<void> {
     scrubbing = false;
     schedulePasses();
   };
-  window.addEventListener('pointerup', finishScrub, { signal: lifeSignal });
-  window.addEventListener('pointercancel', finishScrub, { signal: lifeSignal });
-  els.scrub.addEventListener('input', () => {
+  on(window, 'pointerup', finishScrub, { signal: lifeSignal });
+  on(window, 'pointercancel', finishScrub, { signal: lifeSignal });
+  on(elScrub, 'input', () => {
     playing = false;
     followNow = false;
-    simMs = centerMs - spanMs + (Number(els.scrub.value) / 10000) * 2 * spanMs;
+    simMs = centerMs - spanMs + (Number(elScrub.value) / 10000) * 2 * spanMs;
     paintChrome();
     schedulePasses();
   });
@@ -1870,13 +1874,13 @@ export async function startApp(): Promise<void> {
     }
   };
   placeDisplay();
-  wide.addEventListener('change', placeDisplay, { signal: lifeSignal });
+  on(wide, 'change', placeDisplay, { signal: lifeSignal });
   const dismiss = (event: Event) => {
     if (more.open && !more.contains(event.target as Node)) more.open = false;
   };
-  document.addEventListener('pointerdown', dismiss, { signal: lifeSignal });
-  document.addEventListener('focusin', dismiss, { signal: lifeSignal });
-  more.addEventListener('keydown', event => {
+  on(document, 'pointerdown', dismiss, { signal: lifeSignal });
+  on(document, 'focusin', dismiss, { signal: lifeSignal });
+  on(more, 'keydown', event => {
     if (event.key === 'Escape' && more.open) {
       event.preventDefault();
       more.open = false;
@@ -1884,7 +1888,7 @@ export async function startApp(): Promise<void> {
     }
   });
 
-  onClick(els.fullscreen, async () => {
+  onClick(elFullscreen, async () => {
     const root = document.getElementById('app');
     if (!root) return;
     try {
@@ -1895,15 +1899,60 @@ export async function startApp(): Promise<void> {
     }
     paintChrome();
   });
-  document.addEventListener('fullscreenchange', () => paintChrome(), { signal: lifeSignal });
-  els.lang.value = lang;
-  const repaintLanguage = () => {
+  on(document, 'fullscreenchange', () => paintChrome(), { signal: lifeSignal });
+  elLang.value = lang;
+  let localeToken = 0;
+  let localeLoadingLang: Lang | null = null;
+  const localeNotice = mk('div');
+  localeNotice.id = 'app-locale-notice';
+  localeNotice.className = 'locale-notice';
+  localeNotice.hidden = true;
+  const localeNoticeText = mk('span');
+  localeNoticeText.setAttribute('role', 'status');
+  const localeRetryBtn = mk('button');
+  localeRetryBtn.type = 'button';
+  localeRetryBtn.className = 'ghost';
+  const setRetryBusy = (b: boolean) => localeRetryBtn.setAttribute('aria-disabled', String(b));
+  setRetryBusy(false);
+  localeNotice.append(localeNoticeText, localeRetryBtn);
+  document.body.append(localeNotice);
+  const paintLocaleNotice = () => {
+    if (isLanguageLoaded(lang) || !languageFailed(lang)) {
+      localeNotice.hidden = true;
+      return;
+    }
+    const msg = localeFallbackNotice(lang);
+    setText(localeNoticeText, msg.text);
+    setText(localeRetryBtn, msg.retry);
+    localeNotice.hidden = false;
+  };
+  let chartsLangMod: typeof import('./charts') | null = null;
+  let chartLocaleToken = 0;
+  let lastHistoryArgs: { ordered: TleSet[]; legacy: Pick<typeof import('../orbit/legacy'), 'downsampleSets' | 'summarizeLegacySets'> } | null = null;
+  const repaintActiveCharts = () => {
+    if (trackOn) drawTrackMap();
+    if (currentPrediction()) paintPasses();
+    if (pinned.length) paintCompare();
+    repaintScreenChart?.();
+    if (lastHistoryArgs && !elHistoryChart.hidden) drawHistoryChart(lastHistoryArgs.ordered, lastHistoryArgs.legacy);
+  };
+  const syncChartsLang = (mod: typeof import('./charts'), retry = false) => {
+    chartsLangMod = mod;
+    const target = lang;
+    if (mod.isChartLanguageLoaded(target)) return;
+    if (!retry && mod.chartLanguageFailed(target)) return;
+    const token = ++chartLocaleToken;
+    void mod.ensureChartLanguage(target, { retry }).then((ok) => {
+      if (ok && token === chartLocaleToken && !disposed && lang === target) repaintActiveCharts();
+    });
+  };
+  const repaintLanguage = (retryCharts = false) => {
     applyLanguage(lang);
-    if (els.coordError.textContent) validateCoordinates();
+    if (elCoordError.textContent) validateCoordinates();
     applyTheme();
     paintClock();
-    if (lastIp === null) setText(els.ipInfo, tr('ipFailed'));
-    else if (lastIp) els.ipInfo.title = tr('ipInfoTip');
+    if (lastIp === null) setText(elIpInfo, tr('ipFailed'));
+    else if (lastIp) elIpInfo.title = tr('ipInfoTip');
     paintRadar();
     feedList.forEach(feed => feed.paint());
     modelViewer.translate();
@@ -1912,10 +1961,13 @@ export async function startApp(): Promise<void> {
     tonight.localize();
     paintLunar();
     if (activeStationId !== null) paintStationDetail(activeStationId);
-    else els.stationTitle.textContent = tr('stations');
+    else setText(elStationTitle, tr('stations'));
     renderConsole();
     if (!pinned.length) paintCompare();
     if (satcatFailed || formatSatcatStatusFn) paintLibrary();
+    if (trackOn) drawTrackMap();
+    if (lastHistoryArgs && !elHistoryChart.hidden) drawHistoryChart(lastHistoryArgs.ordered, lastHistoryArgs.legacy);
+    if (chartsLangMod) syncChartsLang(chartsLangMod, retryCharts);
     repaintScreen?.();
     repaintScreenChart?.();
     repaintPlan?.();
@@ -1930,28 +1982,45 @@ export async function startApp(): Promise<void> {
     paintPasses();
     paintList();
   };
-  if (!isLanguageLoaded(lang)) {
-    const bootLang = lang;
-    void ensureLanguage(bootLang).then((ok) => {
-      if (ok && lang === bootLang) repaintLanguage();
-    });
-  }
-  onChange(els.lang, async () => {
-    const nextLang = els.lang.value as Lang;
-    lang = nextLang;
-    if (!isLanguageLoaded(nextLang)) {
-      await ensureLanguage(nextLang);
-      if (lang !== nextLang) return;
+  const syncAppLocale = (retry = false) => {
+    const target = lang;
+    if (isLanguageLoaded(target)) {
+      localeToken += 1;
+      localeLoadingLang = null;
+      setRetryBusy(false);
+      paintLocaleNotice();
+      return;
     }
-    repaintLanguage();
+    paintLocaleNotice();
+    if (!retry && (languageFailed(target) || localeLoadingLang === target)) return;
+    const token = ++localeToken;
+    localeLoadingLang = target;
+    setRetryBusy(true);
+    void ensureLanguage(target, { retry }).then((ok) => {
+      if (token !== localeToken) return;
+      localeLoadingLang = null;
+      setRetryBusy(false);
+      if (lang !== target || disposed) return;
+      paintLocaleNotice();
+      if (ok) repaintLanguage(retry);
+    });
+  };
+  onClick(localeRetryBtn, () => {
+    if (localeRetryBtn.getAttribute('aria-disabled') === 'true') return;
+    syncAppLocale(true);
   });
-  window.addEventListener('hashchange', () => {
+  if (!isLanguageLoaded(lang)) syncAppLocale();
+  onChange(elLang, () => {
+    lang = elLang.value as Lang;
+    repaintLanguage();
+    syncAppLocale();
+  });
+  on(window, 'hashchange', () => {
     const state = parseUrlState(window.location.hash);
     const previousId = selectedId;
     if (state.satId && state.satId !== selectedId) {
       selectedId = state.satId;
-      trackKey = '';
-      lastHistoryKey = '';
+      clearTrack();
       paintList();
       ensureSatcat();
     }
@@ -2106,7 +2175,7 @@ export async function startApp(): Promise<void> {
     if (!earth) return;
     if (mode !== 'globe') {
       mapOn = trackOn = densityOn = false;
-      els.distro.hidden = true;
+      elDistro.hidden = true;
       updateLunar(new Date(simMs), mode !== 'moon', true);
     }
     dockLunarPanel(mode !== 'globe' && !mapOn);
@@ -2150,7 +2219,7 @@ export async function startApp(): Promise<void> {
     time: () => simMs,
     step: stepLunarDay,
     jump: setAtlasTime,
-    now: () => els.now.click(),
+    now: () => elNow.click(),
     earthMoon: () => showLunar('pair'),
   });
   if (urlState.solarBody) solarViewer.show(urlState.solarBody);
@@ -2166,21 +2235,21 @@ export async function startApp(): Promise<void> {
     else if (wasOpen && helpOverlay.hidden) focusQuiet(helpBtn);
   };
   const closeConsole = () => {
-    if (els.consolePanel.hidden) return;
-    els.consolePanel.hidden = true;
-    setExpanded(els.consoleBtn, false);
-    focusQuiet(els.consoleBtn);
+    if (elConsolePanel.hidden) return;
+    elConsolePanel.hidden = true;
+    setExpanded(elConsoleBtn, false);
+    focusQuiet(elConsoleBtn);
   };
   let stationOpener: HTMLElement | null = null;
   let activeStationId: number | null = null;
   const closeStationCard = (restoreFocus = true) => {
-    if (els.stationCard.hidden) return;
-    els.stationCard.hidden = true;
+    if (elStationCard.hidden) return;
+    elStationCard.hidden = true;
     activeStationId = null;
     const opener = stationOpener;
     stationOpener = null;
     if (!restoreFocus) return;
-    const target = resolveFocusTarget(opener, els.stationCard, els.stationsBtn);
+    const target = resolveFocusTarget(opener, elStationCard, elStationsBtn);
     focusQuiet(target);
   };
   onClick(helpBtn, () => toggleHelp());
@@ -2214,9 +2283,9 @@ export async function startApp(): Promise<void> {
   });
 
   const globalHotkeys: Record<string, () => void> = {
-    f: () => els.fullscreen.click(),
-    t: () => els.themeToggle.click(),
-    q: () => els.qualityToggle.click(),
+    f: () => elFullscreen.click(),
+    t: () => elThemeToggle.click(),
+    q: () => elQualityToggle.click(),
     l: () => showLunar('moon'),
     p: () => must<HTMLButtonElement>('snapshot').click(),
     r: () => showLunar('globe'),
@@ -2227,7 +2296,7 @@ export async function startApp(): Promise<void> {
     e: () => toggleLayer('quakes'),
     v: () => toggleLayer('radar'),
   };
-  window.addEventListener('keydown', (event) => {
+  on(window, 'keydown', (event) => {
     const modalOpen = Boolean(document.querySelector('dialog[open]'))
       || modelViewer.isOpen()
       || surfaceImagery.isOpen()
@@ -2243,10 +2312,10 @@ export async function startApp(): Promise<void> {
     if (event.key === 'Escape' && !isTextControl) {
       const escapeTarget = resolveEscapePanel({
         helpOpen: !helpOverlay.hidden,
-        consoleOpen: !els.consolePanel.hidden,
+        consoleOpen: !elConsolePanel.hidden,
         modalOpen,
         moreOpen: more.open,
-        stationOpen: !els.stationCard.hidden,
+        stationOpen: !elStationCard.hidden,
         lunarOpen: !lunar.panel.hidden,
       });
       if (escapeTarget === 'help') {
@@ -2286,13 +2355,13 @@ export async function startApp(): Promise<void> {
     if (event.key === ' ' && target?.closest('button, #top-more > summary, a[href]')) return;
     const rotateKey = event.key === 'o' || event.key === 'O';
     if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
-      if (target !== els.autoRotate || !rotateKey) return;
+      if (target !== elAutoRotate || !rotateKey) return;
     }
     if (event.key === ' ') {
       event.preventDefault();
       playing = !playing;
       if (!playing) schedulePasses();
-      speed = Number(els.speed.value) || speed;
+      speed = Number(elSpeed.value) || speed;
       if (playing && speed !== 1) followNow = false;
       paintChrome();
     }
@@ -2300,7 +2369,7 @@ export async function startApp(): Promise<void> {
     const sceneId = SCENE_HOTKEYS[event.key.toLowerCase()];
     if (sceneId) sceneToggles.toggle(sceneId);
     if (rotateKey && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      els.autoRotate.click();
+      elAutoRotate.click();
     }
     if (!event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
       runKeyAction(event.key, layerHotkeys);
@@ -2350,8 +2419,7 @@ export async function startApp(): Promise<void> {
     const id = earth?.pick(event.clientX, event.clientY);
     if (id == null) return;
     selectedId = id;
-    trackKey = '';
-    lastHistoryKey = '';
+    clearTrack();
     paintList();
     ensureSatcat();
     schedulePasses();
@@ -2363,15 +2431,15 @@ export async function startApp(): Promise<void> {
     densityOn = mode === 'density';
     trackOn = mode === 'track';
     gate?.ok();
-    els.distro.hidden = !mapOn;
+    elDistro.hidden = !mapOn;
     if (mapOn) drawMap();
     paintLayers();
     paintLunar();
   };
-  onClick(els.viewGlobe, () => setView('globe'));
-  onClick(els.viewDistro, () => setView('distro', distributionGate));
-  onClick(els.viewDensity, () => setView('density', densityViewGate));
-  onClick(els.viewTrack, () => setView('track', trackMapGate));
+  onClick(elViewGlobe, () => setView('globe'));
+  onClick(elViewDistro, () => setView('distro', distributionGate));
+  onClick(elViewDensity, () => setView('density', densityViewGate));
+  onClick(elViewTrack, () => setView('track', trackMapGate));
   const moduleNodes: Record<ConsoleModule, HTMLElement> = {
     metrics: must<HTMLElement>('module-metrics'),
     passes: must<HTMLElement>('module-passes'),
@@ -2406,7 +2474,7 @@ export async function startApp(): Promise<void> {
       left: tr('consoleLeft'),
       timebar: tr('consoleTimebar'),
     };
-    els.consoleOptions.replaceChildren();
+    elConsoleOptions.replaceChildren();
     for (const key of CONSOLE_MODULES) {
       const label = mk('label');
       const input = mk('input');
@@ -2417,21 +2485,21 @@ export async function startApp(): Promise<void> {
         applyConsole();
       });
       label.append(input, document.createTextNode(names[key]));
-      els.consoleOptions.append(label);
+      elConsoleOptions.append(label);
     }
   };
-  onClick(els.consoleBtn, () => {
-    const nextOpen = els.consolePanel.hidden;
+  onClick(elConsoleBtn, () => {
+    const nextOpen = elConsolePanel.hidden;
     if (nextOpen) {
       renderConsole();
-      els.consolePanel.hidden = false;
-      setExpanded(els.consoleBtn, true);
-      focusQuiet(els.consoleClose);
+      elConsolePanel.hidden = false;
+      setExpanded(elConsoleBtn, true);
+      focusQuiet(elConsoleClose);
     } else {
       closeConsole();
     }
   });
-  onClick(els.consoleClose, closeConsole);
+  onClick(elConsoleClose, closeConsole);
   applyConsole();
   let compareToken = 0;
   let compareFailed = false;
@@ -2440,7 +2508,7 @@ export async function startApp(): Promise<void> {
     if (!rows.length) {
       compareToken += 1;
       compareFailed = false;
-      setText(els.compareBody, tr('compareEmpty'));
+      setText(elCompareBody, tr('compareEmpty'));
       drawCompareChart([]);
       return;
     }
@@ -2452,24 +2520,26 @@ export async function startApp(): Promise<void> {
         if (disposed || token !== compareToken) return;
         compareFailed = false;
         const compared = compareOrbits(rows);
-        setText(els.compareBody, formatCompareReport(compared.rows, compared.pairs));
+        setText(elCompareBody, formatCompareReport(compared.rows, compared.pairs));
         drawCompareChart(compared.rows);
       })
       .catch(() => {
         if (disposed || token !== compareToken) return;
         compareFailed = true;
-        showMsg(els.compareBody, () => moduleFail('compareTitle'));
+        showMsg(elCompareBody, () => moduleFail('compareTitle'));
       });
   };
   const drawCompareChart = (rows: OrbitSnapshot[]) => {
     if (!hasCompareChartData(rows)) {
-      els.compareChart.hidden = true;
-      setText(els.compareLegend, '');
+      elCompareChart.hidden = true;
+      setText(elCompareLegend, '');
       return;
     }
     void loadChartsModule()
-      .then(({ renderCompareChart }) => {
-        if (!disposed) renderCompareChart(els.compareChart, els.compareLegend, rows, lang);
+      .then((mod) => {
+        if (disposed) return;
+        mod.renderCompareChart(elCompareChart, elCompareLegend, rows, lang);
+        syncChartsLang(mod);
       })
       .catch(() => {});
   };
@@ -2485,23 +2555,23 @@ export async function startApp(): Promise<void> {
       triggerFileDownload(`${trimmed}\n`, formatExportFilename(kind, 'txt', selectedId, simMs), 'text/plain;charset=utf-8');
     }).catch(() => {});
   };
-  onClick(els.screenExport, () => downloadText('screening', els.screenList.textContent ?? ''));
+  onClick(elScreenExport, () => downloadText('screening', elScreenList.textContent ?? ''));
   let lastScreenEvents: ApproachEvent[] = [];
   let repaintScreen: (() => void) | null = null;
   let repaintScreenChart: (() => void) | null = null;
-  onClick(els.screenCsv, () => {
+  onClick(elScreenCsv, () => {
     if (!lastScreenEvents.length) return;
-    void exportCsv(els.screenLegend, (m) => [m.screeningToCsv(lastScreenEvents), m.formatExportFilename('screening', 'csv', selectedId)]);
+    void exportCsv(elScreenLegend, (m) => [m.screeningToCsv(lastScreenEvents), m.formatExportFilename('screening', 'csv', selectedId)]);
   });
-  onClick(els.planExport, () => downloadText('plan', els.planBody.textContent ?? ''));
+  onClick(elPlanExport, () => downloadText('plan', elPlanBody.textContent ?? ''));
   let lastPlanRows: ObservationPlan['rows'] = [];
   let repaintPlan: (() => void) | null = null;
-  onClick(els.planCsv, () => {
+  onClick(elPlanCsv, () => {
     if (!lastPlanRows.length) return;
-    void exportCsv(els.planBody, (m) => [m.planToCsv(lastPlanRows), m.formatExportFilename('plan', 'csv', selectedId)]);
+    void exportCsv(elPlanBody, (m) => [m.planToCsv(lastPlanRows), m.formatExportFilename('plan', 'csv', selectedId)]);
   });
-  onClick(els.historyExport, () => downloadText('history', els.historyBody.textContent ?? ''));
-  onClick(els.comparePin, () => {
+  onClick(elHistoryExport, () => downloadText('history', elHistoryBody.textContent ?? ''));
+  onClick(elComparePin, () => {
     if (!selectedId || pinned.includes(selectedId)) {
       paintCompare(true);
       return;
@@ -2511,12 +2581,12 @@ export async function startApp(): Promise<void> {
     trackKey = '';
     paintCompare(true);
   });
-  onClick(els.compareCsv, () => {
+  onClick(elCompareCsv, () => {
     const rows = pinned.map((id) => snapshotOf(id)).filter((row): row is OrbitSnapshot => !!row);
     if (!rows.length) return;
-    void exportCsv(els.compareBody, (m) => [m.compareToCsv(rows), m.formatExportFilename('compare', 'csv')]);
+    void exportCsv(elCompareBody, (m) => [m.compareToCsv(rows), m.formatExportFilename('compare', 'csv')]);
   });
-  onClick(els.compareClear, () => {
+  onClick(elCompareClear, () => {
     pinned = [];
     savePrefs();
     trackKey = '';
@@ -2525,9 +2595,9 @@ export async function startApp(): Promise<void> {
   });
   document.querySelectorAll<HTMLButtonElement>('.screen-preset').forEach((button) => {
     onClick(button, () => {
-      els.screenKm.value = button.dataset.km ?? '50';
-      els.screenHours.value = button.dataset.hours ?? '3';
-      els.screenGo.click();
+      elScreenKm.value = button.dataset.km ?? '50';
+      elScreenHours.value = button.dataset.hours ?? '3';
+      elScreenGo.click();
     });
   });
   const drawScreenChart = async (
@@ -2537,45 +2607,46 @@ export async function startApp(): Promise<void> {
     windowMinutes: number,
     thresholdKm: number,
   ) => {
-    const canvas = els.screenChart;
+    const canvas = elScreenChart;
     const ctx = canvas.getContext('2d');
     const a = catalog.satrecFor(primaryId);
     const b = event ? catalog.satrecFor(event.bId) : null;
     if (!ctx || !event || !a || !b) {
       repaintScreenChart = null;
       canvas.hidden = true;
-      setText(els.screenLegend, '');
+      setText(elScreenLegend, '');
       return;
     }
     let series: { tMs: number; km: number }[];
     try {
-      const [{ separationSeries }, { renderScreenChart }] = await Promise.all([
+      const [{ separationSeries }, chartsMod] = await Promise.all([
         loadScreeningModule(),
         loadChartsModule(),
       ]);
       series = separationSeries(a, b, startMs, windowMinutes);
       repaintScreenChart = () => {
-        if (!disposed) renderScreenChart(canvas, els.screenLegend, event, series, startMs, windowMinutes, thresholdKm, lang);
+        if (!disposed) chartsMod.renderScreenChart(canvas, elScreenLegend, event, series, startMs, windowMinutes, thresholdKm, lang);
       };
       repaintScreenChart();
+      syncChartsLang(chartsMod);
     } catch {
       repaintScreenChart = null;
       canvas.hidden = true;
-      showMsg(els.screenLegend, () => moduleFail('screenTitle'));
+      showMsg(elScreenLegend, () => moduleFail('screenTitle'));
     }
   };
-  onClick(els.screenGo, () => {
+  onClick(elScreenGo, () => {
     const entry = catalog.byId.get(selectedId);
     if (!entry) {
       repaintScreen = repaintScreenChart = null;
-      showMsg(els.screenList, () => tr('noSelectedSat'));
+      showMsg(elScreenList, () => tr('noSelectedSat'));
       return;
     }
-    const thresholdKm = Number(els.screenKm.value) || 50;
-    const hours = Number(els.screenHours.value) || 3;
+    const thresholdKm = Number(elScreenKm.value) || 50;
+    const hours = Number(elScreenHours.value) || 3;
     const pool = catalog.entries.filter((item) => item.group !== 'starlink' && item.noradId !== entry.noradId);
     repaintScreen = repaintScreenChart = null;
-    showMsg(els.screenList, () => tr('screeningBusy'));
+    showMsg(elScreenList, () => tr('screeningBusy'));
     void (async () => {
       const primary = { id: entry.noradId, name: entry.name, omm: entry.omm, epochMs: entry.epochMs };
       const poolObjects = pool.map((item) => ({ id: item.noradId, name: item.name, omm: item.omm, epochMs: item.epochMs }));
@@ -2594,14 +2665,14 @@ export async function startApp(): Promise<void> {
       repaintScreen = () => {
         const formatted = formatScreeningReport({ report: result.report, poolLength: result.poolLength, coarseStepSec, elapsedMs: result.elapsedMs, viaWorker: result.viaWorker, lang, formatUtc, formatNumber });
         lastScreenEvents = result.report.events;
-        els.screenList.replaceChildren();
+        elScreenList.replaceChildren();
         const headDiv = mk('div');
         setText(headDiv, formatted.header);
-        els.screenList.append(headDiv);
+        elScreenList.append(headDiv);
         if (!formatted.rows.length) {
           const empty = mk('div');
           setText(empty, formatted.emptyText);
-          els.screenList.append(empty);
+          elScreenList.append(empty);
         }
         for (const rowData of formatted.rows) {
           const row = mk('button');
@@ -2611,22 +2682,21 @@ export async function startApp(): Promise<void> {
           row.dataset.t = String(rowData.tMs);
           row.title = rowData.title;
           setText(row, rowData.text);
-          els.screenList.append(row, document.createTextNode('\n'));
+          elScreenList.append(row, document.createTextNode('\n'));
         }
       };
       repaintScreen();
       void drawScreenChart(result.report.events[0] ?? null, entry.noradId, simMs, hours * 60, thresholdKm);
     })();
   });
-  onClick(els.screenList, (event) => {
+  onClick(elScreenList, (event) => {
     const row = (event.target as HTMLElement).closest<HTMLButtonElement>('.screen-event');
     if (!row?.dataset.norad) return;
     selectedId = Number(row.dataset.norad);
     simMs = Number(row.dataset.t) || simMs;
     followNow = false;
     playing = false;
-    trackKey = '';
-    lastHistoryKey = '';
+    clearTrack();
     paintList();
     ensureSatcat();
     ensureSpan();
@@ -2637,7 +2707,7 @@ export async function startApp(): Promise<void> {
     const view = placeOf();
     const ids = requestedIds.slice(0, 20);
     repaintPlan = null;
-    showMsg(els.planBody, () => tr('planBusy'));
+    showMsg(elPlanBody, () => tr('planBusy'));
     void (async () => {
       const items = ids.flatMap((id) => {
         const entry = catalog.byId.get(id);
@@ -2654,10 +2724,10 @@ export async function startApp(): Promise<void> {
         observer: view ? { latDeg: view.lat, lonDeg: view.lon, heightKm: view.heightKm } : { latDeg: 0, lonDeg: 0, heightKm: 0 },
         observerLabel: view?.label ?? null,
         startMs: simMs,
-        windowHours: Number(els.window.value) || 24,
-        mode: els.modeRegion.checked ? 'region' as const : 'sky' as const,
-        minElevationDeg: Number(els.minEl.value),
-        radiusKm: Number(els.radius.value),
+        windowHours: Number(elWindow.value) || 24,
+        mode: elModeRegion.checked ? 'region' as const : 'sky' as const,
+        minElevationDeg: Number(elMinEl.value),
+        radiusKm: Number(elRadius.value),
         lang,
       };
       let result: Awaited<ReturnType<ScreeningClient['plan']>>;
@@ -2669,7 +2739,7 @@ export async function startApp(): Promise<void> {
         result = { plan: runPlan(items, options), elapsedMs: performance.now() - started, viaWorker: false };
       }
       const { formatPlanReport } = await loadPlanRunModule();
-      const visibleOnly = els.visibleOnly.checked;
+      const visibleOnly = elVisibleOnly.checked;
       const timeZone = view?.tz ?? null;
       repaintPlan = () => {
         const formatted = formatPlanReport({
@@ -2688,18 +2758,18 @@ export async function startApp(): Promise<void> {
           formatDuration: (sec) => formatDuration(sec, lang),
         });
         lastPlanRows = formatted.visibleRows;
-        setText(els.planBody, formatted.text);
+        setText(elPlanBody, formatted.text);
       };
       repaintPlan();
     })();
   };
-  onClick(els.planGo, () => {
+  onClick(elPlanGo, () => {
     buildPlanFor(pinned.length ? pinned : selectedId ? [selectedId] : []);
   });
-  onClick(els.planWatch, () => {
+  onClick(elPlanWatch, () => {
     if (!watchlist.length) {
       repaintPlan = null;
-      showMsg(els.planBody, () => tr('watchlistEmpty'));
+      showMsg(elPlanBody, () => tr('watchlistEmpty'));
       return;
     }
     buildPlanFor(watchlist);
@@ -2711,20 +2781,24 @@ export async function startApp(): Promise<void> {
     ordered: TleSet[],
     legacy: Pick<typeof import('../orbit/legacy'), 'downsampleSets' | 'summarizeLegacySets'>,
   ) => {
-    const canvas = els.historyChart;
+    const canvas = elHistoryChart;
     if (ordered.length < 2) {
+      lastHistoryArgs = null;
       canvas.hidden = true;
-      setText(els.historyLegend, '');
+      setText(elHistoryLegend, '');
       return;
     }
     const points = legacy.downsampleSets(ordered, 400);
     const summary = legacy.summarizeLegacySets(ordered);
     if (!summary) return;
+    lastHistoryArgs = { ordered, legacy };
     historyChartPoints = points;
     void loadChartsModule()
       .then((chartsMod) => {
         historyChartMod = chartsMod;
-        if (!disposed) historyLegendBase = chartsMod.renderHistoryChart(canvas, els.historyLegend, points, summary, lang);
+        if (disposed) return;
+        historyLegendBase = chartsMod.renderHistoryChart(canvas, elHistoryLegend, points, summary, lang);
+        syncChartsLang(chartsMod);
       })
       .catch(() => {
         canvas.hidden = true;
@@ -2732,18 +2806,18 @@ export async function startApp(): Promise<void> {
   };
   const historyPointAt = (clientX: number): TleSet | null => {
     if (!historyChartPoints.length || !historyChartMod) return null;
-    const rect = els.historyChart.getBoundingClientRect();
-    return historyChartMod.pickHistoryPoint(historyChartPoints, clientX, rect.left, rect.width, els.historyChart.width);
+    const rect = elHistoryChart.getBoundingClientRect();
+    return historyChartMod.pickHistoryPoint(historyChartPoints, clientX, rect.left, rect.width, elHistoryChart.width);
   };
-  els.historyChart.addEventListener('mousemove', (event) => {
+  on(elHistoryChart, 'mousemove', (event) => {
     const set = historyPointAt(event.clientX);
     if (!set || !historyChartMod) return;
-    setText(els.historyLegend, historyChartMod.formatHistoryHover(historyLegendBase, set, lang));
+    setText(elHistoryLegend, historyChartMod.formatHistoryHover(historyLegendBase, set, lang));
   });
-  els.historyChart.addEventListener('mouseleave', () => {
-    setText(els.historyLegend, historyLegendBase);
+  on(elHistoryChart, 'mouseleave', () => {
+    setText(elHistoryLegend, historyLegendBase);
   });
-  onClick(els.historyChart, (event) => {
+  onClick(elHistoryChart, (event) => {
     const set = historyPointAt(event.clientX);
     if (!set) return;
     simMs = set.epochMs;
@@ -2753,32 +2827,31 @@ export async function startApp(): Promise<void> {
     paintChrome();
     schedulePasses();
   });
-  onClick(els.historyCompare, async () => {
+  onClick(elHistoryCompare, async () => {
     const entry = catalog.byId.get(selectedId);
     if (!entry) {
-      showMsg(els.historyBody, () => tr('noSelectedSat'));
+      showMsg(elHistoryBody, () => tr('noSelectedSat'));
       return;
     }
-    showMsg(els.historyBody, () => tr('historyBusy'));
+    showMsg(elHistoryBody, () => tr('historyBusy'));
     let legacy: typeof import('../orbit/legacy');
     try {
       legacy = await loadLegacyModule();
     } catch (error) {
-      els.historyChart.hidden = true;
-      setText(els.historyLegend, '');
-      const detail = error instanceof Error ? error.message : String(error);
-      showMsg(els.historyBody, () => `${moduleFail('historyTitle')}\nError: ${detail}`);
+      elHistoryChart.hidden = true;
+      setText(elHistoryLegend, '');
+      showMsg(elHistoryBody, () => `${moduleFail('historyTitle')}\nError: ${errMsg(error, String(error))}`);
       return;
     }
     const load = await legacy.loadLegacyArchive(entry.noradId);
     if (!load.available || load.sets.length < 2) {
-      els.historyChart.hidden = true;
-      setText(els.historyLegend, '');
-      setText(els.historyBody, [load.note, load.url ?? '', load.error ? `Error: ${load.error}` : ''].filter(Boolean).join('\n'));
+      elHistoryChart.hidden = true;
+      setText(elHistoryLegend, '');
+      setText(elHistoryBody, [load.note, load.url ?? '', load.error ? `Error: ${load.error}` : ''].filter(Boolean).join('\n'));
       return;
     }
     const ordered = [...load.sets].sort((a, b) => a.epochMs - b.epochMs);
-    els.historyBody.textContent = legacy.formatLegacyArchiveReport({
+    elHistoryBody.textContent = legacy.formatLegacyArchiveReport({
       load,
       ordered,
       lang,
@@ -2802,17 +2875,17 @@ export async function startApp(): Promise<void> {
       retrieved: stationLoad.retrieved,
     });
     const formatted = formatStationDetailFieldsFn(detail, formatUtc, lang);
-    els.stationCard.hidden = false;
-    setText(els.stationTitle, formatted.title);
-    els.stationBody.replaceChildren();
+    elStationCard.hidden = false;
+    setText(elStationTitle, formatted.title);
+    elStationBody.replaceChildren();
     for (const [label, value] of formatted.fields) {
       const dt = mk('dt');
       setText(dt, label);
       const dd = mk('dd');
       setText(dd, value);
-      els.stationBody.append(dt, dd);
+      elStationBody.append(dt, dd);
     }
-    setText(els.stationSource, formatted.sourceLine);
+    setText(elStationSource, formatted.sourceLine);
   };
   const showStation = (id: number, opener?: HTMLElement | null) => {
     const station = stationLoad?.stations.find((item) => item.id === id);
@@ -2823,11 +2896,11 @@ export async function startApp(): Promise<void> {
   };
   const paintStationResults = () => {
     if (!stationLoad || !formatStationRowLabelFn) return;
-    const query = els.stationFilter.value.trim().toLowerCase();
+    const query = elStationFilter.value.trim().toLowerCase();
     const rows = stationLoad.stations
       .filter((station) => !query || station.name.toLowerCase().includes(query) || String(station.id) === query)
       .slice(0, 40);
-    els.stationResults.replaceChildren();
+    elStationResults.replaceChildren();
     for (const station of rows) {
       const button = mk('button');
       button.type = 'button';
@@ -2836,14 +2909,14 @@ export async function startApp(): Promise<void> {
         showStation(station.id, button);
         earth?.focus(station.lat, station.lon);
       });
-      els.stationResults.append(button);
+      elStationResults.append(button);
     }
   };
-  onClick(els.stationClose, () => {
+  onClick(elStationClose, () => {
     closeStationCard(true);
   });
-  els.stationFilter.addEventListener('input', () => paintStationResults());
-  onClick(els.starlinkBtn, async () => {
+  on(elStationFilter, 'input', () => paintStationResults());
+  onClick(elStarlinkBtn, async () => {
     const have = catalog.entries.some((entry) => entry.group === 'starlink');
     const action = decideStarlinkClick({
       phase: starlinkPhase,
@@ -2864,7 +2937,7 @@ export async function startApp(): Promise<void> {
         await catalog.addGroup('starlink', {
           onStatus: (status) => {
             starlinkStatusText = formatGroupLoadStatus(status, 'Starlink');
-            setText(els.layerNote, starlinkStatusText);
+            setText(elLayerNote, starlinkStatusText);
           },
         });
         enabled.add('starlink');
@@ -2895,10 +2968,10 @@ export async function startApp(): Promise<void> {
     paintLayers();
     if (enabled.has('starlink')) rebuildStarlink();
   });
-  onClick(els.stationsBtn, async () => {
+  onClick(elStationsBtn, async () => {
     if (!stationLoad) {
       stationsFailed = false;
-      setText(els.layerNote, 'SatNOGS…');
+      setText(elLayerNote, 'SatNOGS…');
       try {
         const stationsMod = await loadStationsModule();
         describeStationFn = stationsMod.describeStation;
@@ -2923,33 +2996,33 @@ export async function startApp(): Promise<void> {
         : null,
     );
     if (stationsOn) {
-      els.stationCard.hidden = false;
+      elStationCard.hidden = false;
       paintStationResults();
-      focusQuiet(els.stationClose);
+      focusQuiet(elStationClose);
     } else {
-      closeStationCard(els.stationCard.contains(document.activeElement));
+      closeStationCard(elStationCard.contains(document.activeElement));
     }
     paintLayers();
     if (mapOn) drawMap();
   });
-  onClick(els.historyPlay, () => {
-    const minutes = Number(els.historyWindow.value) || 90;
+  onClick(elHistoryPlay, () => {
+    const minutes = Number(elHistoryWindow.value) || 90;
     historyEnd = Date.now();
     historyAnchor = historyEnd - minutes * 60_000;
     simMs = historyAnchor;
     followNow = false;
     playing = true;
     speed = 300;
-    els.speed.value = '300';
+    elSpeed.value = '300';
     ensureSpan();
     historyModGate.ok();
-    lastHistoryKey = '';
+    clearTrack(false);
     paintChrome();
     schedulePasses();
   });
-  onChange(els.historyWindow, () => {
+  onChange(elHistoryWindow, () => {
     historyModGate.ok();
-    lastHistoryKey = '';
+    clearTrack(false);
   });
 
   catalog.onChange(() => {
@@ -3063,12 +3136,12 @@ export async function startApp(): Promise<void> {
 
   const paintCountdown = () => {
     if (!observer) {
-      setText(els.countdown, tr('countdownNeedCity'));
+      setText(elCountdown, tr('countdownNeedCity'));
       return;
     }
     const result = currentPrediction();
     if (!result) {
-      setText(els.countdown, tr(pendingPasses ? 'calculating' : 'propagationFailed'));
+      setText(elCountdown, tr(pendingPasses ? 'calculating' : 'propagationFailed'));
       return;
     }
     const facts = elementFacts(result.entry, Date.now(), { pendingLive: catalog.pendingLive });
@@ -3076,20 +3149,20 @@ export async function startApp(): Promise<void> {
     const countdown = nextPassCountdown(result.forecast.passes, simMs);
     const status = mk('small');
     setText(status, `${origin} · epoch ${facts.epochMs == null ? '—' : formatUtc(facts.epochMs)}`);
-    els.countdown.replaceChildren();
+    elCountdown.replaceChildren();
     if (countdown.phase === 'none') {
-      els.countdown.append(document.createTextNode(tr('countdownNone')), status);
+      elCountdown.append(document.createTextNode(tr('countdownNone')), status);
       return;
     }
     if (countdown.targetMs == null) {
-      els.countdown.append(document.createTextNode(tr('countdownOpen')), status);
+      elCountdown.append(document.createTextNode(tr('countdownOpen')), status);
       return;
     }
     const remain = Math.max(0, Math.round((countdown.targetMs - simMs) / 1000));
     const label = countdown.phase === 'upcoming' ? tr('countdownRise') : tr('countdownSet');
     const when = formatInstant(countdown.targetMs, result.view.tz);
     const line = `${label} ${formatDuration(remain, lang)} · ${when.local ?? when.utc}`;
-    els.countdown.append(document.createTextNode(line), status);
+    elCountdown.append(document.createTextNode(line), status);
   };
 
   const field = (name: string, value: string) => {
@@ -3097,14 +3170,14 @@ export async function startApp(): Promise<void> {
     setText(dt, name);
     const dd = mk('dd');
     setText(dd, value);
-    els.libraryBody.append(dt, dd);
+    elLibraryBody.append(dt, dd);
   };
 
   const paintLibrary = () => {
     const entry = catalog.byId.get(selectedId);
-    els.libraryBody.replaceChildren();
+    elLibraryBody.replaceChildren();
     if (!entry) {
-      setText(els.libraryStatus, tr('selectPrompt'));
+      setText(elLibraryStatus, tr('selectPrompt'));
       return;
     }
     const unknown = tr('unknown');
@@ -3112,11 +3185,11 @@ export async function startApp(): Promise<void> {
       for (const [name, value] of formatOmmFieldsFn(entry, unknown, formatUtc, formatNumber, asNumber)) field(name, value);
     }
     if (!satcatFailed && (satcatFor !== entry.noradId || !satcatRes)) {
-      setText(els.libraryStatus, 'SATCAT…');
+      setText(elLibraryStatus, 'SATCAT…');
     } else if (satcatFailed || !formatSatcatStatusFn || !satcatRes) {
-      setText(els.libraryStatus, moduleFail('libraryTitle'));
+      setText(elLibraryStatus, moduleFail('libraryTitle'));
     } else {
-      els.libraryStatus.textContent = formatSatcatStatusFn(
+      elLibraryStatus.textContent = formatSatcatStatusFn(
         lang,
         satcatRes.state,
         { code: satcatRes.errorCode, httpStatus: satcatRes.httpStatus, detail: satcatRes.error },
@@ -3198,29 +3271,30 @@ export async function startApp(): Promise<void> {
     }
     if (stationsFailed) parts.push(moduleFail('stations'));
     const nextNote = parts.join('  ·  ');
-    if (els.layerNote.textContent !== nextNote) setText(els.layerNote, nextNote);
-    syncToggleState(els.starlinkBtn, enabled.has('starlink') && starlinkIds.length > 0);
-    syncToggleState(els.stationsBtn, stationsOn);
-    syncToggleState(els.viewDistro, mapOn && !densityOn && !trackOn);
-    syncToggleState(els.viewTrack, trackOn);
-    syncToggleState(els.viewDensity, densityOn);
-    syncToggleState(els.viewGlobe, !mapOn && lunarMode() === 'globe');
+    if (elLayerNote.textContent !== nextNote) setText(elLayerNote, nextNote);
+    syncToggleState(elStarlinkBtn, enabled.has('starlink') && starlinkIds.length > 0);
+    syncToggleState(elStationsBtn, stationsOn);
+    syncToggleState(elViewDistro, mapOn && !densityOn && !trackOn);
+    syncToggleState(elViewTrack, trackOn);
+    syncToggleState(elViewDensity, densityOn);
+    syncToggleState(elViewGlobe, !mapOn && lunarMode() === 'globe');
   };
 
   let renderTrackMapFn: ((canvas: HTMLCanvasElement, entryName: string | null, satrec: ReturnType<typeof catalog.satrecFor>, simMs: number, view: { lat: number; lon: number; label: string } | null, lang: Lang) => void) | null = null;
   const trackMapGate = createRetryGate();
   let trackReq: { name: string | null; satrec: ReturnType<typeof catalog.satrecFor>; ms: number } | null = null;
-  const ensureTrackMap = lazyOnce(trackMapGate, loadChartsModule, ({ renderTrackMap }) => {
-    renderTrackMapFn = renderTrackMap;
+  const ensureTrackMap = lazyOnce(trackMapGate, loadChartsModule, (mod) => {
+    renderTrackMapFn = mod.renderTrackMap;
     if (!disposed && trackOn && trackReq) {
-      renderTrackMap(els.distro, trackReq.name, trackReq.satrec, trackReq.ms, placeOf(), lang);
+      mod.renderTrackMap(elDistro, trackReq.name, trackReq.satrec, trackReq.ms, placeOf(), lang);
     }
+    syncChartsLang(mod);
   });
   const drawTrackMap = () => {
     const entry = catalog.byId.get(selectedId);
     const satrec = catalog.satrecFor(selectedId);
     if (renderTrackMapFn) {
-      renderTrackMapFn(els.distro, entry?.name ?? null, satrec ?? null, simMs, placeOf(), lang);
+      renderTrackMapFn(elDistro, entry?.name ?? null, satrec ?? null, simMs, placeOf(), lang);
       return;
     }
     trackReq = { name: entry?.name ?? null, satrec: satrec ?? null, ms: simMs };
@@ -3334,13 +3408,13 @@ export async function startApp(): Promise<void> {
   const ensureDensityView = lazyOnce(densityViewGate, loadDensityViewModule, ({ drawDensity }) => {
     drawDensityFn = drawDensity;
     const latest = pendingDensity.take();
-    if (!disposed && densityOn && latest) drawDensity(els.distro, latest.cells, latest.title, 10, 10, lang);
+    if (!disposed && densityOn && latest) drawDensity(elDistro, latest.cells, latest.title, 10, 10, lang);
   });
   const paintDensity = (cells: DensityCell[], title: string) => {
     pendingDensity.set({ cells, title });
     if (drawDensityFn) {
       const latest = pendingDensity.take();
-      if (latest) drawDensityFn(els.distro, latest.cells, latest.title, 10, 10, lang);
+      if (latest) drawDensityFn(elDistro, latest.cells, latest.title, 10, 10, lang);
       return;
     }
     ensureDensityView();
@@ -3352,14 +3426,14 @@ export async function startApp(): Promise<void> {
     drawDistributionFn = drawDistribution;
     const latest = pendingDistribution.take();
     if (!disposed && mapOn && !densityOn && !trackOn && latest) {
-      drawDistribution(els.distro, latest.points, latest.title);
+      drawDistribution(elDistro, latest.points, latest.title);
     }
   });
   const paintDistribution = (points: DistroPoint[], title: string) => {
     pendingDistribution.set({ points, title });
     if (drawDistributionFn) {
       const latest = pendingDistribution.take();
-      if (latest) drawDistributionFn(els.distro, latest.points, latest.title);
+      if (latest) drawDistributionFn(elDistro, latest.points, latest.title);
       return;
     }
     ensureDistribution();
@@ -3368,20 +3442,20 @@ export async function startApp(): Promise<void> {
   const historyModGate = createRetryGate();
   const ensureHistoryMod = lazyOnce(historyModGate, loadHistoryModule, ({ sampleHistory }) => {
     sampleHistoryFn = sampleHistory;
-    lastHistoryKey = '';
+    clearTrack(false);
   });
 
   paintChrome();
   exportPasses.disabled = remindPass.disabled = true;
-  setText(els.passMeta, tr('noCity'));
-  setText(els.countdown, tr('countdownNeedCity'));
+  setText(elPassMeta, tr('noCity'));
+  setText(elCountdown, tr('countdownNeedCity'));
   const cityLoader = createCityLoader(() => loadCityIndexInWorker(), {
     onReady: (index) => {
       cityIndex = index;
       tonight.citiesReady();
     },
     onError: () => {
-      setText(els.cityNote, tr('citiesFail'));
+      setText(elCityNote, tr('citiesFail'));
     },
   });
   const ensureCities = cityLoader.ensure;
@@ -3418,7 +3492,7 @@ export async function startApp(): Promise<void> {
     updateLunar(date);
     earth?.syncMarkers(markerPool, markerCount);
     updateTracks(date);
-    const historyMinutes = Number(els.historyWindow.value) || 90;
+    const historyMinutes = Number(elHistoryWindow.value) || 90;
     const historyKey = `${selectedId}:${Math.round(simMs / 20000)}:${historyMinutes}:${historyAnchor ?? 0}`;
     if (historyKey !== lastHistoryKey && now - lastHistoryAt > 400) {
       lastHistoryKey = historyKey;
@@ -3440,8 +3514,8 @@ export async function startApp(): Promise<void> {
     fpsFrames += 1;
     if (now - fpsSince >= 500) {
       const fps = Math.round((fpsFrames * 1000) / (now - fpsSince));
-      setText(els.fps, `${fps} FPS`);
-      els.fps.className = `pill num ${fps >= 50 ? 'ok' : fps >= 25 ? 'warn' : 'bad'}`;
+      setText(elFps, `${fps} FPS`);
+      elFps.className = `pill num ${fps >= 50 ? 'ok' : fps >= 25 ? 'warn' : 'bad'}`;
       fpsFrames = 0;
       fpsSince = now;
     }
@@ -3520,7 +3594,7 @@ export async function startApp(): Promise<void> {
       starlinkReady.fill(0);
       starlinkXyz.fill(0);
       invalidateShellMap();
-      if (densityOn) els.distro.getContext('2d')?.clearRect(0, 0, els.distro.width, els.distro.height);
+      if (densityOn) elDistro.getContext('2d')?.clearRect(0, 0, elDistro.width, elDistro.height);
       shellApplied = null;
       // The CPU fallback replaces the points synchronously below.
       if (!shellEnabled || shellClient?.available) earth?.setShellPositions(new Float32Array(), new Float32Array());
@@ -3570,16 +3644,16 @@ export async function startApp(): Promise<void> {
     }
     if (!scrubbing) {
       const slider = String(timeToSlider(simMs));
-      if (els.scrub.value !== slider) els.scrub.value = slider;
+      if (elScrub.value !== slider) elScrub.value = slider;
     }
     const offset = simMs - Date.now();
     const realtime = followNow && (!playing || speed === 1);
     const clockText = formatUtc(simMs);
-    if (els.clock.textContent !== clockText) setText(els.clock, clockText);
+    if (elClock.textContent !== clockText) setText(elClock, clockText);
     const modeText = realtime ? tr('realtime') : `${tr('simulated')} ${formatOffset(offset, lang)}`;
-    if (els.clockMode.textContent !== modeText) setText(els.clockMode, modeText);
+    if (elClockMode.textContent !== modeText) setText(elClockMode, modeText);
     const modeClass = realtime ? 'live' : '';
-    if (els.clockMode.className !== modeClass) els.clockMode.className = modeClass;
+    if (elClockMode.className !== modeClass) elClockMode.className = modeClass;
     if (now - lastPanel > 150) {
       paintMetrics(date);
       paintBanner();
@@ -3592,8 +3666,7 @@ export async function startApp(): Promise<void> {
       if (external.satId && external.satId !== selectedId && window.location.hash !== lastHash) {
         // A pasted/shared hash wins over our own periodic rewrite.
         selectedId = external.satId;
-        trackKey = '';
-        lastHistoryKey = '';
+        clearTrack();
         paintList();
         ensureSatcat();
         if (external.timeMs) {

@@ -1,4 +1,5 @@
-import { readStorage, writeStorage } from './ui/format';
+import { readStorage, setFormatUnits, writeStorage } from './ui/format';
+import { createLazyLoader, createRetryGate } from './ui/lazy-modules';
 
 export type Lang = 'en' | 'zh' | 'ja' | 'ko' | 'ru' | 'es' | 'pt' | 'fr';
 
@@ -223,6 +224,7 @@ const en = {
   layerUi: ' min| max|Layers|Labels B|Radar V|Quakes E|Flights J|Aurora U|Clouds C|Stars S|Grid G',
   ariaUi: 'Scroll views left|Scroll views right|Local / UTC|Planetary K index (NOAA)|Find a station|Return to passes|Language|Load group|Simulation time|Data layers|speed|keyboard shortcuts|Back one day|Forward one day|Predicted passes|Rehearsal timeline|Return|Close solar system|Zoom out|Zoom in|Imagery location',
   lazyUi: 'Failed to load {name}. Click again to retry or reload the page.|3D model gallery|Street imagery|Solar system|Solar system view',
+  fmtUnits: 'h|m|s| |SIM',
 } as const;
 
 const zh = {
@@ -444,44 +446,80 @@ const zh = {
   layerUi: ' 最小| 最大|图层|地名标注 B|天气雷达 V|地震 E|航班 J|极光 U|云层 C|星空 S|经纬网 G',
   ariaUi: '向左查看更多视图|向右查看更多视图|本地 / UTC|地磁 Kp 指数（NOAA）|筛选地面站|返回过境列表|语言|加载分组|模拟时间|图层|倍速|键盘快捷键|后退一天|前进一天|过境预报|演练时间轴|返回|关闭太阳系|缩小|放大|影像地点',
   lazyUi: '{name}加载失败，请重试或刷新页面。|3D 模型图鉴|街道影像|太阳系|太阳系视图',
+  fmtUnits: '小时|分|秒||模拟',
 } as const satisfies Record<keyof typeof en, string>;
 
 export type I18nKey = keyof typeof en;
 
 type LocaleTable = Record<I18nKey, string>;
 type ExtraLang = Exclude<Lang, 'en' | 'zh'>;
+type LocaleLoader = () => Promise<{ default: LocaleTable }>;
 
-const DEFAULT_LOADERS: Record<ExtraLang, () => Promise<{ default: LocaleTable }>> = {
-  ja: () => import('./i18n-locales/ja'),
-  ko: () => import('./i18n-locales/ko'),
-  ru: () => import('./i18n-locales/ru'),
-  es: () => import('./i18n-locales/es'),
-  pt: () => import('./i18n-locales/pt'),
-  fr: () => import('./i18n-locales/fr'),
+const DEFAULT_LOADERS: Record<ExtraLang, LocaleLoader> = {
+  ja: createLazyLoader(() => import('./i18n-locales/ja')),
+  ko: createLazyLoader(() => import('./i18n-locales/ko')),
+  ru: createLazyLoader(() => import('./i18n-locales/ru')),
+  es: createLazyLoader(() => import('./i18n-locales/es')),
+  pt: createLazyLoader(() => import('./i18n-locales/pt')),
+  fr: createLazyLoader(() => import('./i18n-locales/fr')),
 };
 
 const TABLES: Partial<Record<Lang, LocaleTable>> = { en, zh };
 const IN_FLIGHT = new Map<Lang, Promise<boolean>>();
+const RETRY_GATES = new Map<Lang, ReturnType<typeof createRetryGate>>();
+
+setFormatUnits('en', en.fmtUnits);
+setFormatUnits('zh', zh.fmtUnits);
+
+function getGate(lang: Lang) {
+  let gate = RETRY_GATES.get(lang);
+  if (!gate) {
+    gate = createRetryGate();
+    RETRY_GATES.set(lang, gate);
+  }
+  return gate;
+}
+
+export function languageFailed(lang: Lang): boolean {
+  return RETRY_GATES.get(lang)?.failed ?? false;
+}
+
+export function localeFallbackNotice(lang: string): { text: string; retry: string } {
+  return {
+    text: `Language pack unavailable offline (${(lang || 'en').toUpperCase()}) — showing English.`,
+    retry: 'Retry',
+  };
+}
 
 /**
  * Lazily load a non-default locale table (ja/ko/ru/es/pt/fr) and cache it.
  * Built-in `en` and `zh` resolve immediately without network requests.
- * Failed loads are not cached so subsequent calls can retry cleanly.
+ * Failures trip a retry gate so background calls never loop; explicit retries pass `{ retry: true }`.
  */
 export function ensureLanguage(
   lang: Lang,
-  loader?: () => Promise<{ default: LocaleTable }>,
+  loaderOrOpts?: LocaleLoader | { retry?: boolean; loader?: LocaleLoader },
 ): Promise<boolean> {
   if (TABLES[lang]) return Promise.resolve(true);
   const pending = IN_FLIGHT.get(lang);
   if (pending) return pending;
-  const run = loader ?? DEFAULT_LOADERS[lang as ExtraLang];
+  const explicitLoader = typeof loaderOrOpts === 'function' ? loaderOrOpts : loaderOrOpts?.loader;
+  const retry = typeof loaderOrOpts === 'function' ? true : loaderOrOpts?.retry;
+  const run = explicitLoader ?? DEFAULT_LOADERS[lang as ExtraLang];
+  if (!run) return Promise.resolve(false);
+  const gate = getGate(lang);
+  if (gate.skip(retry)) return Promise.resolve(false);
   const promise = run()
     .then((mod) => {
       TABLES[lang] = mod.default;
+      if (mod.default?.fmtUnits) setFormatUnits(lang, mod.default.fmtUnits);
+      gate.ok();
       return true;
     })
-    .catch(() => false)
+    .catch(() => {
+      gate.fail();
+      return false;
+    })
     .finally(() => {
       IN_FLIGHT.delete(lang);
     });

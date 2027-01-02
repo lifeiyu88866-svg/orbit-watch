@@ -12,11 +12,13 @@ import {
   resolveFocusTarget,
   runKeyAction,
   setExpanded,
+  setFormatUnits,
   setPressed,
   syncToggleState,
   triggerBlobDownload,
   writeStorage,
 } from '../src/ui/format';
+import { ensureLanguage, type Lang } from '../src/i18n';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -57,7 +59,15 @@ describe('formatClockLine', () => {
 });
 
 describe('formatDuration', () => {
-  it('formats hours, minutes, and seconds across all 8 locales without altering en or zh', () => {
+  it('falls back to English units for unloaded or invalid packed locales', () => {
+    expect(formatDuration(3723, 'xx' as Lang)).toBe('1h 2m 3s');
+    expect(formatOffset(3_723_000, 'xx' as Lang)).toBe('SIM +01:02:03');
+    setFormatUnits('yy' as Lang, 'bad|pack');
+    expect(formatDuration(65, 'yy' as Lang)).toBe('1m 5s');
+  });
+
+  it('formats hours, minutes, and seconds across all 8 locales without altering en or zh', async () => {
+    await Promise.all((['ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const).map((code) => ensureLanguage(code)));
     expect(formatDuration(3723, 'en')).toBe('1h 2m 3s');
     expect(formatDuration(125, 'en')).toBe('2m 5s');
     expect(formatDuration(9, 'en')).toBe('9s');
@@ -89,7 +99,8 @@ describe('formatDuration', () => {
 });
 
 describe('formatOffset', () => {
-  it('formats signed simulated clock offsets across all 8 locales', () => {
+  it('formats signed simulated clock offsets across all 8 locales', async () => {
+    await Promise.all((['ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const).map((code) => ensureLanguage(code)));
     expect(formatOffset(3_723_000, 'en')).toBe('SIM +01:02:03');
     expect(formatOffset(-65_000, 'en')).toBe('SIM −00:01:05');
     expect(formatOffset(3_723_000, 'zh')).toBe('模拟 +01:02:03');

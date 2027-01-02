@@ -48,155 +48,21 @@ export interface TrackSet {
 
 export type LunarView = 'globe' | 'pair' | 'moon' | 'orbit';
 
-const EARTH_VS = `
-  varying vec2 vUv;
-  varying vec3 vNormalW;
-  varying vec3 vWorld;
-  void main() {
-    vUv = uv;
-    vec4 world = modelMatrix * vec4(position, 1.0);
-    vWorld = world.xyz;
-    vNormalW = normalize(mat3(modelMatrix) * normal);
-    gl_Position = projectionMatrix * viewMatrix * world;
-  }
-`;
+const EARTH_VS = `varying vec2 vUv;varying vec3 vNormalW;varying vec3 vWorld;void main(){vUv=uv;vec4 world=modelMatrix * vec4(position,1.0);vWorld=world.xyz;vNormalW=normalize(mat3(modelMatrix)* normal);gl_Position=projectionMatrix * viewMatrix * world;}`;
 
-const EARTH_FS = `
-  uniform sampler2D dayMap;
-  uniform sampler2D nightMap;
-  uniform vec3 sunDirection;
-  uniform vec3 cameraPos;
-  varying vec2 vUv;
-  varying vec3 vNormalW;
-  varying vec3 vWorld;
-  void main() {
-    vec3 normal = normalize(vNormalW);
-    float light = dot(normal, normalize(sunDirection));
-    float dayMix = smoothstep(-0.12, 0.28, light);
-    vec3 dayCol = texture2D(dayMap, vUv).rgb;
-    vec3 nightCol = texture2D(nightMap, vUv).rgb;
-    nightCol *= vec3(0.55, 0.82, 1.35) * 1.7;
-    vec3 color = mix(nightCol, dayCol, dayMix);
-    float terminator = exp(-8.0 * abs(light));
-    color += vec3(0.30, 0.13, 0.05) * terminator * 0.55 + vec3(0.05, 0.16, 0.28) * terminator * 0.6;
-    vec3 viewDir = normalize(cameraPos - vWorld);
-    float ocean = smoothstep(0.02, 0.16, dayCol.b - max(dayCol.r, dayCol.g));
-    vec3 halfDir = normalize(viewDir + normalize(sunDirection));
-    float glint = pow(max(dot(normal, halfDir), 0.0), 90.0) * ocean * dayMix;
-    color += vec3(1.0, 0.95, 0.85) * glint * 0.55;
-    float rim = pow(1.0 - max(dot(normal, viewDir), 0.0), 3.2);
-    color += vec3(0.10, 0.28, 0.45) * rim * 0.35;
-    gl_FragColor = vec4(color, 1.0);
-  }
-`;
+const EARTH_FS = `uniform sampler2D dayMap;uniform sampler2D nightMap;uniform vec3 sunDirection;uniform vec3 cameraPos;varying vec2 vUv;varying vec3 vNormalW;varying vec3 vWorld;void main(){vec3 normal=normalize(vNormalW);float light=dot(normal,normalize(sunDirection));float dayMix=smoothstep(-0.12,0.28,light);vec3 dayCol=texture2D(dayMap,vUv).rgb;vec3 nightCol=texture2D(nightMap,vUv).rgb;nightCol *=vec3(0.55,0.82,1.35)* 1.7;vec3 color=mix(nightCol,dayCol,dayMix);float terminator=exp(-8.0 * abs(light));color +=vec3(0.30,0.13,0.05)* terminator * 0.55 + vec3(0.05,0.16,0.28)* terminator * 0.6;vec3 viewDir=normalize(cameraPos - vWorld);float ocean=smoothstep(0.02,0.16,dayCol.b - max(dayCol.r,dayCol.g));vec3 halfDir=normalize(viewDir + normalize(sunDirection));float glint=pow(max(dot(normal,halfDir),0.0),90.0)* ocean * dayMix;color +=vec3(1.0,0.95,0.85)* glint * 0.55;float rim=pow(1.0 - max(dot(normal,viewDir),0.0),3.2);color +=vec3(0.10,0.28,0.45)* rim * 0.35;gl_FragColor=vec4(color,1.0);}`;
 
-const ATMOS_VS = `
-  varying vec3 vNormalW;
-  varying vec3 vWorld;
-  void main() {
-    vec4 world = modelMatrix * vec4(position, 1.0);
-    vWorld = world.xyz;
-    vNormalW = normalize(mat3(modelMatrix) * normal);
-    gl_Position = projectionMatrix * viewMatrix * world;
-  }
-`;
+const ATMOS_VS = `varying vec3 vNormalW;varying vec3 vWorld;void main(){vec4 world=modelMatrix * vec4(position,1.0);vWorld=world.xyz;vNormalW=normalize(mat3(modelMatrix)* normal);gl_Position=projectionMatrix * viewMatrix * world;}`;
 
-const ATMOS_FS = `
-  uniform vec3 cameraPos;
-  varying vec3 vNormalW;
-  varying vec3 vWorld;
-  void main() {
-    vec3 normal = normalize(vNormalW);
-    vec3 viewDir = normalize(cameraPos - vWorld);
-    float fresnel = pow(1.0 - abs(dot(normal, viewDir)), 3.4);
-    float inner = pow(1.0 - abs(dot(normal, viewDir)), 1.6);
-    vec3 col = mix(vec3(0.10, 0.35, 0.85), vec3(0.45, 0.75, 1.0), fresnel);
-    gl_FragColor = vec4(col, fresnel * 1.05 + inner * 0.10);
-  }
-`;
+const ATMOS_FS = `uniform vec3 cameraPos;varying vec3 vNormalW;varying vec3 vWorld;void main(){vec3 normal=normalize(vNormalW);vec3 viewDir=normalize(cameraPos - vWorld);float fresnel=pow(1.0 - abs(dot(normal,viewDir)),3.4);float inner=pow(1.0 - abs(dot(normal,viewDir)),1.6);vec3 col=mix(vec3(0.10,0.35,0.85),vec3(0.45,0.75,1.0),fresnel);gl_FragColor=vec4(col,fresnel * 1.05 + inner * 0.10);}`;
 
-const CLOUD_VS = `
-  varying vec3 vNormalW;
-  varying vec3 vLocal;
-  void main() {
-    vLocal = position;
-    vNormalW = normalize(mat3(modelMatrix) * normal);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
+const CLOUD_VS = `varying vec3 vNormalW;varying vec3 vLocal;void main(){vLocal=position;vNormalW=normalize(mat3(modelMatrix)* normal);gl_Position=projectionMatrix * modelViewMatrix * vec4(position,1.0);}`;
 
-const CLOUD_FS = `
-  uniform vec3 sunDirection;
-  uniform float time;
-  varying vec3 vNormalW;
-  varying vec3 vLocal;
-  float hash(vec3 p) {
-    return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
-  }
-  float noise(vec3 p) {
-    vec3 i = floor(p);
-    vec3 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x),
-          mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
-      mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
-          mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y),
-      f.z);
-  }
-  float fbm(vec3 p) {
-    float v = 0.0;
-    float a = 0.55;
-    for (int i = 0; i < 6; i++) {
-      v += a * noise(p);
-      p = p * 2.03 + vec3(11.3);
-      a *= 0.55;
-    }
-    return v;
-  }
-  void main() {
-    vec3 dir = normalize(vLocal);
-    float drift = time * 0.004;
-    float c = fbm(dir * 4.2 + vec3(drift, 0.0, drift * 0.6));
-    c = c * 0.62 + 0.26 * fbm(dir * 11.0 - vec3(drift * 1.7, 0.0, 0.0))
-      + 0.12 * fbm(dir * 26.0 + vec3(0.0, drift * 2.3, 0.0));
-    float cover = smoothstep(0.58, 0.86, c);
-    float light = dot(normalize(vNormalW), normalize(sunDirection));
-    float dayMix = smoothstep(-0.18, 0.30, light);
-    float alpha = cover * (0.08 + 0.50 * dayMix);
-    vec3 col = mix(vec3(0.35, 0.45, 0.60), vec3(1.02), dayMix);
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
+const CLOUD_FS = `uniform vec3 sunDirection;uniform float time;varying vec3 vNormalW;varying vec3 vLocal;float hash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))* 43758.5453);}float noise(vec3 p){vec3 i=floor(p);vec3 f=fract(p);f=f * f *(3.0 - 2.0 * f);return mix(mix(mix(hash(i),hash(i + vec3(1,0,0)),f.x),mix(hash(i + vec3(0,1,0)),hash(i + vec3(1,1,0)),f.x),f.y),mix(mix(hash(i + vec3(0,0,1)),hash(i + vec3(1,0,1)),f.x),mix(hash(i + vec3(0,1,1)),hash(i + vec3(1,1,1)),f.x),f.y),f.z);}float fbm(vec3 p){float v=0.0;float a=0.55;for(int i=0;i < 6;i++){v +=a * noise(p);p=p * 2.03 + vec3(11.3);a *=0.55;}return v;}void main(){vec3 dir=normalize(vLocal);float drift=time * 0.004;float c=fbm(dir * 4.2 + vec3(drift,0.0,drift * 0.6));c=c * 0.62 + 0.26 * fbm(dir * 11.0 - vec3(drift * 1.7,0.0,0.0))+ 0.12 * fbm(dir * 26.0 + vec3(0.0,drift * 2.3,0.0));float cover=smoothstep(0.58,0.86,c);float light=dot(normalize(vNormalW),normalize(sunDirection));float dayMix=smoothstep(-0.18,0.30,light);float alpha=cover *(0.08 + 0.50 * dayMix);vec3 col=mix(vec3(0.35,0.45,0.60),vec3(1.02),dayMix);gl_FragColor=vec4(col,alpha);}`;
 
-const POINT_VS = `
-  attribute float aSize;
-  attribute vec3 aColor;
-  varying vec3 vColor;
-  void main() {
-    vColor = aColor;
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    gl_Position = projectionMatrix * mv;
-    gl_PointSize = clamp(aSize * (120.0 / max(-mv.z, 0.55)), 3.0, 20.0);
-  }
-`;
+const POINT_VS = `attribute float aSize;attribute vec3 aColor;varying vec3 vColor;void main(){vColor=aColor;vec4 mv=modelViewMatrix * vec4(position,1.0);gl_Position=projectionMatrix * mv;gl_PointSize=clamp(aSize *(120.0 / max(-mv.z,0.55)),3.0,20.0);}`;
 
-const POINT_FS = `
-  varying vec3 vColor;
-  void main() {
-    vec2 d = gl_PointCoord - vec2(0.5);
-    float r = length(d) * 2.0;
-    if (r > 1.0) discard;
-    float core = smoothstep(0.55, 0.18, r);
-    float halo = pow(max(1.0 - r, 0.0), 2.4) * 0.55;
-    float ring = smoothstep(0.06, 0.0, abs(r - 0.78)) * 0.5;
-    float sparkle = pow(max(1.0 - abs(d.x) * 9.0, 0.0), 3.0)
-                  + pow(max(1.0 - abs(d.y) * 9.0, 0.0), 3.0);
-    sparkle *= pow(max(1.0 - r, 0.0), 1.6) * 0.8;
-    vec3 col = mix(vColor, vec3(1.0), core * 0.65 + sparkle * 0.4);
-    gl_FragColor = vec4(col, clamp(core + halo + ring + sparkle, 0.0, 1.0));
-  }
-`;
+const POINT_FS = `varying vec3 vColor;void main(){vec2 d=gl_PointCoord - vec2(0.5);float r=length(d)* 2.0;if(r > 1.0)discard;float core=smoothstep(0.55,0.18,r);float halo=pow(max(1.0 - r,0.0),2.4)* 0.55;float ring=smoothstep(0.06,0.0,abs(r - 0.78))* 0.5;float sparkle=pow(max(1.0 - abs(d.x)* 9.0,0.0),3.0)+ pow(max(1.0 - abs(d.y)* 9.0,0.0),3.0);sparkle *=pow(max(1.0 - r,0.0),1.6)* 0.8;vec3 col=mix(vColor,vec3(1.0),core * 0.65 + sparkle * 0.4);gl_FragColor=vec4(col,clamp(core + halo + ring + sparkle,0.0,1.0));}`;
 
 function vec3(lat: number, lon: number, altKm: number, hug = false): THREE.Vector3 {
   const v = latLonAltToScene(lat, lon, hug ? 0 : altKm, hug ? 1.004 : 1);
@@ -898,14 +764,8 @@ export class EarthView {
       new THREE.SphereGeometry(1.004, 96, 64),
       new THREE.ShaderMaterial({
         uniforms: { sunDirection: { value: this.sunDir } },
-        vertexShader: `varying vec3 vN; void main(){
-          vN=normalize(mat3(modelMatrix)*normal);
-          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-        fragmentShader: `uniform vec3 sunDirection; varying vec3 vN;
-          void main(){ float d=dot(normalize(vN),normalize(sunDirection));
-          float band=exp(-pow(d*6.5,2.0));
-          vec3 col=mix(vec3(0.85,0.32,0.10),vec3(1.0,0.62,0.25),band);
-          gl_FragColor=vec4(col,band*0.34); }`,
+        vertexShader: `varying vec3 vN;void main(){vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+        fragmentShader: `uniform vec3 sunDirection;varying vec3 vN;void main(){float d=dot(normalize(vN),normalize(sunDirection));float band=exp(-pow(d*6.5,2.0));vec3 col=mix(vec3(0.85,0.32,0.10),vec3(1.0,0.62,0.25),band);gl_FragColor=vec4(col,band*0.34);}`,
         transparent: true, depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
@@ -915,13 +775,8 @@ export class EarthView {
     const auroraGeom = new THREE.TorusGeometry(0.34, 0.045, 16, 96);
     const auroraMat = new THREE.ShaderMaterial({
       uniforms: { time: { value: 0 } },
-      vertexShader: `varying vec2 vUv; void main(){ vUv=uv;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-      fragmentShader: `uniform float time; varying vec2 vUv;
-        void main(){ float wave=0.55+0.45*sin(vUv.x*44.0+time*0.7);
-        float edge=sin(vUv.y*3.14159);
-        vec3 col=mix(vec3(0.1,0.9,0.45),vec3(0.45,0.25,0.9),vUv.y);
-        gl_FragColor=vec4(col, wave*edge*0.30); }`,
+      vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+      fragmentShader: `uniform float time;varying vec2 vUv;void main(){float wave=0.55+0.45*sin(vUv.x*44.0+time*0.7);float edge=sin(vUv.y*3.14159);vec3 col=mix(vec3(0.1,0.9,0.45),vec3(0.45,0.25,0.9),vUv.y);gl_FragColor=vec4(col,wave*edge*0.30);}`,
       transparent: true, depthWrite: false,
       blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });
@@ -1087,15 +942,8 @@ export class EarthView {
                 map: { value: nightTex },
                 sunDirection: { value: this.sunDir },
               },
-              vertexShader: `varying vec2 vUv; varying vec3 vN;
-                void main(){ vUv=uv; vN=normalize(mat3(modelMatrix)*normal);
-                gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-              fragmentShader: `uniform sampler2D map; uniform vec3 sunDirection;
-                varying vec2 vUv; varying vec3 vN;
-                void main(){ float d=dot(normalize(vN),normalize(sunDirection));
-                float night=1.0-smoothstep(-0.25,0.12,d);
-                vec3 c=texture2D(map,vUv).rgb;
-                gl_FragColor=vec4(c*2.3, night*0.98); }`,
+              vertexShader: `varying vec2 vUv;varying vec3 vN;void main(){vUv=uv;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+              fragmentShader: `uniform sampler2D map;uniform vec3 sunDirection;varying vec2 vUv;varying vec3 vN;void main(){float d=dot(normalize(vN),normalize(sunDirection));float night=1.0-smoothstep(-0.25,0.12,d);vec3 c=texture2D(map,vUv).rgb;gl_FragColor=vec4(c*2.3,night*0.98);}`,
               transparent: true, depthWrite: false,
               blending: THREE.AdditiveBlending,
             });
@@ -2258,13 +2106,8 @@ export class EarthView {
       this.composer.addPass(bloom);
       const vignette = new ShaderPass({
         uniforms: { tDiffuse: { value: null } },
-        vertexShader: `varying vec2 vUv; void main(){ vUv=uv;
-          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-        fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
-          void main(){ vec4 c=texture2D(tDiffuse,vUv);
-          float d=distance(vUv,vec2(0.5));
-          c.rgb*=smoothstep(0.95,0.45,d)*0.28+0.72;
-          gl_FragColor=c; }`,
+        vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+        fragmentShader: `uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float d=distance(vUv,vec2(0.5));c.rgb*=smoothstep(0.95,0.45,d)*0.28+0.72;gl_FragColor=c;}`,
       });
       this.composer.addPass(vignette);
     }
