@@ -89,6 +89,13 @@ describe('i18n tables', () => {
         expect(translate(lang, 'nextPassIn'), `${lang}.nextPassIn localized`).not.toBe(translate('en', 'nextPassIn'));
         expect(translate(lang, 'visibleFilter'), `${lang}.visibleFilter localized`).not.toBe(translate('en', 'visibleFilter'));
         expect(translate(lang, 'sunEl'), `${lang}.sunEl localized`).not.toBe(translate('en', 'sunEl'));
+        for (const k of [
+          'watchToggle', 'ipInfoTip', 'consoleLeft', 'consoleTimebar', 'compareEmpty',
+          'densitySummary', 'densityStarlinkReady', 'densityStarlinkOff',
+          'remindNoPass', 'remindUnsupported', 'remindDenied', 'remindBody', 'remindSet',
+        ] as const) {
+          expect(translate(lang, k), `${lang}.${k} localized`).not.toBe(translate('en', k));
+        }
       }
     }
   });

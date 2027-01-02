@@ -3,6 +3,7 @@ import {
   createTogglePrefs,
   formatClockLine,
   formatDuration,
+  formatOffset,
   nextPassInMs,
   readJsonStorage,
   readStorage,
@@ -83,6 +84,21 @@ describe('formatDuration', () => {
       expect(formatDuration(125, lang)).toBe('2 min 5 s');
       expect(formatDuration(9, lang)).toBe('9 s');
       expect(formatDuration(0, lang)).toBe('0 s');
+    }
+  });
+});
+
+describe('formatOffset', () => {
+  it('formats signed simulated clock offsets across all 8 locales', () => {
+    expect(formatOffset(3_723_000, 'en')).toBe('SIM +01:02:03');
+    expect(formatOffset(-65_000, 'en')).toBe('SIM −00:01:05');
+    expect(formatOffset(3_723_000, 'zh')).toBe('模拟 +01:02:03');
+    expect(formatOffset(3_723_000, 'ja')).toBe('模擬 +01:02:03');
+    expect(formatOffset(3_723_000, 'ko')).toBe('모의 +01:02:03');
+    expect(formatOffset(3_723_000, 'ru')).toBe('СИМ +01:02:03');
+    for (const lang of ['es', 'pt', 'fr'] as const) {
+      expect(formatOffset(3_723_000, lang)).toBe('SIM +01:02:03');
+      expect(formatOffset(0, lang)).toBe('SIM +00:00:00');
     }
   });
 });

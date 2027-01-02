@@ -197,6 +197,19 @@ const en = {
   decayHigh: 'decay risk high (rough)',
   decayElevated: 'decay risk elevated (rough)',
   loadHistory: 'Load historical elements',
+  watchToggle: 'Watch/unwatch',
+  ipInfoTip: 'Current exit IP and approximate location (proxy/VPN node when active, not GPS); click to set as observer and refresh',
+  consoleLeft: 'Satellite list',
+  consoleTimebar: 'Timeline',
+  compareEmpty: 'No satellites are pinned.',
+  densitySummary: '{loaded}/{total} loaded catalog satellites at {time}\n{starlink}. Stations are not included.',
+  densityStarlinkReady: 'Starlink {ready}/{total} positioned',
+  densityStarlinkOff: 'Starlink not loaded',
+  remindNoPass: 'No future pass to remind about.',
+  remindUnsupported: 'Notifications are not supported here.',
+  remindDenied: 'Notification permission not granted.',
+  remindBody: 'Pass in about 5 minutes. Look up.',
+  remindSet: 'Reminder set for 5 minutes before the {time} pass. Keep this page open.',
 } as const;
 
 const zh = {
@@ -392,6 +405,19 @@ const zh = {
   decayHigh: '衰减风险高（粗略）',
   decayElevated: '衰减风险较高（粗略）',
   loadHistory: '加载历史根数',
+  watchToggle: '收藏/取消收藏',
+  ipInfoTip: '当前出口 IP 及其大致位置（开代理/VPN 时为节点位置，非 GPS）；点击设为观测点并刷新',
+  consoleLeft: '卫星列表',
+  consoleTimebar: '时间轴',
+  compareEmpty: '还没有钉住的卫星。',
+  densitySummary: '{loaded}/{total} 颗已加载目录卫星 · {time}\n{starlink}。观测站不计入。',
+  densityStarlinkReady: 'Starlink 已定位 {ready}/{total}',
+  densityStarlinkOff: 'Starlink 未加载',
+  remindNoPass: '没有未来的过境可提醒。',
+  remindUnsupported: '此浏览器不支持通知。',
+  remindDenied: '通知权限未授予。',
+  remindBody: '约 5 分钟后过境，抬头看。',
+  remindSet: '已设置提醒：{time} 过境前 5 分钟。页面需保持打开。',
 } as const satisfies Record<keyof typeof en, string>;
 
 export type I18nKey = keyof typeof en;

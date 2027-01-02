@@ -55,6 +55,17 @@ export function formatInstant(ms: number, timeZone: string | null): { utc: strin
   return { utc: `${utc} UTC`, local };
 }
 
+const SIM_PREFIX: Record<Lang, string> = {
+  en: 'SIM',
+  zh: '模拟',
+  ja: '模擬',
+  ko: '모의',
+  ru: 'СИМ',
+  es: 'SIM',
+  pt: 'SIM',
+  fr: 'SIM',
+};
+
 export function formatOffset(deltaMs: number, lang: Lang): string {
   const sign = deltaMs >= 0 ? '+' : '−';
   const abs = Math.abs(deltaMs);
@@ -64,7 +75,7 @@ export function formatOffset(deltaMs: number, lang: Lang): string {
   const seconds = totalSec % 60;
   const p = (value: number) => String(value).padStart(2, '0');
   const clock = `${sign}${p(hours)}:${p(minutes)}:${p(seconds)}`;
-  return lang === 'zh' ? `模拟 ${clock}` : `SIM ${clock}`;
+  return `${SIM_PREFIX[lang]} ${clock}`;
 }
 
 /** Milliseconds until the next pass event (rise, or culmination if already up). */

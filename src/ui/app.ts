@@ -784,7 +784,7 @@ export async function startApp(): Promise<void> {
       const star = mk('span');
       star.className = 'star';
       star.dataset.star = String(entry.noradId);
-      star.title = lang === 'zh' ? '收藏/取消收藏' : 'Watch/unwatch';
+      star.title = translate(lang, 'watchToggle');
       star.textContent = watchlist.includes(entry.noradId) ? '★' : '☆';
       button.append(name, id, star);
       els.listRows.append(button);
@@ -1189,9 +1189,7 @@ export async function startApp(): Promise<void> {
         }
         const place = [loc.city, loc.region, loc.country].filter(Boolean).join(', ');
         els.ipInfo.textContent = `${loc.ip} · ${place} · ${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}`;
-        els.ipInfo.title = lang === 'zh'
-          ? '当前出口 IP 及其大致位置（开代理/VPN 时为节点位置，非 GPS）；点击设为观测点并刷新'
-          : 'Current exit IP and approximate location (proxy/VPN node when active, not GPS); click to set as observer and refresh';
+        els.ipInfo.title = translate(lang, 'ipInfoTip');
       })
       .finally(() => {
         ipPending = null;
@@ -1640,20 +1638,20 @@ export async function startApp(): Promise<void> {
     if (!result) return;
     const now = Date.now();
     const rise = shown(result.forecast).find(pass => pass.riseMs != null && pass.riseMs > now);
-    const noRise = lang === 'zh' ? '没有未来的过境可提醒。' : 'No future pass to remind about.';
+    const noRise = translate(lang, 'remindNoPass');
     if (!rise || rise.riseMs == null) {
       els.passMeta.textContent = noRise;
       return;
     }
     if (!('Notification' in window)) {
-      els.passMeta.textContent = lang === 'zh' ? '此浏览器不支持通知。' : 'Notifications are not supported here.';
+      els.passMeta.textContent = translate(lang, 'remindUnsupported');
       return;
     }
     const request = ++reminderRequest;
     const permission = await Notification.requestPermission().catch(() => 'denied');
     if (request !== reminderRequest || result !== currentPrediction()) return;
     if (permission !== 'granted') {
-      els.passMeta.textContent = lang === 'zh' ? '通知权限未授予。' : 'Notification permission not granted.';
+      els.passMeta.textContent = translate(lang, 'remindDenied');
       return;
     }
     const delay = reminderDelayMs([rise], Date.now());
@@ -1666,12 +1664,10 @@ export async function startApp(): Promise<void> {
     remindTimer = window.setTimeout(() => {
       if (result !== currentPrediction() || Date.now() >= riseMs) return;
       new Notification(`ORBIT WATCH · ${result.entry.name}`, {
-        body: lang === 'zh' ? '约 5 分钟后过境，抬头看。' : 'Pass in about 5 minutes. Look up.',
+        body: translate(lang, 'remindBody'),
       });
     }, Math.min(delay, 2_147_000_000));
-    els.passMeta.textContent = lang === 'zh'
-      ? `已设置提醒：${formatUtc(riseMs)} 过境前 5 分钟。页面需保持打开。`
-      : `Reminder set for 5 minutes before the ${formatUtc(riseMs)} pass. Keep this page open.`;
+    els.passMeta.textContent = translate(lang, 'remindSet').replace('{time}', formatUtc(riseMs));
   });
   onChange(els.visibleOnly, () => { cancelReminder(); savePrefs(); paintPasses(); });
   const passInputs = [els.modeSky, els.modeRegion, els.minEl, els.radius, els.window];
@@ -1850,6 +1846,7 @@ export async function startApp(): Promise<void> {
     applyTheme();
     paintClock();
     if (lastIp === null) els.ipInfo.textContent = translate(lang, 'ipFailed');
+    else if (lastIp) els.ipInfo.title = translate(lang, 'ipInfoTip');
     paintRadar();
     feedList.forEach(feed => feed.paint());
     modelViewer.translate();
@@ -1860,6 +1857,7 @@ export async function startApp(): Promise<void> {
     if (activeStationId !== null) paintStationDetail(activeStationId);
     else els.stationTitle.textContent = translate(lang, 'stations');
     renderConsole();
+    if (!pinned.length) paintCompare();
     paintChrome();
     paintBanner();
     paintResolved();
@@ -2359,8 +2357,8 @@ export async function startApp(): Promise<void> {
       compare: translate(lang, 'compareTitle'),
       plan: translate(lang, 'planTitle'),
       history: translate(lang, 'historyTitle'),
-      left: lang === 'zh' ? '卫星列表' : 'Satellite list',
-      timebar: lang === 'zh' ? '时间轴' : 'Timeline',
+      left: translate(lang, 'consoleLeft'),
+      timebar: translate(lang, 'consoleTimebar'),
     };
     els.consoleOptions.replaceChildren();
     for (const key of CONSOLE_MODULES) {
@@ -2394,7 +2392,7 @@ export async function startApp(): Promise<void> {
     const rows = pinned.map((id) => snapshotOf(id)).filter((row): row is OrbitSnapshot => !!row);
     if (!rows.length) {
       compareToken += 1;
-      els.compareBody.textContent = lang === 'zh' ? '还没有钉住的卫星。' : 'No satellites are pinned.';
+      els.compareBody.textContent = translate(lang, 'compareEmpty');
       drawCompareChart([]);
       return;
     }
@@ -3218,9 +3216,16 @@ export async function startApp(): Promise<void> {
       }
       const finishDensity = (cells: DensityCell[], catalogCount: number, starlinkReadyCount: number) => {
         if (obsolete()) return;
-        const title = lang === 'zh'
-          ? `${catalogCount}/${loaded.length} 颗已加载目录卫星 · ${formatUtc(requestMs)}\n${starlinkIds.length ? `Starlink 已定位 ${starlinkReadyCount}/${starlinkIds.length}` : 'Starlink 未加载'}。观测站不计入。`
-          : `${catalogCount}/${loaded.length} loaded catalog satellites at ${formatUtc(requestMs)}\n${starlinkIds.length ? `Starlink ${starlinkReadyCount}/${starlinkIds.length} positioned` : 'Starlink not loaded'}. Stations are not included.`;
+        const starlink = starlinkIds.length
+          ? translate(lang, 'densityStarlinkReady')
+            .replace('{ready}', String(starlinkReadyCount))
+            .replace('{total}', String(starlinkIds.length))
+          : translate(lang, 'densityStarlinkOff');
+        const title = translate(lang, 'densitySummary')
+          .replace('{loaded}', String(catalogCount))
+          .replace('{total}', String(loaded.length))
+          .replace('{time}', formatUtc(requestMs))
+          .replace('{starlink}', starlink);
         densityCache = { cells, title };
         densityKey = requestKey;
         densityAt = performance.now();
