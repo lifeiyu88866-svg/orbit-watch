@@ -52,6 +52,8 @@ export const MODELS = [
   { id: 'sentinel6', en: 'Sentinel-6 (Ocean Altimetry)', zh: '哨兵 6 号（海洋测高）', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'cloudsat', en: 'CloudSat (Cloud Radar)', zh: '云卫星（CloudSat）', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'aquarius', en: 'Aquarius (Ocean Salinity)', zh: '宝瓶座号（海洋盐度）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'gateway', en: 'Lunar Gateway', zh: '月球门户空间站（Gateway）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'icesat2', en: 'ICESat-2 (Laser Altimeter)', zh: '冰云陆地高程卫星 2 号（ICESat-2）', kind: 'deep-space', metresPerUnit: 1 },
 ] as const satisfies readonly ModelInfo[];
 
 export type ModelId = typeof MODELS[number]['id'];
