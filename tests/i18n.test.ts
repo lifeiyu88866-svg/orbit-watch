@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { applyLanguage, ensureLanguage, isLanguageLoaded, LANGS, translate, type I18nKey } from '../src/i18n';
 import ja from '../src/i18n-locales/ja';
@@ -91,6 +93,7 @@ describe('i18n tables', () => {
         expect(translate(lang, 'visibleFilter'), `${lang}.visibleFilter localized`).not.toBe(translate('en', 'visibleFilter'));
         expect(translate(lang, 'sunEl'), `${lang}.sunEl localized`).not.toBe(translate('en', 'sunEl'));
         expect(translate(lang, 'layerUi'), `${lang}.layerUi localized`).not.toBe(translate('en', 'layerUi'));
+        expect(translate(lang, 'ariaUi'), `${lang}.ariaUi localized`).not.toBe(translate('en', 'ariaUi'));
         for (const k of [
           'watchToggle', 'ipInfoTip', 'consoleLeft', 'consoleTimebar', 'compareEmpty',
           'densitySummary', 'densityStarlinkReady', 'densityStarlinkOff',
@@ -109,6 +112,21 @@ describe('i18n tables', () => {
         expect(slot, `${lang}.layerUi[${idx}] double space`).not.toContain('  ');
         if (lang !== 'zh' && lang !== 'ja') {
           expect(slot, `${lang}.layerUi[${idx}] Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
+        }
+      }
+      const ariaSlots = translate(lang, 'ariaUi').split('|');
+      expect(ariaSlots.length, `${lang}.ariaUi slot count`).toBe(21);
+      const enAriaSlots = translate('en', 'ariaUi').split('|');
+      for (const [idx, slot] of ariaSlots.entries()) {
+        expect(slot.trim().length, `${lang}.ariaUi[${idx}] empty`).toBeGreaterThan(0);
+        expect(slot, `${lang}.ariaUi[${idx}] fullstop space`).not.toContain('。 ');
+        expect(slot, `${lang}.ariaUi[${idx}] double space`).not.toContain('  ');
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(slot, `${lang}.ariaUi[${idx}] Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
+        }
+        // 'Local / UTC' (slot 2) is shared across Latin-script locales.
+        if (lang !== 'en' && idx !== 2) {
+          expect(slot, `${lang}.ariaUi[${idx}] localized`).not.toBe(enAriaSlots[idx]);
         }
       }
     }
@@ -194,8 +212,8 @@ describe('i18n tables', () => {
       expect(els.get('kp-info')?.title).toBe('地磁 Kp 指数（NOAA）');
       expect(attrs.get('speed')?.['aria-label']).toBe('倍速');
       expect(attrs.get('help-btn')?.['aria-label']).toBe('键盘快捷键');
-      expect(attrs.get('lunar-earlier')?.['aria-label']).toBe('前一天');
-      expect(attrs.get('lunar-later')?.['aria-label']).toBe('后一天');
+      expect(attrs.get('lunar-earlier')?.['aria-label']).toBe('后退一天');
+      expect(attrs.get('lunar-later')?.['aria-label']).toBe('前进一天');
       expect(attrs.get('tonight-close')?.['aria-label']).toBe('关闭');
       expect(attrs.get('tonight-results')?.['aria-label']).toBe('过境预报');
       expect(attrs.get('observe-close')?.['aria-label']).toBe('返回过境列表');
@@ -217,8 +235,8 @@ describe('i18n tables', () => {
       expect(layerButtons[0].textContent).toBe('地名ラベル B');
       expect(attrs.get('city-input')?.['aria-label']).toBe(ja.cityPh);
       expect(attrs.get('coord-h')?.['aria-label']).toBe(ja.height);
-      expect(attrs.get('add-group')?.['aria-label']).toBe('Load group');
-      expect(attrs.get('station-filter')?.['aria-label']).toBe('Find a station');
+      expect(attrs.get('add-group')?.['aria-label']).toBe('グループを読込');
+      expect(attrs.get('station-filter')?.['aria-label']).toBe('地上局を検索');
       expect(attrs.get('station-close')?.['aria-label']).toBe(ja.close);
       expect(els.get('station-close')?.textContent).toBe(ja.close);
       expect(consoleClose.textContent).toBe(ja.close);
@@ -227,22 +245,75 @@ describe('i18n tables', () => {
       expect(attrs.get('surface-close')?.['aria-label']).toBe(ja.close);
       expect(attrs.get('models-close')?.['aria-label']).toBe(ja.close);
 
+      const ariaIds = [
+        'lang-select', 'add-group', 'scrub', 'layers', 'speed', 'help-btn',
+        'lunar-earlier', 'lunar-later', 'tonight-results', 'field-seek',
+        'offline-card-close', 'solar-close', 'surface-wider', 'surface-closer',
+        'surface-examples',
+      ];
       for (const [code, table] of Object.entries({ ja, ko, ru, es, pt, fr }) as Array<['ja' | 'ko' | 'ru' | 'es' | 'pt' | 'fr', typeof ja]>) {
         applyLanguage(code);
         const [minS, maxS, lTitle, ...lBtns] = table.layerUi.split('|');
+        const [prev, next, wallTitle, kpTitle, filterLabel, backPasses, ...aria] = table.ariaUi.split('|');
         expect(attrs.get('alt-min')?.['aria-label'], `${code} alt-min`).toBe(`${table.altRange}${minS}`);
         expect(attrs.get('inc-max')?.['aria-label'], `${code} inc-max`).toBe(`${table.incRange}${maxS}`);
         expect(layersTitle.textContent, `${code} layers-title`).toBe(lTitle);
         expect(layerButtons.map((b) => b.textContent), `${code} layer buttons`).toEqual(lBtns);
+        expect(attrs.get('view-prev')?.['aria-label'], `${code} view-prev`).toBe(prev);
+        expect(attrs.get('view-next')?.['aria-label'], `${code} view-next`).toBe(next);
+        expect(els.get('wall-clock')?.title, `${code} wall-clock`).toBe(wallTitle);
+        expect(els.get('kp-info')?.title, `${code} kp-info`).toBe(kpTitle);
+        expect(attrs.get('station-filter')?.['aria-label'], `${code} station-filter aria`).toBe(filterLabel);
+        expect(els.get('station-filter')?.placeholder, `${code} station-filter`).toBe(filterLabel);
+        expect(attrs.get('observe-close')?.['aria-label'], `${code} observe-close`).toBe(backPasses);
+        expect(attrs.get('field-close')?.['aria-label'], `${code} field-close`).toBe(backPasses);
+        ariaIds.forEach((id, i) => {
+          expect(attrs.get(id)?.['aria-label'], `${code} ${id}`).toBe(aria[i]);
+        });
         expect(els.get('station-close')?.textContent, `${code} station-close text`).toBe(table.close);
         expect(attrs.get('station-close')?.['aria-label'], `${code} station-close aria`).toBe(table.close);
-        expect(els.get('station-filter')?.placeholder, `${code} station-filter`).toBe('Find a station');
-        expect(els.get('station-filter')?.placeholder, `${code} station-filter zh residue`).not.toMatch(/[\u4e00-\u9fff]/);
         expect(consoleClose.textContent, `${code} console-close`).toBe(table.close);
         expect(helpClose.textContent, `${code} help-close`).toBe(table.close);
       }
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('prevents unregistered lang === zh or zh ? branches anywhere in src/', () => {
+    const srcRoot = join(process.cwd(), 'src');
+    const walk = (dir: string): string[] => readdirSync(dir).flatMap((entry) => {
+      const full = join(dir, entry);
+      const rel = relative(srcRoot, full).replace(/\\/g, '/');
+      if (rel === 'i18n-locales' || rel.startsWith('i18n-locales/')) return [];
+      const st = statSync(full);
+      if (st.isDirectory()) return walk(full);
+      return /\.(ts|js|mjs)$/.test(entry) ? [full] : [];
+    });
+
+    // Explicit allowlist of non-copy locale tags and CJK separator flags.
+    const allowlist = new Set([
+      "src/data/library.ts:return [loc.unavailable, reason, loc.ommNote].filter(Boolean).join(lang === 'zh' || lang === 'ja' ? '' : ' ');",
+      "src/data/status.ts:const cjk = lang === 'zh' || lang === 'ja';",
+      "src/i18n.ts:document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;",
+      "src/ui/app.ts:const locale = lang === 'zh' ? 'zh-CN' : lang;",
+      "src/ui/tonight-sky.ts:const sep = lang === 'zh' || lang === 'ja' ? '' : ' ';",
+    ]);
+    const pattern = /lang\s*===?\s*['"]zh['"]|lang\s*!==?\s*['"]zh['"]|(?<![\w$])zh\s*\?(?!\.)|\(\s*zh\s*$/;
+    const found: string[] = [];
+
+    for (const file of walk(srcRoot)) {
+      const rel = `src/${relative(srcRoot, file).replace(/\\/g, '/')}`;
+      const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+      lines.forEach((line) => {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) return;
+        if (pattern.test(trimmed)) {
+          found.push(`${rel}:${trimmed}`);
+        }
+      });
+    }
+
+    expect(found.sort()).toEqual([...allowlist].sort());
   });
 });

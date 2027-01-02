@@ -223,6 +223,7 @@ const en = {
   observeList: 'Observing list',
   elStatus: '{body} ahead of this clock|No orbital elements for this satellite. Pass times are not shown.|Live CelesTrak GP. Fetched {fetched}. TLE epoch {epoch} (age {age}). {url}|Cached elements from the last successful fetch at {fetched}, not a new live download. TLE epoch {epoch} (age {age}).|Bundled snapshot shipped with ORBIT WATCH (retrieved {fetched}). Not a live download. TLE epoch {epoch} (age {age}).|Live fetch failed: {err}.|Refreshing from CelesTrak.|These elements are stale. Times below are still computed from them, but the orbit may have drifted.|The epoch is ahead of this clock.|LIVE|CACHED|BUNDLED|NO ELEMENTS|REFRESHING|epoch|some groups fell back',
   layerUi: ' min| max|Layers|Labels B|Radar V|Quakes E|Flights J|Aurora U|Clouds C|Stars S|Grid G',
+  ariaUi: 'Scroll views left|Scroll views right|Local / UTC|Planetary K index (NOAA)|Find a station|Return to passes|Language|Load group|Simulation time|Data layers|speed|keyboard shortcuts|Back one day|Forward one day|Predicted passes|Rehearsal timeline|Return|Close solar system|Zoom out|Zoom in|Imagery location',
 } as const;
 
 const zh = {
@@ -444,6 +445,7 @@ const zh = {
   observeList: '观测清单',
   elStatus: '超前 {body}|没有这个卫星的轨道根数。不显示过境时间。|实时 CelesTrak GP。抓取于 {fetched}。TLE 历元 {epoch}（数据年龄 {age}）。{url}|浏览器缓存的根数，来自上次成功抓取 {fetched}，不是这次的实时下载。TLE 历元 {epoch}（数据年龄 {age}）。|随应用提供的快照（获取于 {fetched}），不是实时下载。TLE 历元 {epoch}（数据年龄 {age}）。|实时抓取失败：{err}。|正在从 CelesTrak 刷新。|根数已过期。下面的时间仍由这些根数计算，但轨道可能已经漂移。|历元时间超前于本机时钟。|实时|缓存|内置快照|无根数|正在刷新|历元|部分分组回退',
   layerUi: ' 最小| 最大|图层|地名标注 B|天气雷达 V|地震 E|航班 J|极光 U|云层 C|星空 S|经纬网 G',
+  ariaUi: '向左查看更多视图|向右查看更多视图|本地 / UTC|地磁 Kp 指数（NOAA）|筛选地面站|返回过境列表|语言|加载分组|模拟时间|图层|倍速|键盘快捷键|后退一天|前进一天|过境预报|演练时间轴|返回|关闭太阳系|缩小|放大|影像地点',
 } as const satisfies Record<keyof typeof en, string>;
 
 export type I18nKey = keyof typeof en;
@@ -507,20 +509,10 @@ export function detectLanguage(): Lang {
 
 export function applyLanguage(lang: Lang): void {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
-  const zh = lang === 'zh';
-  const [prev, next] = {
-    zh: ['向左查看更多视图', '向右查看更多视图'], en: ['Scroll views left', 'Scroll views right'],
-    ja: ['表示を左へ', '表示を右へ'], ko: ['보기 왼쪽으로', '보기 오른쪽으로'],
-    ru: ['Прокрутить виды влево', 'Прокрутить виды вправо'], es: ['Ver vistas anteriores', 'Ver más vistas'],
-    pt: ['Ver vistas anteriores', 'Ver mais vistas'], fr: ['Vues précédentes', 'Vues suivantes'],
-  }[lang];
   const byId = (id: string) => document.getElementById(id);
-  const [wallTitle, kpTitle, filterLabel, backPasses, ...aria] = (zh
-    ? '本地 / UTC|地磁 Kp 指数（NOAA）|筛选地面站|返回过境列表|语言|加载分组|模拟时间|图层|倍速|键盘快捷键|前一天|后一天|过境预报|演练时间轴|返回|关闭太阳系|缩小|放大|影像地点'
-    : 'Local / UTC|Planetary K index (NOAA)|Find a station|Return to passes|Language|Load group|Simulation time|Data layers|speed|keyboard shortcuts|Back one day|Forward one day|Predicted passes|Rehearsal timeline|Return|Close solar system|Zoom out|Zoom in|Imagery location'
-  ).split('|');
-  const setTitle = (id: string, text: string) => { const el = byId(id); if (el) el.title = text; };
   const tr = (k: I18nKey) => translate(lang, k);
+  const [prev, next, wallTitle, kpTitle, filterLabel, backPasses, ...aria] = tr('ariaUi').split('|');
+  const setTitle = (id: string, text: string) => { const el = byId(id); if (el) el.title = text; };
   setTitle('refresh', tr('refresh'));
   setTitle('wall-clock', wallTitle);
   setTitle('kp-info', kpTitle);

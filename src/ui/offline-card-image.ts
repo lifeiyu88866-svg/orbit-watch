@@ -28,10 +28,10 @@ const CARD_TEXT: Record<string, string> = {
   zh: '卫星观测卡|北 东 南 西|开始找|图示开始|最高点|结束|图示结束|仰角|北上东右 · 圆心是头顶 · 实线表示卫星受光且当地较暗。|轨道根数：|数据较旧，仅供参考|按观测地点的当地时间|这张图是预测快照，不会自动更新；云层和遮挡会影响观测。',
   ja: '衛星観測カード|北 東 南 西|観測開始|図の開始|最高点|終了|図の終了|仰角|北が上・東が右・中心が天頂。実線＝好条件の光。|軌道要素：|古いデータ・参考値|観測地の現地時刻|予測スナップショット（自動更新なし）。雲や遮蔽物に注意。',
   ko: '위성 관측 카드|북 동 남 서|관측 시작|차트 시작|최고점|종료|차트 종료|고도|위쪽 북·오른쪽 동·중앙 천정. 실선=유리한 조명.|궤도 요소: |오래된 데이터 · 참고용|관측 지점 현지 시각|예측 스냅샷(자동 갱신 안 됨). 구름과 장애물에 유의하세요.',
-  ru: 'Карта наблюдений|С В Ю З|Начало|Старт схемы|Максимум|Конец|Конец схемы|выс.|Север сверху, восток справа, центр — зенит. Сплошная — хороший свет.|Элементы: |Устаревшие данные · ориентир|Местное время пункта|Снимок прогноза; изображение не обновляется. Учитывайте облака и преграды.',
-  es: 'Tarjeta de observación|N E S O|Buscar|Inicio gráfico|Máximo|Fin|Fin gráfico|elev.|Norte arriba, este derecha, centro cenit. Continua = buena luz.|Elementos: |Datos antiguos · aproximado|Hora local del sitio|Instantánea de predicción; no se actualiza. Importan las nubes y obstáculos.',
-  pt: 'Cartão de observação|N L S O|Procurar|Início gráfico|Máximo|Fim|Fim gráfico|elev.|Norte acima, leste à direita, centro zênite. Contínua = boa luz.|Elementos: |Dados antigos · aproximado|Hora local do ponto|Instantâneo de previsão; não atualiza. Nuvens e obstáculos influenciam.',
-  fr: 'Fiche d’observation|N E S O|Repérer|Début tracé|Sommet|Fin|Fin tracé|haut.|Nord en haut, est à droite, centre au zénith. Continu = bon éclairage.|Éléments : |Données anciennes · approx.|Heure locale du site|Instantané de prévision ; non mis à jour. Nuages et obstacles comptent.',
+  ru: 'Карта наблюдений|С В Ю З|Начало|Старт|Макс.|Конец|Финиш|выс.|Север сверху, восток справа, центр — зенит. Сплошная — хороший свет.|Элементы: |Устаревшие данные · ориентир|Местное время пункта|Снимок прогноза; не обновляется. Учитывайте облака и преграды.',
+  es: 'Tarjeta de observación|N E S O|Buscar|Inicio|Máximo|Fin|Final|elev.|Norte arriba, este derecha, centro cenit. Continua = buena luz.|Elementos: |Datos antiguos · aproximado|Hora local del sitio|Instantánea de predicción; no se actualiza. Importan las nubes y obstáculos.',
+  pt: 'Cartão de observação|N L S O|Procurar|Início|Máximo|Fim|Final|elev.|Norte acima, leste à direita, centro zênite. Contínua = boa luz.|Elementos: |Dados antigos · aproximado|Hora local do ponto|Instantâneo de previsão; não atualiza. Nuvens e obstáculos influenciam.',
+  fr: 'Fiche d’observation|N E S O|Repérer|Début|Sommet|Fin|Fin tracé|haut.|Nord en haut, est à droite, centre au zénith. Continu = bon éclairage.|Éléments : |Données anciennes · approx.|Heure locale du site|Instantané de prévision ; non mis à jour. Nuages et obstacles comptent.',
 };
 
 export function cardLabels(lang: string) {
