@@ -204,4 +204,6 @@ export default {
   remindDenied: '通知の許可が付与されていません。',
   remindBody: '約 5 分後に通過します。空を見上げてください。',
   remindSet: '{time} の通過 5 分前に通知を設定しました。このページを開いたままにしてください。',
+  lunarOpen: '地球・月',
+  lunarLoadError: '地球・月の暦データを読み込めませんでした。再度開くかページを再読み込みしてください。',
 }

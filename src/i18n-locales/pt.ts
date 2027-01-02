@@ -204,4 +204,6 @@ export default {
   remindDenied: 'Permissão de notificação não concedida.',
   remindBody: 'Passagem em cerca de 5 minutos. Olhe para cima.',
   remindSet: 'Lembrete definido para 5 minutos antes da passagem de {time}. Mantenha esta página aberta.',
+  lunarOpen: 'Terra–Lua',
+  lunarLoadError: 'Falha ao carregar as efemérides lunares. Reabra ou recarregue a página.',
 }

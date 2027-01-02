@@ -210,6 +210,8 @@ const en = {
   remindDenied: 'Notification permission not granted.',
   remindBody: 'Pass in about 5 minutes. Look up.',
   remindSet: 'Reminder set for 5 minutes before the {time} pass. Keep this page open.',
+  lunarOpen: 'Earth–Moon',
+  lunarLoadError: 'Failed to load lunar ephemeris. Reopen or reload the page.',
 } as const;
 
 const zh = {
@@ -418,6 +420,8 @@ const zh = {
   remindDenied: '通知权限未授予。',
   remindBody: '约 5 分钟后过境，抬头看。',
   remindSet: '已设置提醒：{time} 过境前 5 分钟。页面需保持打开。',
+  lunarOpen: '地月系统',
+  lunarLoadError: '地月星历加载失败，请再次打开或刷新页面。',
 } as const satisfies Record<keyof typeof en, string>;
 
 export type I18nKey = keyof typeof en;

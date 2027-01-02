@@ -204,4 +204,6 @@ export default {
   remindDenied: '알림 권한이 허용되지 않았습니다.',
   remindBody: '약 5분 후 통과합니다. 하늘을 보세요.',
   remindSet: '{time} 통과 5분 전 알림을 설정했습니다. 이 페이지를 열어 두세요.',
+  lunarOpen: '지구·달',
+  lunarLoadError: '지구·달 역서 데이터를 불러오지 못했습니다. 다시 열거나 페이지를 새로고침하세요.',
 }

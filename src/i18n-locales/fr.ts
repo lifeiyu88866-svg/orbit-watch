@@ -204,4 +204,6 @@ export default {
   remindDenied: 'Autorisation de notification refusée.',
   remindBody: 'Passage dans environ 5 minutes. Regardez le ciel.',
   remindSet: 'Rappel défini 5 minutes avant le passage de {time}. Gardez cette page ouverte.',
+  lunarOpen: 'Terre–Lune',
+  lunarLoadError: 'Impossible de charger les éphémérides lunaires. Rouvrez ou rechargez la page.',
 }

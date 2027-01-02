@@ -50,9 +50,6 @@ import {
 import {
   APOLLO_SITES,
   createLunarSystemLoader,
-  formatApolloLocation,
-  formatLunarNote,
-  formatLunarReadout,
 } from './lunar-panel';
 import {
   PREFS_KEY,
@@ -1982,45 +1979,46 @@ export async function startApp(): Promise<void> {
   });
   const ensureLunarSystem = (needOrbit = false) => lunarLoader.request(needOrbit);
   const paintLunar = () => {
-    const zh = lang === 'zh';
     const mode = lunarMode();
+    const lunarMod = lunarLoader.current();
+    const copy = lunarMod?.getLunarCopy(lang);
     lunar.panel.hidden = mode === 'globe' || mapOn;
     dockLunarPanel(!lunar.panel.hidden);
     setPressed(lunar.open, !lunar.panel.hidden);
-    lunar.open.textContent = zh ? '地月系统' : 'Earth–Moon';
+    lunar.open.textContent = translate(lang, 'lunarOpen');
     siteToggle.hidden = mode !== 'moon' || !earth?.moonReady || mapOn;
     if (siteToggle.hidden) guide.hidden = true;
     if (guide.hidden) landing = undefined;
     siteToggle.setAttribute('aria-expanded', String(!guide.hidden));
-    siteToggle.textContent = guide.hidden ? (zh ? '阿波罗着陆点' : 'Apollo sites') : (zh ? '返回' : 'Back');
-    lunar.title.textContent = guide.hidden ? (zh ? '地月系统' : 'Earth–Moon system') : (zh ? '阿波罗着陆点' : 'Apollo sites');
-    if (!guide.hidden) {
+    if (copy) {
+      siteToggle.textContent = guide.hidden ? copy.sites : copy.back;
+      lunar.title.textContent = guide.hidden ? copy.systemTitle : copy.sites;
+      lunar.exit.textContent = copy.exit;
+      lunar.pair.textContent = copy.pair;
+      lunar.orbit.textContent = copy.orbit;
+      lunar.moon.textContent = copy.moon;
+      lunar.earlier.setAttribute('aria-label', copy.earlier);
+      lunar.later.setAttribute('aria-label', copy.later);
+      lunar.note.textContent = lunarMod!.formatLunarNoteCopy(mode, mapOn, lang);
+    }
+    if (!guide.hidden && lunarMod) {
       sites.forEach((site, i) => {
         const button = missions.children[i];
-        button.setAttribute('aria-label', zh ? `居中查看阿波罗${site[0]}号着陆点` : `Center Apollo ${site[0]} landing site`);
+        button.setAttribute('aria-label', lunarMod.formatApolloSiteLabel(site[0], lang));
         setPressed(button, site === landing);
       });
       const location = must<HTMLElement>('lunar-location');
-      const text = formatApolloLocation(landing, zh);
+      const text = lunarMod.formatApolloLocationCopy(landing, lang);
       if (location.textContent !== text) location.textContent = text;
-      must('lunar-source').textContent = zh ? 'NASA LRO 定位 · 影像无法分辨登月舱' : 'NASA LRO positions · Landers too small to see';
+      must('lunar-source').textContent = copy!.source;
     }
-    lunar.exit.textContent = zh ? '回到地球' : 'Globe';
-    lunar.pair.textContent = zh ? '真实比例' : 'True scale';
-    lunar.orbit.textContent = zh ? '完整轨道' : 'Whole orbit';
-    lunar.moon.textContent = zh ? '月球近景' : 'Moon close-up';
-    lunar.earlier.setAttribute('aria-label', zh ? '后退一天' : 'Back one day');
-    lunar.later.setAttribute('aria-label', zh ? '前进一天' : 'Forward one day');
     for (const key of ['pair', 'orbit', 'moon'] as const) setPressed(lunar[key], mode === key);
-    lunar.note.textContent = formatLunarNote(mode, mapOn, zh);
-    if (currentLunar) {
-      const formatted = formatLunarReadout(currentLunar, zh);
+    if (currentLunar && lunarMod) {
+      const formatted = lunarMod.formatLunarReadoutCopy(currentLunar, lang);
       lunar.readout.textContent = formatted.readout;
       lunar.compact.textContent = formatted.compact;
     } else if (lunarLoadError) {
-      lunar.readout.textContent = zh
-        ? '地月星历加载失败，请再次打开或刷新页面。'
-        : 'Failed to load lunar ephemeris. Reopen or reload the page.';
+      lunar.readout.textContent = translate(lang, 'lunarLoadError');
     }
   };
   if (earth) earth.onMoonReady = paintLunar;

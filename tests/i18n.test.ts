@@ -93,6 +93,7 @@ describe('i18n tables', () => {
           'watchToggle', 'ipInfoTip', 'consoleLeft', 'consoleTimebar', 'compareEmpty',
           'densitySummary', 'densityStarlinkReady', 'densityStarlinkOff',
           'remindNoPass', 'remindUnsupported', 'remindDenied', 'remindBody', 'remindSet',
+          'lunarOpen', 'lunarLoadError',
         ] as const) {
           expect(translate(lang, k), `${lang}.${k} localized`).not.toBe(translate('en', k));
         }

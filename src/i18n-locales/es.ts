@@ -204,4 +204,6 @@ export default {
   remindDenied: 'Permiso de notificaciones no concedido.',
   remindBody: 'Paso en unos 5 minutos. Mira al cielo.',
   remindSet: 'Recordatorio fijado 5 minutos antes del paso de las {time}. Mantén esta página abierta.',
+  lunarOpen: 'Tierra–Luna',
+  lunarLoadError: 'No se pudieron cargar las efemérides lunares. Vuelve a abrir o recarga la página.',
 }
