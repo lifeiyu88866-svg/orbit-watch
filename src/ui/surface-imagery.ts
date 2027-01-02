@@ -4,7 +4,7 @@ import { AERIAL, aerialPlan, looksLikeAerialPhoto, regionalAerialAt, type Aerial
 import { createLazyLoader, createRetryGate } from './lazy-modules';
 
 interface Spot { lat: number; lon: number; label: string }
-type ImageryHooks = { language: () => Lang; start: () => Spot | null };
+type ImageryHooks = { language: () => Lang; start: () => Spot | null; onLocaleState?: () => void };
 const SAMPLE = { lat: 1.2868, lon: 103.8545, label: 'Singapore / 新加坡' };
 const MIN_ZOOM = 13;
 const EXAMPLES: Record<string, Spot> = {
@@ -176,7 +176,9 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
     if (isSurfaceLanguageLoaded(target)) return;
     if (!retry && surfaceLanguageFailed(target)) return;
     void ensureSurfaceLanguage(target, { retry }).then((loaded) => {
-      if (loaded && token === localeToken && hooks.language() === target) applyCopy();
+      if (token !== localeToken || hooks.language() !== target) return;
+      if (loaded) applyCopy();
+      hooks.onLocaleState?.();
     });
   }
 
@@ -427,5 +429,5 @@ export function mountSurfaceImagery(hooks: ImageryHooks) {
   });
   const observer = new ResizeObserver(schedule);
   localize();
-  return { localize, isOpen: () => dialog.open };
+  return { localize, isOpen: () => dialog.open, localeFailed: () => surfaceLanguageFailed(hooks.language()) };
 }

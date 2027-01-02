@@ -185,7 +185,7 @@ describe('lazy-modals', () => {
         attempts += 1;
         if (attempts === 1) throw new Error('offline');
         trigger.addEventListener('click', () => { realClicks += 1; });
-        return { localize, isOpen: () => realClicks > 0 };
+        return { localize, isOpen: () => realClicks > 0, localeFailed: () => true };
       },
     }));
 
@@ -209,6 +209,10 @@ describe('lazy-modals', () => {
     expect(api.isOpen()).toBe(true);
     api.localize();
     expect(localize).toHaveBeenCalledTimes(1);
+    expect(localize).toHaveBeenLastCalledWith(false);
+    api.localize(true);
+    expect(localize).toHaveBeenLastCalledWith(true);
+    expect(api.localeFailed()).toBe(true);
   });
 
   it('cancels queued solar show when close() runs mid-load and applies latest requested body', async () => {

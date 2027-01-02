@@ -532,7 +532,7 @@ export async function startApp(): Promise<void> {
     };
   };
 
-  const surfaceImagery = createLazySurfaceImagery({ language: () => lang, start: placeOf });
+  const surfaceImagery = createLazySurfaceImagery({ language: () => lang, start: placeOf, onLocaleState: () => paintLocaleNotice() });
 
   const paintChrome = () => {
     setText(elPlay, playing ? tr('pause') : tr('play'));
@@ -1917,7 +1917,11 @@ export async function startApp(): Promise<void> {
   localeNotice.append(localeNoticeText, localeRetryBtn);
   document.body.append(localeNotice);
   const paintLocaleNotice = () => {
-    if ((!languageFailed(lang) || isLanguageLoaded(lang)) && !chartsLangMod?.chartLanguageFailed(lang)) {
+    const failed = (languageFailed(lang) && !isLanguageLoaded(lang))
+      || chartsLangMod?.chartLanguageFailed(lang)
+      || legacyLangMod?.legacyLanguageFailed(lang)
+      || surfaceImagery.localeFailed();
+    if (!failed) {
       localeNotice.hidden = true;
       return;
     }
@@ -1928,11 +1932,18 @@ export async function startApp(): Promise<void> {
   };
   let chartsLangMod: typeof import('./charts') | null = null;
   let chartLocaleToken = 0;
+  let legacyLangMod: typeof import('../orbit/legacy') | null = null;
   let lastHistoryArgs: { load: import('../orbit/legacy').LegacyLoad; entry: NonNullable<Parameters<typeof elementFacts>[0]>; ordered: TleSet[]; legacy: typeof import('../orbit/legacy') } | null = null;
   const paintHistoryReport = (h: NonNullable<typeof lastHistoryArgs>) => setText(elHistoryBody, h.legacy.formatLegacyArchiveReport({
     load: h.load, ordered: h.ordered, lang, currentOrigin: h.entry.origin, currentEpochMs: h.entry.epochMs,
     currentInclinationDeg: asNumber(h.entry.omm.INCLINATION), formatUtc, formatNumber,
   }));
+  const syncLegacyLang = (mod: typeof import('../orbit/legacy'), retry = false) => {
+    const h = lastHistoryArgs, target = lang;
+    mod.syncLegacyLanguage(target, retry, () => {
+      if (!disposed && lang === target && h && lastHistoryArgs === h) paintHistoryReport(h);
+    }, paintLocaleNotice);
+  };
   const repaintActiveCharts = () => {
     if (trackOn) drawTrackMap();
     if (currentPrediction()) paintPasses();
@@ -1962,7 +1973,7 @@ export async function startApp(): Promise<void> {
     paintRadar();
     feedList.forEach(feed => feed.paint());
     modelViewer.translate();
-    surfaceImagery.localize();
+    surfaceImagery.localize(retryCharts);
     solarViewer.localize();
     tonight.localize();
     paintLunar();
@@ -1975,9 +1986,8 @@ export async function startApp(): Promise<void> {
     if (chartsLangMod) syncChartsLang(chartsLangMod, retryCharts);
     repaintScreen?.();
     if (lastHistoryArgs) {
-      const h = lastHistoryArgs, target = lang;
-      paintHistoryReport(h);
-      h.legacy.syncLegacyLanguage(target, retryCharts, () => { if (!disposed && lang === target && lastHistoryArgs === h) paintHistoryReport(h); });
+      paintHistoryReport(lastHistoryArgs);
+      syncLegacyLang(lastHistoryArgs.legacy, retryCharts);
     }
     repaintPlan?.();
     if (stationsFailed) paintLayers();
@@ -2018,6 +2028,8 @@ export async function startApp(): Promise<void> {
     if (localeRetryBtn.getAttribute('aria-disabled') === 'true') return;
     syncAppLocale(true);
     if (chartsLangMod?.chartLanguageFailed(lang)) syncChartsLang(chartsLangMod, true);
+    if (legacyLangMod?.legacyLanguageFailed(lang)) syncLegacyLang(legacyLangMod, true);
+    if (surfaceImagery.localeFailed()) surfaceImagery.localize(true);
   });
   if (!isLanguageLoaded(lang)) syncAppLocale();
   onChange(elLang, () => {
@@ -2845,21 +2857,24 @@ export async function startApp(): Promise<void> {
       return;
     }
     showMsg(elHistoryBody, () => tr('historyBusy'));
+    const clearHistory = () => {
+      elHistoryChart.hidden = true;
+      setText(elHistoryLegend, '');
+      lastHistoryArgs = null;
+    };
     let legacy: typeof import('../orbit/legacy');
     try {
       legacy = await loadLegacyModule();
     } catch (error) {
-      elHistoryChart.hidden = true;
-      setText(elHistoryLegend, '');
-      lastHistoryArgs = null;
+      clearHistory();
       showMsg(elHistoryBody, () => `${moduleFail('historyTitle')}\nError: ${errMsg(error, String(error))}`);
       return;
     }
+    legacyLangMod = legacy;
     const [load] = await Promise.all([legacy.loadLegacyArchive(entry.noradId), legacy.ensureLegacyLanguage(lang)]);
+    paintLocaleNotice();
     if (!load.available || load.sets.length < 2) {
-      elHistoryChart.hidden = true;
-      setText(elHistoryLegend, '');
-      lastHistoryArgs = null;
+      clearHistory();
       setText(elHistoryBody, [load.note, load.url ?? '', load.error ? `Error: ${load.error}` : ''].filter(Boolean).join('\n'));
       return;
     }

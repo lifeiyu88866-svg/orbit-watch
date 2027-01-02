@@ -244,6 +244,56 @@ describe('formatLegacyArchiveReport', () => {
     expect(mod.isLegacyLanguageLoaded('ru')).toBe(true);
     vi.resetModules();
   });
+
+  it('notifies onState on standalone syncLegacyLanguage failure and recovers on retry', async () => {
+    const { vi } = await import('vitest');
+    vi.resetModules();
+    const mod = await import('../src/orbit/legacy');
+    let readyCalls = 0;
+    let stateCalls = 0;
+    const observedFailed: boolean[] = [];
+    const onReady = () => { readyCalls += 1; };
+    const onState = () => {
+      stateCalls += 1;
+      observedFailed.push(mod.legacyLanguageFailed('ja'));
+    };
+
+    let shouldFail = true;
+    let loaderCalls = 0;
+    vi.doMock('../src/orbit/legacy-locales/ja', async () => {
+      loaderCalls += 1;
+      if (shouldFail) throw new Error('legacy ja offline');
+      return vi.importActual('../src/orbit/legacy-locales/ja');
+    });
+
+    try {
+      mod.syncLegacyLanguage('ja', false, onReady, onState);
+      await new Promise((r) => setTimeout(r, 15));
+      expect(loaderCalls).toBe(1);
+      expect(readyCalls).toBe(0);
+      expect(stateCalls).toBe(1);
+      expect(observedFailed).toEqual([true]);
+
+      // Non-retry sync skips network (no retry storm).
+      mod.syncLegacyLanguage('ja', false, onReady, onState);
+      await new Promise((r) => setTimeout(r, 15));
+      expect(loaderCalls).toBe(1);
+      expect(readyCalls).toBe(0);
+
+      // Explicit retry loads pack, invokes onReady + onState, and clears failed state.
+      shouldFail = false;
+      mod.syncLegacyLanguage('ja', true, onReady, onState);
+      await new Promise((r) => setTimeout(r, 15));
+      expect(readyCalls).toBe(1);
+      expect(stateCalls).toBe(2);
+      expect(observedFailed).toEqual([true, false]);
+      expect(mod.legacyLanguageFailed('ja')).toBe(false);
+      expect(mod.isLegacyLanguageLoaded('ja')).toBe(true);
+    } finally {
+      vi.doUnmock('../src/orbit/legacy-locales/ja');
+      vi.resetModules();
+    }
+  });
 });
 
 describe('server legacy download byte limit', () => {

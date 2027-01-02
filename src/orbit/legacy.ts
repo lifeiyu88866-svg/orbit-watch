@@ -389,11 +389,13 @@ export function ensureLegacyLanguage(
   return promise;
 }
 
-export function syncLegacyLanguage(lang: string, retry: boolean, onReady: () => void): void {
+export function syncLegacyLanguage(lang: string, retry: boolean, onReady: () => void, onState?: () => void): void {
   const token = ++syncToken;
   if (isLegacyLanguageLoaded(lang) || (!retry && legacyLanguageFailed(lang))) return;
   void ensureLegacyLanguage(lang, { retry }).then((ok) => {
-    if (ok && token === syncToken) onReady();
+    if (token !== syncToken) return;
+    if (ok) onReady();
+    onState?.();
   });
 }
 

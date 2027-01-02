@@ -65,6 +65,7 @@ describe('surface-imagery live localize attribution', () => {
     vi.restoreAllMocks();
     vi.doUnmock('../src/scene/imagery-tiles');
     vi.doUnmock('../src/scene/open-aerial');
+    vi.doUnmock('../src/ui/surface-imagery-locales/ja');
     vi.resetModules();
     vi.unstubAllGlobals();
   });
@@ -259,5 +260,64 @@ describe('surface-imagery live localize attribution', () => {
     expect(surfaceLanguageFailed('ru')).toBe(false);
     expect(isSurfaceLanguageLoaded('ru')).toBe(true);
     expect(surfaceImageryLabels('ru').button).not.toBe(surfaceImageryLabels('en').button);
+  });
+
+  it('fires onLocaleState on standalone failure, gates retries, and live-repaints on retry recovery', async () => {
+    const ids = [
+      'open', 'dialog', 'viewport', 'status', 'scale', 'closer', 'wider',
+      'close', 'labels', 'examples', 'credit', 'title', 'reset', 'label-text', 'help',
+    ];
+    const map = new Map<string, FakeEl>();
+    for (const id of ids) map.set(`surface-${id}`, new FakeEl(id === 'labels' ? 'input' : 'div'));
+    vi.stubGlobal('document', {
+      activeElement: null,
+      body: new FakeEl('body'),
+      getElementById: (id: string) => map.get(id) ?? null,
+      createElement: (tag: string) => new FakeEl(tag),
+      createTextNode: (text: string) => { const n = new FakeEl('#text'); n.textContent = text; return n; },
+    });
+    vi.stubGlobal('window', {
+      setTimeout: (cb: () => void, ms: number) => globalThis.setTimeout(cb, ms) as unknown as number,
+      clearTimeout: (id: number) => globalThis.clearTimeout(id),
+    });
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('HTMLImageElement', FakeEl);
+
+    let fail = true;
+    let calls = 0;
+    const jaPack = (await vi.importActual<{ default: string }>('../src/ui/surface-imagery-locales/ja')).default;
+    vi.doMock('../src/ui/surface-imagery-locales/ja', async () => {
+      calls += 1;
+      if (fail) throw new Error('surface ja offline');
+      return { default: jaPack };
+    });
+
+    const observed: boolean[] = [];
+    const { mountSurfaceImagery } = await import('../src/ui/surface-imagery');
+    const imagery = mountSurfaceImagery({
+      language: () => 'ja',
+      start: () => null,
+      onLocaleState: () => observed.push(imagery.localeFailed()),
+    });
+
+    await new Promise((r) => setTimeout(r, 15));
+    expect(calls).toBe(1);
+    expect(imagery.localeFailed()).toBe(true);
+    expect(observed).toEqual([true]);
+    expect(map.get('surface-title')!.textContent).toBe('Earth · street imagery');
+
+    // Non-retry localize() skips network (no retry storm).
+    imagery.localize();
+    await new Promise((r) => setTimeout(r, 15));
+    expect(calls).toBe(1);
+    expect(imagery.localeFailed()).toBe(true);
+
+    // Explicit retry loads pack, repaints dialog title, and notifies cleared failure.
+    fail = false;
+    imagery.localize(true);
+    await new Promise((r) => setTimeout(r, 15));
+    expect(imagery.localeFailed()).toBe(false);
+    expect(observed).toEqual([true, false]);
+    expect(map.get('surface-title')!.textContent).toBe('地球 · ストリート画像');
   });
 });

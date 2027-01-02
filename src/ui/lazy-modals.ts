@@ -230,12 +230,13 @@ export function createLazySurfaceImagery(hooks: SurfaceImageryHooks, options?: L
     options,
   });
   return {
-    localize: () => {
+    localize: (retry = false) => {
       const api = modal.getApi();
-      if (api) api.localize();
+      if (api) api.localize(retry);
       else modal.sync();
     },
     isOpen: modal.isOpen,
+    localeFailed: () => modal.getApi()?.localeFailed() ?? false,
   };
 }
 

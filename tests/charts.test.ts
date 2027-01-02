@@ -248,4 +248,35 @@ describe('history chart helpers', () => {
       cur.forEach((s, idx) => expect(s).not.toBe(enOut[idx]));
     }
   });
+
+  it('surfaces standalone failure state, gates non-retry calls, and recovers on retry', async () => {
+    const { vi } = await import('vitest');
+    vi.resetModules();
+    const mod = await import('../src/ui/charts');
+    let attempts = 0;
+    const failing = async () => {
+      attempts += 1;
+      throw new Error('chart locale offline');
+    };
+    expect(await mod.ensureChartLanguage('ja', { loader: failing })).toBe(false);
+    expect(attempts).toBe(1);
+    expect(mod.chartLanguageFailed('ja')).toBe(true);
+    expect(mod.isChartLanguageLoaded('ja')).toBe(false);
+
+    // Non-retry follow-up skips network (no retry storm).
+    expect(await mod.ensureChartLanguage('ja', { loader: failing })).toBe(false);
+    expect(attempts).toBe(1);
+
+    // Explicit retry clears failed state and enables localized rendering.
+    const jaPack = (await import('../src/ui/charts-locales/ja')).default;
+    expect(await mod.ensureChartLanguage('ja', { retry: true, loader: async () => ({ default: jaPack }) })).toBe(true);
+    expect(mod.chartLanguageFailed('ja')).toBe(false);
+    expect(mod.isChartLanguageLoaded('ja')).toBe(true);
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    const mock = makeMockCtx();
+    const trkCanvas = { width: 640, height: 240, getBoundingClientRect: () => ({ width: 640, height: 240 }), getContext: () => mock.ctx } as unknown as HTMLCanvasElement;
+    mod.renderTrackMap(trkCanvas, null, null, Date.now(), null, 'ja');
+    expect(mock.texts.at(-1)).toMatch(/[\u3040-\u30ff\p{Script=Han}]/u);
+    vi.resetModules();
+  });
 });
