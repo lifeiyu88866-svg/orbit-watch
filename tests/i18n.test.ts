@@ -292,15 +292,13 @@ describe('i18n tables', () => {
     });
 
     // Explicit allowlist: 5 non-copy locale/CJK-separator lines plus remaining
-    // Round 76 solar-view.ts language() === 'zh' helper (shrink-only).
+    // (0 bilingual copy branches remain anywhere in src/).
     const allowlist = new Set([
       "src/data/library.ts:return [loc.unavailable, reason, loc.ommNote].filter(Boolean).join(lang === 'zh' || lang === 'ja' ? '' : ' ');",
       "src/data/status.ts:const cjk = lang === 'zh' || lang === 'ja';",
       "src/i18n.ts:document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;",
       "src/ui/app.ts:const locale = lang === 'zh' ? 'zh-CN' : lang;",
       "src/ui/tonight-sky.ts:const sep = lang === 'zh' || lang === 'ja' ? '' : ' ';",
-      // Pending Round 76: remove when solar-view.ts moves to 8 locales.
-      "src/ui/solar-view.ts:const t = (zh: string, en: string) => hooks.language() === 'zh' ? zh : en;",
     ]);
     const pattern = /(?:lang|language\(\))\s*===?\s*['"]zh['"]|(?:lang|language\(\))\s*!==?\s*['"]zh['"]|(?<![\w$])zh\s*\?(?!\.)|\(\s*zh\s*$/;
     const found: string[] = [];
