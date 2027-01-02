@@ -86,11 +86,15 @@ describe('postProcessProfile', () => {
 });
 
 describe('initialQualityTier', () => {
-  it('uses tier 1 for saveData or <= 2 GB memory and tier 0 otherwise', () => {
+  it('uses tier 1 for saveData, 2g/slow-2g, or <= 2 GB memory and tier 0 otherwise', () => {
     expect(initialQualityTier({})).toBe(0);
     expect(initialQualityTier({ saveData: false, deviceMemory: 8 })).toBe(0);
     expect(initialQualityTier({ deviceMemory: 4 })).toBe(0);
     expect(initialQualityTier({ deviceMemory: 0 })).toBe(0);
+    expect(initialQualityTier({ effectiveType: '3g' })).toBe(0);
+    expect(initialQualityTier({ effectiveType: '4g' })).toBe(0);
+    expect(initialQualityTier({ effectiveType: '2g' })).toBe(1);
+    expect(initialQualityTier({ effectiveType: 'slow-2g' })).toBe(1);
     expect(initialQualityTier({ deviceMemory: 2 })).toBe(1);
     expect(initialQualityTier({ deviceMemory: 1 })).toBe(1);
     expect(initialQualityTier({ saveData: true, deviceMemory: 16 })).toBe(1);
@@ -116,6 +120,13 @@ describe('shouldLoadSmaaPass', () => {
     expect(shouldLoadSmaaPass({ smaa: true }, true, 320)).toBe(true);
     expect(shouldLoadSmaaPass({ smaa: false }, false, 1280)).toBe(false);
     expect(shouldLoadSmaaPass({ smaa: false }, true, 320)).toBe(false);
+    const slowTier = initialQualityTier({ effectiveType: '2g' });
+    const slow2gTier = initialQualityTier({ effectiveType: 'slow-2g' });
+    expect(shouldLoadSmaaPass(postProcessProfile(slowTier, false), false, 1280)).toBe(false);
+    expect(shouldLoadSmaaPass(postProcessProfile(slow2gTier, false), false, 1280)).toBe(false);
+    expect(shouldLoadSmaaPass(postProcessProfile(slowTier, true), true, 1280)).toBe(true);
+    expect(shouldLoadSmaaPass(postProcessProfile(initialQualityTier({ effectiveType: '3g' }), false), false, 1280)).toBe(true);
+    expect(shouldLoadSmaaPass(postProcessProfile(initialQualityTier({ effectiveType: '4g' }), false), false, 1280)).toBe(true);
   });
 });
 

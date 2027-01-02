@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ensureLanguage, LANGS } from '../src/i18n';
 import {
   APOLLO_SITES,
   createLunarSystemLoader,
@@ -47,7 +48,8 @@ describe('lunar-panel helpers', () => {
     expect(formatLunarNote('pair', true, false)).not.toContain('Moon close-up');
   });
 
-  it('localizes all helpers across 8 locales and falls back to en for unknown codes', () => {
+  it('localizes all helpers across 8 locales and falls back to en for unknown codes', async () => {
+    await Promise.all(LANGS.map((code) => ensureLanguage(code)));
     const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
     const sample = { elongationDeg: 180, moonDistanceKm: 384400.4, illumination: 0.996 };
     const enEmpty = formatApolloLocation(undefined, 'en');

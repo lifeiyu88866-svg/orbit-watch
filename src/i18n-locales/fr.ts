@@ -219,3 +219,5 @@ export default {
   lazyUi: 'Échec du chargement : {name}. Cliquez à nouveau ou rechargez la page.|Galerie de modèles 3D|Images de rue|Système solaire|Vue du système solaire',
   fmtUnits: ' h| min| s| |SIM',
 }
+
+export const lunarUi = 'Système Terre–Lune|Sites Apollo|Retour|Centrer le site d’alunissage d’Apollo {mission}|Choisissez une mission pour centrer son site|Apollo {mission}|Positions NASA LRO · Modules trop petits pour être vus|Globe|Échelle réelle|Orbite entière|Lune rapprochée|Un jour en arrière|Un jour en avant|La Terre, la Lune et leur distance partagent une même échelle ; le relief est accentué. L’éclairage est géocentrique et n’inclut pas les éclipses.| Passez en Lune rapprochée pour voir les sites Apollo.|fr-FR|{distance} km centre à centre · {phase} · {lit}% éclairée|{phase} · {lit}% écl.|Nouvelle lune|Premier croissant|Premier quartier|Gibbeuse croissante|Pleine lune|Gibbeuse décroissante|Dernier quartier|Dernier croissant';

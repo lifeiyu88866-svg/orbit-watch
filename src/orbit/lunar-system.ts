@@ -12,7 +12,7 @@ import {
   RotateVector, RotationAxis, Rotation_EQJ_EQD, SearchMoonPhase, SiderealTime,
   Vector, type AstroTime,
 } from 'astronomy-engine';
-import type { Lang } from '../i18n';
+import { getLunarLocalePacked, type Lang } from '../i18n';
 import { EARTH_RADIUS_KM, type SceneVec } from './geo';
 
 const DAY_MS = 86_400_000;
@@ -145,7 +145,7 @@ export interface LunarCopy {
   compact: string;
 }
 
-const LUNAR_COPY: Record<Lang, LunarCopy> = {
+const LUNAR_CORE: Partial<Record<Lang, LunarCopy>> = {
   en: {
     systemTitle: 'Earth–Moon system',
     sites: 'Apollo sites',
@@ -188,136 +188,36 @@ const LUNAR_COPY: Record<Lang, LunarCopy> = {
     readout: '地月中心距离 {distance} 公里 · {phase} · {lit}% 受照',
     compact: '{phase} · {lit}% 受照',
   },
-  ja: {
-    systemTitle: '地球・月系',
-    sites: 'アポロ着陸地点',
-    back: '戻る',
-    apolloLabel: 'アポロ{mission}号着陸地点を中央に表示',
-    apolloEmpty: 'ミッションを選ぶと着陸地点を中央に表示します',
-    apolloPrefix: 'アポロ{mission}',
-    source: 'NASA LRO 測位 · 着陸船は画像では解像不可',
-    exit: '地球に戻る',
-    pair: '実寸比例',
-    orbit: '全軌道',
-    moon: '月の近景',
-    earlier: '1日戻る',
-    later: '1日進む',
-    noteBase: '地球・月・中心距離は同一スケール、地形は強調表示。満ち欠けは地球中心基準で、食は再現しません。',
-    noteHint: 'アポロ着陸地点を見るには「月の近景」へ切り替えてください。',
-    locale: 'ja-JP',
-    phases: ['新月', '三日月', '上弦の月', '十三夜月', '満月', '十六夜月', '下弦の月', '有明の月'],
-    readout: '地月中心距離 {distance} km · {phase} · {lit}% 照光',
-    compact: '{phase} · {lit}% 照光',
-  },
-  ko: {
-    systemTitle: '지구·달 계',
-    sites: '아폴로 착륙지',
-    back: '뒤로',
-    apolloLabel: '아폴로 {mission}호 착륙지를 중앙에 표시',
-    apolloEmpty: '임무를 선택해 착륙 구역을 중앙에서 보세요',
-    apolloPrefix: '아폴로 {mission}',
-    source: 'NASA LRO 위치 · 착륙선은 영상에서 식별 불가',
-    exit: '지구본',
-    pair: '실제 비율',
-    orbit: '전체 궤도',
-    moon: '달 근접',
-    earlier: '하루 뒤로',
-    later: '하루 앞으로',
-    noteBase: '지구, 달, 중심 거리는 같은 축척이며 지형은 강조되었습니다. 위상은 지구 중심 기준이며 식은 모사하지 않습니다.',
-    noteHint: ' 아폴로 착륙지를 보려면 «달 근접»으로 전환하세요.',
-    locale: 'ko-KR',
-    phases: ['삭', '초승달', '상현달', '상현망', '보름달', '하현망', '하현달', '그믐달'],
-    readout: '중심 간 거리 {distance} km · {phase} · {lit}% 조광',
-    compact: '{phase} · {lit}% 조광',
-  },
-  ru: {
-    systemTitle: 'Система Земля–Луна',
-    sites: 'Места Аполлона',
-    back: 'Назад',
-    apolloLabel: 'Центрировать место посадки Аполлона-{mission}',
-    apolloEmpty: 'Выберите миссию, чтобы центрировать точку посадки',
-    apolloPrefix: 'Аполлон-{mission}',
-    source: 'Данные NASA LRO · Посадочные модули слишком малы',
-    exit: 'Глобус',
-    pair: 'Истинный масштаб',
-    orbit: 'Вся орбита',
-    moon: 'Луна крупно',
-    earlier: 'На день назад',
-    later: 'На день вперёд',
-    noteBase: 'Земля, Луна и расстояние даны в одном масштабе; рельеф усилен. Фаза видна из центра Земли, затмения не моделируются.',
-    noteHint: ' Переключитесь на «Луна крупно», чтобы увидеть места Аполлона.',
-    locale: 'ru-RU',
-    phases: ['Новолуние', 'Растущий серп', 'Первая четверть', 'Растущая луна', 'Полнолуние', 'Убывающая луна', 'Последняя четверть', 'Убывающий серп'],
-    readout: 'Между центрами {distance} км · {phase} · {lit}% освещено',
-    compact: '{phase} · {lit}% осв.',
-  },
-  es: {
-    systemTitle: 'Sistema Tierra–Luna',
-    sites: 'Sitios Apolo',
-    back: 'Volver',
-    apolloLabel: 'Centrar el sitio de alunizaje del Apolo {mission}',
-    apolloEmpty: 'Elige una misión para centrar su sitio',
-    apolloPrefix: 'Apolo {mission}',
-    source: 'Posiciones NASA LRO · Módulos demasiado pequeños',
-    exit: 'Globo',
-    pair: 'Escala real',
-    orbit: 'Órbita completa',
-    moon: 'Luna de cerca',
-    earlier: 'Un día atrás',
-    later: 'Un día adelante',
-    noteBase: 'La Tierra, la Luna y su distancia comparten escala; el relieve está realzado. La iluminación es geocéntrica y no simula eclipses.',
-    noteHint: ' Cambia a Luna de cerca para ver los sitios Apolo.',
-    locale: 'es-ES',
-    phases: ['Luna nueva', 'Creciente', 'Cuarto creciente', 'Gibosa creciente', 'Luna llena', 'Gibosa menguante', 'Cuarto menguante', 'Menguante'],
-    readout: '{distance} km entre centros · {phase} · {lit}% iluminada',
-    compact: '{phase} · {lit}% ilum.',
-  },
-  pt: {
-    systemTitle: 'Sistema Terra–Lua',
-    sites: 'Locais Apollo',
-    back: 'Voltar',
-    apolloLabel: 'Centralizar local de pouso da Apollo {mission}',
-    apolloEmpty: 'Escolha uma missão para centralizar o local',
-    apolloPrefix: 'Apollo {mission}',
-    source: 'Posições NASA LRO · Módulos pequenos demais',
-    exit: 'Globo',
-    pair: 'Escala real',
-    orbit: 'Órbita inteira',
-    moon: 'Lua de perto',
-    earlier: 'Voltar um dia',
-    later: 'Avançar um dia',
-    noteBase: 'Terra, Lua e distância compartilham a mesma escala; o relevo está realçado. A fase é vista do centro da Terra e não simula eclipses.',
-    noteHint: ' Mude para Lua de perto para ver os locais Apollo.',
-    locale: 'pt-PT',
-    phases: ['Lua nova', 'Crescente', 'Quarto crescente', 'Gibosa crescente', 'Lua cheia', 'Gibosa minguante', 'Quarto minguante', 'Minguante'],
-    readout: '{distance} km entre centros · {phase} · {lit}% iluminada',
-    compact: '{phase} · {lit}% ilum.',
-  },
-  fr: {
-    systemTitle: 'Système Terre–Lune',
-    sites: 'Sites Apollo',
-    back: 'Retour',
-    apolloLabel: 'Centrer le site d’alunissage d’Apollo {mission}',
-    apolloEmpty: 'Choisissez une mission pour centrer son site',
-    apolloPrefix: 'Apollo {mission}',
-    source: 'Positions NASA LRO · Modules trop petits pour être vus',
-    exit: 'Globe',
-    pair: 'Échelle réelle',
-    orbit: 'Orbite entière',
-    moon: 'Lune rapprochée',
-    earlier: 'Un jour en arrière',
-    later: 'Un jour en avant',
-    noteBase: 'La Terre, la Lune et leur distance partagent une même échelle ; le relief est accentué. L’éclairage est géocentrique et n’inclut pas les éclipses.',
-    noteHint: ' Passez en Lune rapprochée pour voir les sites Apollo.',
-    locale: 'fr-FR',
-    phases: ['Nouvelle lune', 'Premier croissant', 'Premier quartier', 'Gibbeuse croissante', 'Pleine lune', 'Gibbeuse décroissante', 'Dernier quartier', 'Dernier croissant'],
-    readout: '{distance} km centre à centre · {phase} · {lit}% éclairée',
-    compact: '{phase} · {lit}% écl.',
-  },
 };
 
+const PARSED_LUNAR_COPY = new Map<string, LunarCopy>();
+
+function parseLunarCopy(packed: string): LunarCopy | undefined {
+  const p = packed.split('|');
+  if (p.length !== 26) return undefined;
+  return {
+    systemTitle: p[0], sites: p[1], back: p[2], apolloLabel: p[3], apolloEmpty: p[4],
+    apolloPrefix: p[5], source: p[6], exit: p[7], pair: p[8], orbit: p[9], moon: p[10],
+    earlier: p[11], later: p[12], noteBase: p[13], noteHint: p[14], locale: p[15],
+    readout: p[16], compact: p[17],
+    phases: [p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25]],
+  };
+}
+
 export function getLunarCopy(lang: Lang): LunarCopy {
-  return LUNAR_COPY[lang] ?? LUNAR_COPY.en;
+  const builtIn = LUNAR_CORE[lang];
+  if (builtIn) return builtIn;
+  const cached = PARSED_LUNAR_COPY.get(lang);
+  if (cached) return cached;
+  const packed = getLunarLocalePacked(lang);
+  if (packed) {
+    const parsed = parseLunarCopy(packed);
+    if (parsed) {
+      PARSED_LUNAR_COPY.set(lang, parsed);
+      return parsed;
+    }
+  }
+  return LUNAR_CORE.en!;
 }
 
 export function formatApolloSiteLabel(mission: number, lang: Lang): string {

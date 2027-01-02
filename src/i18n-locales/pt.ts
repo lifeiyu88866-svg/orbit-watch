@@ -219,3 +219,5 @@ export default {
   lazyUi: 'Falha ao carregar: {name}. Clique novamente ou recarregue a página.|Galeria de modelos 3D|Imagens de rua|Sistema solar|Vista do sistema solar',
   fmtUnits: ' h| min| s| |SIM',
 }
+
+export const lunarUi = 'Sistema Terra–Lua|Locais Apollo|Voltar|Centralizar local de pouso da Apollo {mission}|Escolha uma missão para centralizar o local|Apollo {mission}|Posições NASA LRO · Módulos pequenos demais|Globo|Escala real|Órbita inteira|Lua de perto|Voltar um dia|Avançar um dia|Terra, Lua e distância compartilham a mesma escala; o relevo está realçado. A fase é vista do centro da Terra e não simula eclipses.| Mude para Lua de perto para ver os locais Apollo.|pt-PT|{distance} km entre centros · {phase} · {lit}% iluminada|{phase} · {lit}% ilum.|Lua nova|Crescente|Quarto crescente|Gibosa crescente|Lua cheia|Gibosa minguante|Quarto minguante|Minguante';

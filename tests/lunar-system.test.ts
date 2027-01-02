@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EARTH_RADIUS_KM, type SceneVec } from '../src/orbit/geo';
-import { LANGS } from '../src/i18n';
+import { ensureLanguage, LANGS } from '../src/i18n';
 import {
   formatApolloLocationCopy,
   formatApolloSiteLabel,
@@ -86,7 +86,8 @@ describe('Earth–Moon ephemeris', () => {
     expect(() => lunarOrbitAt(date, 0)).toThrow(RangeError);
   });
 
-  it('formats lunar UI copy across all 8 locales with no leaks, double spaces, or Chinese residue', () => {
+  it('formats lunar UI copy across all 8 locales with no leaks, double spaces, or Chinese residue', async () => {
+    await Promise.all(LANGS.map((code) => ensureLanguage(code)));
     const sample = { elongationDeg: 180, moonDistanceKm: 384400.4, illumination: 0.996 };
     const han = /[\u4e00-\u9fff]/;
     for (const lang of LANGS) {

@@ -1,13 +1,13 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { applyLanguage, ensureLanguage, isLanguageLoaded, LANGS, languageFailed, localeFallbackNotice, translate, type I18nKey } from '../src/i18n';
-import ja from '../src/i18n-locales/ja';
-import ko from '../src/i18n-locales/ko';
-import ru from '../src/i18n-locales/ru';
-import es from '../src/i18n-locales/es';
-import pt from '../src/i18n-locales/pt';
-import fr from '../src/i18n-locales/fr';
+import { applyLanguage, ensureLanguage, getLunarLocalePacked, isLanguageLoaded, LANGS, languageFailed, localeFallbackNotice, translate, type I18nKey } from '../src/i18n';
+import ja, { lunarUi as jaLunar } from '../src/i18n-locales/ja';
+import ko, { lunarUi as koLunar } from '../src/i18n-locales/ko';
+import ru, { lunarUi as ruLunar } from '../src/i18n-locales/ru';
+import es, { lunarUi as esLunar } from '../src/i18n-locales/es';
+import pt, { lunarUi as ptLunar } from '../src/i18n-locales/pt';
+import fr, { lunarUi as frLunar } from '../src/i18n-locales/fr';
 
 describe('i18n tables', () => {
   it('keeps en and zh built in and loads extra locales on demand', async () => {
@@ -85,6 +85,25 @@ describe('i18n tables', () => {
     for (const [lang, table] of Object.entries(extras)) {
       expect(table.passTitle, `${lang}.passTitle`).not.toBe(translate('en', 'passTitle'));
       expect(Object.keys(table).length, `${lang} key count`).toBe(keys.length);
+    }
+    const lunarShards = { ja: jaLunar, ko: koLunar, ru: ruLunar, es: esLunar, pt: ptLunar, fr: frLunar };
+    for (const [lang, packed] of Object.entries(lunarShards)) {
+      const slots = packed.split('|');
+      expect(slots.length, `${lang}.lunarUi slots`).toBe(26);
+      expect(getLunarLocalePacked(lang), `${lang}.lunarUi registered`).toBe(packed);
+      for (const slot of slots) {
+        expect(slot.trim().length, `${lang}.lunarUi empty slot`).toBeGreaterThan(0);
+        expect(slot, `${lang}.lunarUi double space`).not.toMatch(/ {2}/);
+        expect(slot, `${lang}.lunarUi leak`).not.toMatch(/undefined|NaN|\[object /);
+        if (lang !== 'ja') expect(slot, `${lang}.lunarUi Han residue`).not.toMatch(/[\u4e00-\u9fff]/);
+      }
+      expect(slots[3], `${lang}.apolloLabel`).toContain('{mission}');
+      expect(slots[5], `${lang}.apolloPrefix`).toContain('{mission}');
+      expect(slots[16], `${lang}.readout`).toContain('{distance}');
+      expect(slots[16], `${lang}.readout`).toContain('{phase}');
+      expect(slots[16], `${lang}.readout`).toContain('{lit}');
+      expect(slots[17], `${lang}.compact`).toContain('{phase}');
+      expect(slots[17], `${lang}.compact`).toContain('{lit}');
     }
     for (const lang of LANGS) {
       expect(translate(lang, 'continuousRegion'), `${lang}.continuousRegion distinct`).not.toBe(translate(lang, 'continuous'));

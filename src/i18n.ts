@@ -453,7 +453,7 @@ export type I18nKey = keyof typeof en;
 
 type LocaleTable = Record<I18nKey, string>;
 type ExtraLang = Exclude<Lang, 'en' | 'zh'>;
-type LocaleLoader = () => Promise<{ default: LocaleTable }>;
+type LocaleLoader = () => Promise<{ default: LocaleTable; lunarUi?: string }>;
 
 const DEFAULT_LOADERS: Record<ExtraLang, LocaleLoader> = {
   ja: createLazyLoader(() => import('./i18n-locales/ja')),
@@ -465,6 +465,7 @@ const DEFAULT_LOADERS: Record<ExtraLang, LocaleLoader> = {
 };
 
 const TABLES: Partial<Record<Lang, LocaleTable>> = { en, zh };
+const EXTRA_LUNAR: Partial<Record<Lang, string>> = {};
 const IN_FLIGHT = new Map<Lang, Promise<boolean>>();
 const RETRY_GATES = new Map<Lang, ReturnType<typeof createRetryGate>>();
 
@@ -512,6 +513,7 @@ export function ensureLanguage(
   const promise = run()
     .then((mod) => {
       TABLES[lang] = mod.default;
+      if (mod.lunarUi) EXTRA_LUNAR[lang] = mod.lunarUi;
       if (mod.default?.fmtUnits) setFormatUnits(lang, mod.default.fmtUnits);
       gate.ok();
       return true;
@@ -529,6 +531,10 @@ export function ensureLanguage(
 
 export function isLanguageLoaded(lang: Lang): boolean {
   return Boolean(TABLES[lang]);
+}
+
+export function getLunarLocalePacked(lang: string): string | undefined {
+  return EXTRA_LUNAR[lang as Lang];
 }
 
 export function translate(lang: Lang, key: I18nKey): string {

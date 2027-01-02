@@ -219,3 +219,5 @@ export default {
   lazyUi: 'No se pudo cargar: {name}. Pulsa de nuevo o recarga la página.|Galería de modelos 3D|Imágenes de calle|Sistema solar|Vista del sistema solar',
   fmtUnits: ' h| min| s| |SIM',
 }
+
+export const lunarUi = 'Sistema Tierra–Luna|Sitios Apolo|Volver|Centrar el sitio de alunizaje del Apolo {mission}|Elige una misión para centrar su sitio|Apolo {mission}|Posiciones NASA LRO · Módulos demasiado pequeños|Globo|Escala real|Órbita completa|Luna de cerca|Un día atrás|Un día adelante|La Tierra, la Luna y su distancia comparten escala; el relieve está realzado. La iluminación es geocéntrica y no simula eclipses.| Cambia a Luna de cerca para ver los sitios Apolo.|es-ES|{distance} km entre centros · {phase} · {lit}% iluminada|{phase} · {lit}% ilum.|Luna nueva|Creciente|Cuarto creciente|Gibosa creciente|Luna llena|Gibosa menguante|Cuarto menguante|Menguante';

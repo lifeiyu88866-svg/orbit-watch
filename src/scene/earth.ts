@@ -175,10 +175,11 @@ export interface QualityHints {
   effectiveType?: string;
 }
 
-/** Start low-memory (<= 2 GB) or data-saver devices at tier 1 (skips 3-pass SMAA
- *  and clouds on boot) while leaving regular desktops at tier 0 (full composer). */
+/** Start low-memory (<= 2 GB), data-saver, or 2G devices at tier 1 (skips
+ *  3-pass SMAA and clouds on boot) while leaving regular desktops at tier 0. */
 export function initialQualityTier(hints: QualityHints): 0 | 1 {
   if (hints.saveData === true) return 1;
+  if (hints.effectiveType === '2g' || hints.effectiveType === 'slow-2g') return 1;
   if (typeof hints.deviceMemory === 'number' && hints.deviceMemory > 0 && hints.deviceMemory <= 2) return 1;
   return 0;
 }
@@ -203,7 +204,6 @@ export function shouldLoadSmaaPass(
 }
 
 export function shouldEnableSpacecraftModelsOnIdle(viewportWidth: number, hints: QualityHints): boolean {
-  if (hints.effectiveType === '2g' || hints.effectiveType === 'slow-2g') return false;
   return viewportWidth >= SMAA_AUTO_MIN_WIDTH && initialQualityTier(hints) === 0;
 }
 
