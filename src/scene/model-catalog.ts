@@ -60,6 +60,8 @@ export const MODELS = [
   { id: 'gemini', en: 'Project Gemini Spacecraft', zh: '双子座飞船（Gemini）', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'quikscat', en: 'QuikSCAT (Ocean Winds)', zh: '快散卫星（QuikSCAT）', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'tess', en: 'TESS (Exoplanet Hunter)', zh: '凌日系外行星巡天卫星（TESS）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'aqua', en: 'Aqua (EOS PM-1)', zh: '阿卡号（Aqua 水循环卫星）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'aura', en: 'Aura (EOS CH-1)', zh: '奥拉号（Aura 大气化学卫星）', kind: 'deep-space', metresPerUnit: 1 },
 ] as const satisfies readonly ModelInfo[];
 
 export type ModelId = typeof MODELS[number]['id'];
