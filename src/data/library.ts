@@ -25,7 +25,108 @@ export interface LaunchSite {
 export interface LibraryStatus {
   state: 'live' | 'unavailable';
   error: string | null;
+  errorCode?: SatcatErrorCode | null;
+  httpStatus?: number | null;
   record: SatcatRecord | null;
+}
+
+export type SatcatErrorCode = 'http' | 'no_match' | 'request';
+
+type SatcatLocale = {
+  live: string;
+  unavailable: string;
+  http: (status: number) => string;
+  noMatch: string;
+  requestFailed: string;
+  ommNote: string;
+};
+
+const SATCAT_LOCALES: Record<string, SatcatLocale> = {
+  en: {
+    live: 'CelesTrak SATCAT · live',
+    unavailable: 'CelesTrak SATCAT unavailable.',
+    http: (s) => `SATCAT HTTP ${s}.`,
+    noMatch: 'SATCAT returned no matching record.',
+    requestFailed: 'SATCAT request failed.',
+    ommNote: 'OMM fields above are from the element set.',
+  },
+  zh: {
+    live: 'CelesTrak SATCAT · 实时',
+    unavailable: 'CelesTrak SATCAT 不可用。',
+    http: (s) => `SATCAT HTTP ${s}。`,
+    noMatch: 'SATCAT 未返回匹配记录。',
+    requestFailed: 'SATCAT 请求失败。',
+    ommNote: '上方 OMM 字段来自当前根数。',
+  },
+  ja: {
+    live: 'CelesTrak SATCAT · ライブ',
+    unavailable: 'CelesTrak SATCAT を利用できません。',
+    http: (s) => `SATCAT HTTP ${s}。`,
+    noMatch: 'SATCAT に一致する記録がありません。',
+    requestFailed: 'SATCAT リクエストに失敗しました。',
+    ommNote: '上の OMM 項目は軌道要素から取得しています。',
+  },
+  ko: {
+    live: 'CelesTrak SATCAT · 실시간',
+    unavailable: 'CelesTrak SATCAT을 사용할 수 없습니다.',
+    http: (s) => `SATCAT HTTP ${s}.`,
+    noMatch: 'SATCAT에서 일치하는 기록을 반환하지 않았습니다.',
+    requestFailed: 'SATCAT 요청에 실패했습니다.',
+    ommNote: '위 OMM 필드는 궤도요소에서 가져왔습니다.',
+  },
+  ru: {
+    live: 'CelesTrak SATCAT · онлайн',
+    unavailable: 'CelesTrak SATCAT недоступен.',
+    http: (s) => `SATCAT HTTP ${s}.`,
+    noMatch: 'SATCAT не вернул подходящей записи.',
+    requestFailed: 'Ошибка запроса SATCAT.',
+    ommNote: 'Поля OMM выше взяты из набора элементов.',
+  },
+  es: {
+    live: 'CelesTrak SATCAT · en vivo',
+    unavailable: 'CelesTrak SATCAT no disponible.',
+    http: (s) => `SATCAT HTTP ${s}.`,
+    noMatch: 'SATCAT no devolvió ningún registro coincidente.',
+    requestFailed: 'Falló la solicitud a SATCAT.',
+    ommNote: 'Los campos OMM anteriores provienen del conjunto de elementos.',
+  },
+  pt: {
+    live: 'CelesTrak SATCAT · ao vivo',
+    unavailable: 'CelesTrak SATCAT indisponível.',
+    http: (s) => `SATCAT HTTP ${s}.`,
+    noMatch: 'O SATCAT não retornou nenhum registro correspondente.',
+    requestFailed: 'Falha na solicitação ao SATCAT.',
+    ommNote: 'Os campos OMM acima são do conjunto de elementos.',
+  },
+  fr: {
+    live: 'CelesTrak SATCAT · en direct',
+    unavailable: 'CelesTrak SATCAT indisponible.',
+    http: (s) => `SATCAT HTTP ${s}.`,
+    noMatch: 'SATCAT n’a renvoyé aucun enregistrement correspondant.',
+    requestFailed: 'Échec de la requête SATCAT.',
+    ommNote: 'Les champs OMM ci-dessus proviennent du jeu d’éléments.',
+  },
+};
+
+export function formatSatcatStatus(
+  lang: string,
+  state: 'idle' | 'live' | 'unavailable',
+  error?: { code?: SatcatErrorCode | null; httpStatus?: number | null; detail?: string | null },
+): string {
+  if (state === 'idle') return 'SATCAT…';
+  const loc = SATCAT_LOCALES[lang] ?? SATCAT_LOCALES.en;
+  if (state === 'live') return loc.live;
+  let reason = '';
+  if (error?.code === 'http' && typeof error.httpStatus === 'number' && Number.isFinite(error.httpStatus)) {
+    reason = loc.http(error.httpStatus);
+  } else if (error?.code === 'no_match') {
+    reason = loc.noMatch;
+  } else if (error?.code === 'request') {
+    reason = loc.requestFailed;
+  } else if (error?.detail?.trim()) {
+    reason = error.detail.trim();
+  }
+  return [loc.unavailable, reason, loc.ommNote].filter(Boolean).join(lang === 'zh' || lang === 'ja' ? '' : ' ');
 }
 
 function text(value: unknown): string | null {
@@ -74,16 +175,36 @@ export async function fetchSatcat(noradId: number): Promise<LibraryStatus> {
   const url = `https://celestrak.org/satcat/records.php?CATNR=${noradId}&FORMAT=JSON`;
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
-    if (!response.ok) return { state: 'unavailable', error: `SATCAT HTTP ${response.status}`, record: null };
+    if (!response.ok) {
+      return {
+        state: 'unavailable',
+        error: `SATCAT HTTP ${response.status}`,
+        errorCode: 'http',
+        httpStatus: response.status,
+        record: null,
+      };
+    }
     const data: unknown = await response.json();
     const row = Array.isArray(data) ? data[0] : data;
     const record = satcatFromJson(row);
     if (!record || record.noradId !== noradId) {
-      return { state: 'unavailable', error: 'SATCAT returned no matching record.', record: null };
+      return {
+        state: 'unavailable',
+        error: 'SATCAT returned no matching record.',
+        errorCode: 'no_match',
+        httpStatus: null,
+        record: null,
+      };
     }
-    return { state: 'live', error: null, record };
+    return { state: 'live', error: null, errorCode: null, httpStatus: null, record };
   } catch (error) {
-    return { state: 'unavailable', error: error instanceof Error ? error.message : 'SATCAT request failed', record: null };
+    return {
+      state: 'unavailable',
+      error: error instanceof Error ? error.message : 'SATCAT request failed',
+      errorCode: 'request',
+      httpStatus: null,
+      record: null,
+    };
   }
 }
 

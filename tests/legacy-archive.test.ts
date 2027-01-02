@@ -137,6 +137,52 @@ describe('formatLegacyArchiveReport', () => {
     expect(zh).toContain('全档案 5 套范围');
     expect(zh).toContain('当前 live 根数历元 2026-01-01T00:00:00.000Z');
   });
+
+  it('localizes all 11 report blocks across all 8 locales with en fallback', () => {
+    const ordered = parseLegacyTle(text).slice(0, 5);
+    const load = {
+      noradId: 25544,
+      available: true,
+      origin: 'bundled' as const,
+      source: 'CelesTrak legacy TLE archive',
+      url: 'https://celestrak.org/NORAD/archives/legacy/zarya.zip',
+      name: 'ISS (ZARYA)',
+      sets: ordered,
+      error: null,
+      note: 'Bundled note',
+    };
+    const base = {
+      load,
+      ordered,
+      currentOrigin: 'live',
+      currentEpochMs: Date.UTC(2026, 0, 1, 0, 0, 0),
+      currentInclinationDeg: 51.64,
+      formatUtc: (ms: number) => new Date(ms).toISOString(),
+      formatNumber: (value: number, digits: number) => value.toFixed(digits),
+    };
+    const enLines = formatLegacyArchiveReport({ ...base, lang: 'en' }).split('\n');
+    expect(formatLegacyArchiveReport({ ...base, lang: 'xx' }).split('\n')).toEqual(enLines);
+
+    for (const lang of ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const) {
+      const report = formatLegacyArchiveReport({ ...base, lang });
+      const localized = report.split('\n').slice(2);
+      expect(localized.length).toBeGreaterThanOrEqual(11);
+      for (const line of localized) {
+        expect(line.trim().length).toBeGreaterThan(0);
+        expect(line).not.toMatch(/  /);
+        if (lang !== 'zh' && lang !== 'ja') expect(line).not.toMatch(/\p{Script=Han}/u);
+      }
+      if (lang !== 'en') {
+        // Skip yearly numeric line (same across locales) and compare localized lines
+        expect(localized[0]).not.toBe(enLines[2]);
+        expect(localized[1]).not.toBe(enLines[3]);
+        expect(localized[2]).not.toBe(enLines[4]);
+        expect(localized[7]).not.toBe(enLines[9]);
+        expect(localized[8]).not.toBe(enLines[10]);
+        expect(localized.at(-1)).not.toBe(enLines.at(-1));
+      }
+    }
+  });
 });
 
 describe('server legacy download byte limit', () => {

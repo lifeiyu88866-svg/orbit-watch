@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { fetchSatcat, formatOmmFields, formatSatcatFields, satcatFromJson } from '../src/data/library';
+import { fetchSatcat, formatOmmFields, formatSatcatFields, formatSatcatStatus, satcatFromJson } from '../src/data/library';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -98,4 +98,43 @@ it('formats OMM detail rows with numeric precision and unknown fallbacks', () =>
   expect(rows.MEAN_MOTION).toBe('15.50000000 rev/day');
   expect(rows.BSTAR).toBe('—');
   expect(rows.ELEMENT_SET_NO).toBe('—');
+});
+
+it('returns structured error codes and localizes SATCAT status across all 8 locales with en fallback', async () => {
+  const request = vi.fn();
+  vi.stubGlobal('fetch', request);
+  request.mockResolvedValueOnce(new Response('oops', { status: 503 }));
+  expect(await fetchSatcat(25544)).toMatchObject({ state: 'unavailable', errorCode: 'http', httpStatus: 503, record: null });
+  request.mockResolvedValueOnce(Response.json([]));
+  expect(await fetchSatcat(25544)).toMatchObject({ state: 'unavailable', errorCode: 'no_match', httpStatus: null, record: null });
+  request.mockRejectedValueOnce(new Error('network down'));
+  expect(await fetchSatcat(25544)).toMatchObject({ state: 'unavailable', errorCode: 'request', httpStatus: null, record: null });
+
+  const enLive = formatSatcatStatus('en', 'live');
+  const enHttp = formatSatcatStatus('en', 'unavailable', { code: 'http', httpStatus: 503 });
+  const enNoMatch = formatSatcatStatus('en', 'unavailable', { code: 'no_match' });
+  const enReq = formatSatcatStatus('en', 'unavailable', { code: 'request' });
+  expect(formatSatcatStatus('xx', 'live')).toBe(enLive);
+  expect(formatSatcatStatus('xx', 'unavailable', { code: 'http', httpStatus: 503 })).toBe(enHttp);
+  expect(formatSatcatStatus('en', 'idle')).toBe('SATCAT…');
+
+  for (const lang of ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'] as const) {
+    const live = formatSatcatStatus(lang, 'live');
+    const http = formatSatcatStatus(lang, 'unavailable', { code: 'http', httpStatus: 503 });
+    const noMatch = formatSatcatStatus(lang, 'unavailable', { code: 'no_match' });
+    const req = formatSatcatStatus(lang, 'unavailable', { code: 'request' });
+    for (const s of [live, http, noMatch, req]) {
+      expect(s.trim().length).toBeGreaterThan(0);
+      expect(s).not.toMatch(/  /);
+      expect(s).not.toMatch(/。 /);
+      if (lang !== 'zh' && lang !== 'ja') expect(s).not.toMatch(/\p{Script=Han}/u);
+    }
+    expect(http).toContain('503');
+    if (lang !== 'en') {
+      expect(live).not.toBe(enLive);
+      expect(http).not.toBe(enHttp);
+      expect(noMatch).not.toBe(enNoMatch);
+      expect(req).not.toBe(enReq);
+    }
+  }
 });

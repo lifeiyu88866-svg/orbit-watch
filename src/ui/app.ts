@@ -22,8 +22,7 @@ import type { LunarSystem } from '../orbit/lunar-system';
 import { createCityLoader, loadCityIndexInWorker, nearestCity, resolveLocal, suggestCities, type CityIndex } from '../data/cities';
 import { EXTRA_GROUPS, searchNominatim, type OsmPlace } from '../data/celestrak';
 import { Catalog, filterSatellites, type CatalogSort, type OrbitRegime } from '../data/catalog';
-import type { SatcatRecord } from '../data/library';
-import type { formatOmmFields as FormatOmmFieldsFn, formatSatcatFields as FormatSatcatFieldsFn } from '../data/library';
+import type { LibraryStatus, formatOmmFields as FormatOmmFieldsFn, formatSatcatFields as FormatSatcatFieldsFn, formatSatcatStatus as FormatSatcatStatusFn } from '../data/library';
 import type { GroundStation, StationLoad } from '../data/stations';
 import { formatGroupLoadStatus } from '../data/retry';
 import { CONSOLE_KEY, CONSOLE_MODULES, loadConsole, saveConsole, type ConsoleModule, type ConsoleState } from './console';
@@ -396,10 +395,8 @@ export async function startApp(): Promise<void> {
   const markerPool: Marker[] = [];
   const booted = { value: false };
   let launchSites = new Map<string, string>();
-  let satcat: SatcatRecord | null = null;
   let satcatFor = 0;
-  let satcatState: 'idle' | 'live' | 'unavailable' = 'idle';
-  let satcatError: string | null = null;
+  let satcatRes: LibraryStatus | null = null;
   let satcatFailed = false;
   const liveMsgs = new Map<HTMLElement, { text: string; render: () => string }>();
   const showMsg = (el: HTMLElement, render: () => string) => {
@@ -426,6 +423,7 @@ export async function startApp(): Promise<void> {
   };
   let formatOmmFieldsFn: typeof FormatOmmFieldsFn | null = null;
   let formatSatcatFieldsFn: typeof FormatSatcatFieldsFn | null = null;
+  let formatSatcatStatusFn: typeof FormatSatcatStatusFn | null = null;
   let stationLoad: StationLoad | null = null;
   let stationsFailed = false;
   let stationsOn = false;
@@ -1915,7 +1913,7 @@ export async function startApp(): Promise<void> {
     else els.stationTitle.textContent = translate(lang, 'stations');
     renderConsole();
     if (!pinned.length) paintCompare();
-    if (satcatFailed) paintLibrary();
+    if (satcatFailed || formatSatcatStatusFn) paintLibrary();
     if (stationsFailed) paintLayers();
     for (const [el, entry] of liveMsgs) {
       if (el.textContent === entry.text) showMsg(el, entry.render);
@@ -3103,16 +3101,18 @@ export async function startApp(): Promise<void> {
     if (formatOmmFieldsFn) {
       for (const [name, value] of formatOmmFieldsFn(entry, unknown, formatUtc, formatNumber, asNumber)) field(name, value);
     }
-    if (!satcatFailed && (satcatFor !== entry.noradId || satcatState === 'idle')) {
+    if (!satcatFailed && (satcatFor !== entry.noradId || !satcatRes)) {
       els.libraryStatus.textContent = 'SATCAT…';
-    } else if (satcatState === 'unavailable') {
-      els.libraryStatus.textContent = satcatFailed
-        ? moduleFail('libraryTitle')
-        : `CelesTrak SATCAT unavailable. ${satcatError ?? ''} OMM fields above are from the element set.`;
+    } else if (satcatFailed || !formatSatcatStatusFn || !satcatRes) {
+      els.libraryStatus.textContent = moduleFail('libraryTitle');
     } else {
-      els.libraryStatus.textContent = 'CelesTrak SATCAT · live';
+      els.libraryStatus.textContent = formatSatcatStatusFn(
+        lang,
+        satcatRes.state,
+        { code: satcatRes.errorCode, httpStatus: satcatRes.httpStatus, detail: satcatRes.error },
+      );
     }
-    const record = satcatFor === entry.noradId ? satcat : null;
+    const record = satcatFor === entry.noradId ? satcatRes?.record ?? null : null;
     if (formatSatcatFieldsFn) {
       for (const [name, value] of formatSatcatFieldsFn(record, launchSites, unknown, formatNumber)) field(name, value);
     }
@@ -3129,13 +3129,13 @@ export async function startApp(): Promise<void> {
       return;
     }
     satcatFor = id;
-    satcat = null;
-    satcatState = 'idle';
+    satcatRes = null;
     satcatFailed = false;
     paintLibrary();
-    void loadLibraryModule().then(({ fetchSatcat, formatOmmFields, formatSatcatFields, loadLaunchSites }) => {
+    void loadLibraryModule().then(({ fetchSatcat, formatOmmFields, formatSatcatFields, formatSatcatStatus, loadLaunchSites }) => {
       formatOmmFieldsFn = formatOmmFields;
       formatSatcatFieldsFn = formatSatcatFields;
+      formatSatcatStatusFn = formatSatcatStatus;
       if (!launchSitesStarted) {
         launchSitesStarted = true;
         void loadLaunchSites()
@@ -3150,17 +3150,14 @@ export async function startApp(): Promise<void> {
       return fetchSatcat(id);
     }).then((result) => {
       if (satcatFor !== id) return;
-      satcat = result.record;
-      satcatState = result.state;
-      satcatError = result.error;
+      satcatRes = result;
       satcatFailed = false;
       paintLibrary();
     }).catch(() => {
       if (satcatFor !== id) return;
       satcatFor = 0;
-      satcatState = 'unavailable';
+      satcatRes = null;
       satcatFailed = true;
-      satcatError = null;
       paintLibrary();
     });
   };
