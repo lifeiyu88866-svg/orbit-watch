@@ -24,6 +24,7 @@ export interface CityFile {
 
 const WS_RE = /\s+/g;
 const COMPACT_RE = /[\s'’.\-_,]/g;
+const GEONAMES_URL = 'https://download.geonames.org/export/dump/cities15000.zip';
 
 export function normalizePlace(raw: string): string {
   return raw.trim().toLowerCase().replace(WS_RE, ' ');
@@ -63,7 +64,7 @@ export function citiesFromDocument(doc: CityFile): { cities: City[]; retrieved: 
   return {
     cities,
     retrieved: doc.retrieved ?? '',
-    url: doc.url ?? 'https://download.geonames.org/export/dump/cities15000.zip',
+    url: doc.url ?? GEONAMES_URL,
   };
 }
 
@@ -95,7 +96,7 @@ export function buildCityIndex(cities: City[], meta?: { retrieved?: string; url?
     exact,
     keys,
     retrieved: meta?.retrieved ?? '',
-    url: meta?.url ?? 'https://download.geonames.org/export/dump/cities15000.zip',
+    url: meta?.url ?? GEONAMES_URL,
   };
 }
 

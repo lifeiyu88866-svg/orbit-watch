@@ -1,5 +1,5 @@
 import { translate, type Lang } from '../i18n';
-import type { SolarBody } from '../orbit/solar-system';
+import type { SolarBody, SolarId } from '../orbit/solar-system';
 import { isUpcoming, OBSERVING_LIST_KEY, parseObservingList } from '../orbit/observing-list';
 import { readStorage } from './format';
 import { createLazyLoader, resolveModuleExport } from './lazy-modules';
@@ -196,8 +196,8 @@ function upcomingCount(): number {
   }
 }
 
-function assertMountFn<T extends (...args: never[]) => unknown>(fn: unknown, name: string): T {
-  if (typeof fn !== 'function') throw new Error(`lazy modal missing ${name} export`);
+function assertMountFn<T extends (...args: never[]) => unknown>(fn: unknown): T {
+  if (typeof fn !== 'function') throw new Error('missing mount');
   return fn as T;
 }
 
@@ -208,7 +208,7 @@ export function createLazyModelViewer(hooks: ModelViewerHooks, options?: LazyMod
     language: hooks.language,
     labelIndex: 1,
     load: () => import('./model-viewer'),
-    mount: (mod) => assertMountFn<typeof mountModelViewer>(mod.mountModelViewer, 'mountModelViewer')(hooks),
+    mount: (mod) => assertMountFn<typeof mountModelViewer>(mod.mountModelViewer)(hooks),
     options,
   });
   return {
@@ -228,7 +228,7 @@ export function createLazySurfaceImagery(hooks: SurfaceImageryHooks, options?: L
     language: hooks.language,
     labelIndex: 2,
     load: () => import('./surface-imagery'),
-    mount: (mod) => assertMountFn<typeof mountSurfaceImagery>(mod.mountSurfaceImagery, 'mountSurfaceImagery')(hooks),
+    mount: (mod) => assertMountFn<typeof mountSurfaceImagery>(mod.mountSurfaceImagery)(hooks),
     options,
   });
   return {
@@ -248,7 +248,7 @@ export function createLazySolarView(hooks: SolarViewHooks, options?: LazyModalOp
   const loadModule = createLazyLoader(() => import('./solar-view'));
   let showToken = 0;
   let hasPendingShow = false;
-  let pendingBody: SolarBody | undefined;
+  let pendingBody: SolarBody | SolarId | undefined;
 
   const paintLabel = () => {
     if (open) open.textContent = lazyPart(hooks.language(), 3);
@@ -257,12 +257,12 @@ export function createLazySolarView(hooks: SolarViewHooks, options?: LazyModalOp
   const loader = createLazyMountController({
     buttons: [open],
     load: loadModule,
-    mount: (mod) => assertMountFn<typeof mountSolarView>(mod.mountSolarView, 'mountSolarView')(hooks),
+    mount: (mod) => assertMountFn<typeof mountSolarView>(mod.mountSolarView)(hooks),
     reporter,
     onMounted: () => open?.removeEventListener('click', onFirstClick),
   });
 
-  const requestShow = (body?: SolarBody) => {
+  const requestShow = (body?: SolarBody | SolarId) => {
     const token = ++showToken;
     hasPendingShow = true;
     pendingBody = body;
@@ -292,7 +292,7 @@ export function createLazySolarView(hooks: SolarViewHooks, options?: LazyModalOp
   paintLabel();
 
   return {
-    show: (body?: SolarBody) => {
+    show: (body?: SolarBody | SolarId) => {
       const api = loader.getApi();
       if (api) api.show(body);
       else requestShow(body);
@@ -344,7 +344,7 @@ export function createLazyTonight(hooks: TonightHooks, options?: LazyModalOption
   const loader = createLazyMountController({
     buttons: triggers,
     load: loadModule,
-    mount: (mod) => assertMountFn<typeof mountTonight>(resolveModuleExport<typeof mountTonight>(mod, 'mountTonight'), 'mountTonight')(hooks),
+    mount: (mod) => assertMountFn<typeof mountTonight>(resolveModuleExport<typeof mountTonight>(mod, 'mountTonight'))(hooks),
     reporter,
     onMounted: () => {
       for (const button of triggers) button.removeEventListener('click', onFirstClick);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SOLAR_BODIES } from '../src/orbit/solar-system';
-import { formatSolarHash, formatUrlState, isLocalViewHost, parseSolarUtc, parseUrlState } from '../src/ui/url-state';
+import { formatSolarHash, formatUrlState, isLocalViewHost, parseSolarUtc, parseUrlState, SOLAR_IDS } from '../src/ui/url-state';
 
 describe('url state', () => {
   it('round-trips satellite and time', () => {
@@ -45,10 +45,11 @@ describe('url state', () => {
 
   it('round-trips every close-up with millisecond precision', () => {
     const utc = '2028-02-29T23:59:59.087Z';
+    expect(SOLAR_IDS).toEqual(SOLAR_BODIES.map((b) => b.id));
     for (const solarBody of SOLAR_BODIES) {
       const hash = `#solar=${solarBody.id}&utc=${utc}`;
       expect(formatSolarHash(solarBody.id, Date.parse(utc))).toBe(hash);
-      expect(parseUrlState(hash)).toEqual({ satId: null, timeMs: Date.parse(utc), solarBody });
+      expect(parseUrlState(hash)).toEqual({ satId: null, timeMs: Date.parse(utc), solarBody: solarBody.id });
     }
   });
 

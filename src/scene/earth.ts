@@ -64,6 +64,42 @@ const POINT_VS = `attribute float aSize;attribute vec3 aColor;varying vec3 vColo
 
 const POINT_FS = `varying vec3 vColor;void main(){vec2 d=gl_PointCoord-vec2(.5);float r=length(d)*2.;if(r>1.)discard;float c=smoothstep(.55,.18,r),h=pow(max(1.-r,0.),2.4)*.55,g=smoothstep(.06,0.,abs(r-.78))*.5,s=(pow(max(1.-abs(d.x)*9.,0.),3.)+pow(max(1.-abs(d.y)*9.,0.),3.))*pow(max(1.-r,0.),1.6)*.8;gl_FragColor=vec4(mix(vColor,vec3(1.),c*.65+s*.4),clamp(c+h+g+s,0.,1.));}`;
 
+const UV_VS = `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+
+function loadPlanetDetail(
+  id: 'earth' | 'moon',
+  mesh: THREE.Mesh,
+  aniso: number,
+  matParams: THREE.MeshStandardMaterialParameters,
+  normalUrl: string,
+  normalScale: number,
+  colorUrl: string,
+  onColor: (tex: THREE.Texture) => void,
+  onMat?: (mat: THREE.MeshStandardMaterial, loader: THREE.TextureLoader) => void,
+): void {
+  void loadModel(id).then((scene) => {
+    mesh.geometry.dispose();
+    mesh.geometry = planetGeometry(scene);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, ...matParams });
+    mesh.material = mat;
+    const loader = new THREE.TextureLoader();
+    onMat?.(mat, loader);
+    loader.load(normalUrl, (t) => {
+      mat.normalMap = t;
+      mat.normalScale = new THREE.Vector2(normalScale, normalScale);
+      mat.needsUpdate = true;
+    });
+    loader.load(colorUrl, (t) => {
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = aniso;
+      mat.map = t;
+      mat.vertexColors = false;
+      mat.needsUpdate = true;
+      onColor(t);
+    });
+  }).catch(() => { /* keep fallback */ });
+}
+
 function vec3(lat: number, lon: number, altKm: number, hug = false): THREE.Vector3 {
   const v = latLonAltToScene(lat, lon, hug ? 0 : altKm, hug ? 1.004 : 1);
   return new THREE.Vector3(v.x, v.y, v.z);
@@ -417,10 +453,16 @@ export function buildMoonGeometry(): THREE.BufferGeometry {
 
 function buildSatelliteModel(): THREE.Group {
   const group = new THREE.Group();
-  const gold = new THREE.MeshStandardMaterial({ map: foilTexture(), metalness: 0.75, roughness: 0.42 });
-  const silver = new THREE.MeshStandardMaterial({ color: 0xd6e0e8, metalness: 0.92, roughness: 0.22 });
-  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x4a5560, metalness: 0.85, roughness: 0.4 });
-  const white = new THREE.MeshStandardMaterial({ color: 0xeef2f5, metalness: 0.25, roughness: 0.5 });
+  const std = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(p);
+  const bas = (color: number) => new THREE.MeshBasicMaterial({ color });
+  const box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z);
+  const cyl = (rt: number, rb: number, h: number, s: number) => new THREE.CylinderGeometry(rt, rb, h, s);
+  const sph = (r: number, w: number, h: number, pS?: number, pL?: number, tS?: number, tL?: number) =>
+    new THREE.SphereGeometry(r, w, h, pS, pL, tS, tL);
+  const gold = std({ map: foilTexture(), metalness: 0.75, roughness: 0.42 });
+  const silver = std({ color: 0xd6e0e8, metalness: 0.92, roughness: 0.22 });
+  const darkMetal = std({ color: 0x4a5560, metalness: 0.85, roughness: 0.4 });
+  const white = std({ color: 0xeef2f5, metalness: 0.25, roughness: 0.5 });
   const panelMat = new THREE.MeshStandardMaterial({
     map: panelTexture(), metalness: 0.55, roughness: 0.32,
     emissive: 0x14407e, emissiveIntensity: 0.95, side: THREE.DoubleSide,
@@ -443,30 +485,40 @@ function buildSatelliteModel(): THREE.Group {
     if (name) mesh.name = name;
     group.add(mesh);
   };
-  add(new THREE.BoxGeometry(0.5, 0.5, 0.95), gold);
-  add(new THREE.BoxGeometry(0.56, 0.1, 0.6), darkMetal, 0, 0.3);
-  add(new THREE.CylinderGeometry(0.21, 0.24, 0.75, 24), silver, 0, 0, 0.8, H);
+  add(box(0.5, 0.5, 0.95), gold);
+  add(box(0.56, 0.1, 0.6), darkMetal, 0, 0.3);
+  add(cyl(0.21, 0.24, 0.75, 24), silver, 0, 0, 0.8, H);
   add(new THREE.ConeGeometry(0.17, 0.34, 24, 1, true), darkMetal, 0, 0, -0.68, H);
-  add(new THREE.SphereGeometry(0.46, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.6), white, 0, 0, 1.32, H + Math.PI);
-  add(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 6), darkMetal, 0, 0, 1.45, H);
-  add(new THREE.SphereGeometry(0.06, 12, 8), gold, 0, 0, 1.66);
-  const trussGeom = new THREE.CylinderGeometry(0.05, 0.05, 1.15, 8);
-  const braceGeom = new THREE.CylinderGeometry(0.018, 0.018, 0.34, 6);
-  const panelGeom = new THREE.BoxGeometry(1.55, 0.035, 0.66);
-  const frameGeom = new THREE.BoxGeometry(1.59, 0.02, 0.05);
-  const radiatorGeom = new THREE.BoxGeometry(0.04, 0.72, 0.5);
-  const whipGeom = new THREE.CylinderGeometry(0.008, 0.008, 0.85, 5);
+  add(sph(0.46, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.6), white, 0, 0, 1.32, H + Math.PI);
+  add(cyl(0.02, 0.02, 0.42, 6), darkMetal, 0, 0, 1.45, H);
+  add(sph(0.06, 12, 8), gold, 0, 0, 1.66);
+  const trussGeom = cyl(0.05, 0.05, 1.15, 8);
+  const braceGeom = cyl(0.018, 0.018, 0.34, 6);
+  const panelGeom = box(1.55, 0.035, 0.66);
+  const frameGeom = box(1.59, 0.02, 0.05);
+  const radiatorGeom = box(0.04, 0.72, 0.5);
+  const whipGeom = cyl(0.008, 0.008, 0.85, 5);
+  const hingeGeom = cyl(0.09, 0.09, 0.8, 14);
+  const cableGeom = cyl(0.016, 0.016, 1.5, 6);
+  const tipLightGeom = sph(0.045, 10, 8);
+  const ribGeom = box(0.03, 0.045, 0.66);
+  const patchGeom = box(0.02, 0.3, 0.24);
   for (const side of [-1, 1]) {
     add(trussGeom, silver, side * 0.82, 0, 0, 0, 0, H);
     for (let i = 0; i < 3; i += 1) {
       add(braceGeom, darkMetal, side * (0.45 + i * 0.36), 0, 0, 0, (i / 3) * Math.PI, H);
+      add(patchGeom, i % 2 ? white : darkMetal, side * 0.26, -0.05 + (i % 2) * 0.12, -0.28 + i * 0.28);
     }
     for (const zOff of [-0.36, 0.36]) {
       add(panelGeom, panelMat, side * 2.15, 0, zOff, 0, 0, 0, 'panel');
       add(frameGeom, silver, side * 2.15, 0, zOff + (zOff > 0 ? 0.35 : -0.35));
+      for (let i = 0; i < 5; i += 1) add(ribGeom, silver, side * (1.5 + i * 0.32), 0, zOff);
     }
     add(radiatorGeom, white, side * 0.34, -0.42, -0.1);
     add(whipGeom, silver, side * 0.22, 0.68, -0.3, 0, 0, side * -0.28);
+    add(hingeGeom, gold, side * 1.38, 0, 0, H);
+    add(cableGeom, darkMetal, side * 1.15, 0.09, 0, 0, 0, H);
+    add(tipLightGeom, bas(side > 0 ? 0x33ff88 : 0xff4455), side * 2.95, 0, 0.36);
   }
   const rcsGeom = new THREE.ConeGeometry(0.07, 0.16, 10, 1, true);
   for (const sx of [-1, 1]) {
@@ -477,37 +529,18 @@ function buildSatelliteModel(): THREE.Group {
   const ringGeom = new THREE.TorusGeometry(0.23, 0.025, 10, 28);
   for (let i = 0; i < 3; i += 1) add(ringGeom, silver, 0, 0, 0.55 + i * 0.28);
   // Fine detail: seams, hinges, dish rim, star tracker, nav light.
-  const seamGeom = new THREE.BoxGeometry(0.515, 0.515, 0.025);
+  const seamGeom = box(0.515, 0.515, 0.025);
   for (let i = 0; i < 4; i += 1) add(seamGeom, darkMetal, 0, 0, -0.36 + i * 0.24);
   add(new THREE.TorusGeometry(0.43, 0.018, 8, 36), silver, 0, 0, 1.32);
-  add(new THREE.CylinderGeometry(0.07, 0.09, 0.22, 12), darkMetal, 0.18, 0.42, 0.25, 0, 0, -0.5);
-  add(new THREE.CircleGeometry(0.055, 16), new THREE.MeshBasicMaterial({ color: 0x66ccff }), 0.235, 0.515, 0.25, -H, 0, -0.5);
-  const hingeGeom = new THREE.CylinderGeometry(0.09, 0.09, 0.8, 14);
-  const cableGeom = new THREE.CylinderGeometry(0.016, 0.016, 1.5, 6);
-  const tipLightGeom = new THREE.SphereGeometry(0.045, 10, 8);
-  for (const side of [-1, 1]) {
-    add(hingeGeom, gold, side * 1.38, 0, 0, H);
-    add(cableGeom, darkMetal, side * 1.15, 0.09, 0, 0, 0, H);
-    add(tipLightGeom, new THREE.MeshBasicMaterial({ color: side > 0 ? 0x33ff88 : 0xff4455 }), side * 2.95, 0, 0.36);
-  }
-  // More detail: panel ribs, blanket patches, phased-array tiles.
-  const ribGeom = new THREE.BoxGeometry(0.03, 0.045, 0.66);
-  const patchGeom = new THREE.BoxGeometry(0.02, 0.3, 0.24);
-  for (const side of [-1, 1]) {
-    for (const zOff of [-0.36, 0.36]) {
-      for (let i = 0; i < 5; i += 1) add(ribGeom, silver, side * (1.5 + i * 0.32), 0, zOff);
-    }
-    for (let i = 0; i < 3; i += 1) {
-      add(patchGeom, i % 2 ? white : darkMetal, side * 0.26, -0.05 + (i % 2) * 0.12, -0.28 + i * 0.28);
-    }
-  }
-  const tileGeom = new THREE.BoxGeometry(0.13, 0.03, 0.13);
+  add(cyl(0.07, 0.09, 0.22, 12), darkMetal, 0.18, 0.42, 0.25, 0, 0, -0.5);
+  add(new THREE.CircleGeometry(0.055, 16), bas(0x66ccff), 0.235, 0.515, 0.25, -H, 0, -0.5);
+  const tileGeom = box(0.13, 0.03, 0.13);
   for (let ix = 0; ix < 3; ix += 1) {
     for (let iz = 0; iz < 3; iz += 1) {
       add(tileGeom, darkMetal, -0.16 + ix * 0.16, 0.37, -0.16 + iz * 0.16);
     }
   }
-  add(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff4455 }), 0, 0.42, 0, 0, 0, 0, 'beacon');
+  add(sph(0.07, 12, 8), bas(0xff4455), 0, 0.42, 0, 0, 0, 0, 'beacon');
   return group;
 }
 
@@ -753,7 +786,7 @@ export class EarthView {
     const auroraGeom = new THREE.TorusGeometry(0.34, 0.045, 16, 96);
     const auroraMat = new THREE.ShaderMaterial({
       uniforms: { time: { value: 0 } },
-      vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      vertexShader: UV_VS,
       fragmentShader: `uniform float time;varying vec2 vUv;void main(){float wave=.55+.45*sin(vUv.x*44.+time*.7);float edge=sin(vUv.y*3.14159);vec3 col=mix(vec3(.1,.9,.45),vec3(.45,.25,.9),vUv.y);gl_FragColor=vec4(col,wave*edge*.30);}`,
       transparent: true, depthWrite: false,
       blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
@@ -918,76 +951,54 @@ export class EarthView {
     this.earthDetailStarted = true;
     const earth = this.earthSurface;
     // Retain the shader sphere if the terrain asset cannot load.
-    void loadModel('earth').then((scene) => {
-          earth.geometry.dispose();
-          earth.geometry = planetGeometry(scene);
-          const mat = new THREE.MeshStandardMaterial({
-            vertexColors: true, roughness: 0.82, metalness: 0.05, emissive: 0x060a12,
+    loadPlanetDetail(
+      'earth',
+      earth,
+      this.renderer.capabilities.getMaxAnisotropy(),
+      { roughness: 0.82, metalness: 0.05, emissive: 0x060a12 },
+      '/textures/earth-normal.jpg',
+      0.85,
+      '/textures/earth-day.jpg',
+      (tex) => { this.earthBaseTex = tex; },
+      (mat, loader) => {
+        this.earthStdMat = mat;
+        // Night-lights shell: city lights fade in on the dark side.
+        loader.load('/textures/earth-night.jpg', (nightTex) => {
+          nightTex.colorSpace = THREE.SRGBColorSpace;
+          const nightMat = new THREE.ShaderMaterial({
+            uniforms: { map: { value: nightTex }, sunDirection: { value: this.sunDir } },
+            vertexShader: `varying vec2 vUv;varying vec3 vN;void main(){vUv=uv;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+            fragmentShader: `uniform sampler2D map;uniform vec3 sunDirection;varying vec2 vUv;varying vec3 vN;void main(){float d=dot(normalize(vN),normalize(sunDirection));float night=1.-smoothstep(-.25,.12,d);vec3 c=texture2D(map,vUv).rgb;gl_FragColor=vec4(c*2.3,night*.98);}`,
+            transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
           });
-          earth.material = mat;
-          this.earthStdMat = mat;
-          const loader = new THREE.TextureLoader();
-          // Night-lights shell: city lights fade in on the dark side.
-          loader.load('/textures/earth-night.jpg', (nightTex) => {
-            nightTex.colorSpace = THREE.SRGBColorSpace;
-            const nightMat = new THREE.ShaderMaterial({
-              uniforms: { map: { value: nightTex }, sunDirection: { value: this.sunDir } },
-              vertexShader: `varying vec2 vUv;varying vec3 vN;void main(){vUv=uv;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-              fragmentShader: `uniform sampler2D map;uniform vec3 sunDirection;varying vec2 vUv;varying vec3 vN;void main(){float d=dot(normalize(vN),normalize(sunDirection));float night=1.-smoothstep(-.25,.12,d);vec3 c=texture2D(map,vUv).rgb;gl_FragColor=vec4(c*2.3,night*.98);}`,
-              transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-            });
-            const nightMesh = new THREE.Mesh(earth.geometry, nightMat);
-            nightMesh.scale.setScalar(1.003);
-            this.scene.add(nightMesh);
-          });
-          loader.load('/textures/earth-normal.jpg', (normalTex) => {
-            mat.normalMap = normalTex;
-            mat.normalScale = new THREE.Vector2(0.85, 0.85);
-            mat.needsUpdate = true;
-          });
-          loader.load('/textures/earth-roughness.jpg', (roughTex) => {
-            mat.roughnessMap = roughTex;
-            mat.roughness = 1.0;
-            mat.metalness = 0.12;
-            mat.needsUpdate = true;
-          });
-          loader.load('/textures/earth-day.jpg', (tex) => {
-            tex.colorSpace = THREE.SRGBColorSpace;
-            tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-            mat.map = tex;
-            this.earthBaseTex = tex;
-            mat.vertexColors = false;
-            mat.needsUpdate = true;
-          });
-    }).catch(() => { /* keep fallback */ });
+          const nightMesh = new THREE.Mesh(earth.geometry, nightMat);
+          nightMesh.scale.setScalar(1.003);
+          this.scene.add(nightMesh);
+        });
+        loader.load('/textures/earth-roughness.jpg', (roughTex) => {
+          mat.roughnessMap = roughTex;
+          mat.roughness = 1.0;
+          mat.metalness = 0.12;
+          mat.needsUpdate = true;
+        });
+      },
+    );
   }
 
   private loadMoonDetail(): void {
     if (this.moonDetailStarted) return;
     this.moonDetailStarted = true;
     // The procedural geometry remains the fallback if this GLB cannot load.
-    void loadModel('moon').then((scene) => {
-          this.moon.geometry.dispose();
-          this.moon.geometry = planetGeometry(scene);
-          const mat = new THREE.MeshStandardMaterial({
-            vertexColors: true, roughness: 0.96, metalness: 0, emissive: 0x0b0e13,
-          });
-          this.moon.material = mat;
-          const loader = new THREE.TextureLoader();
-          loader.load('/textures/moon-normal.jpg', (normalTex) => {
-            mat.normalMap = normalTex;
-            mat.normalScale = new THREE.Vector2(1.1, 1.1);
-            mat.needsUpdate = true;
-          });
-          loader.load('/textures/moon-nasa.jpg', (tex) => {
-            tex.colorSpace = THREE.SRGBColorSpace;
-            tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-            mat.map = tex;
-            mat.vertexColors = false;
-            mat.needsUpdate = true;
-            this.onMoonReady?.();
-          });
-    }).catch(() => { /* keep fallback */ });
+    loadPlanetDetail(
+      'moon',
+      this.moon,
+      this.renderer.capabilities.getMaxAnisotropy(),
+      { roughness: 0.96, metalness: 0, emissive: 0x0b0e13 },
+      '/textures/moon-normal.jpg',
+      1.1,
+      '/textures/moon-nasa.jpg',
+      () => { this.onMoonReady?.(); },
+    );
   }
 
   private loadTextures() {
@@ -2030,7 +2041,7 @@ export class EarthView {
       this.composer.addPass(bloom);
       const vignette = new ShaderPass({
         uniforms: { tDiffuse: { value: null } },
-        vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        vertexShader: UV_VS,
         fragmentShader: `uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float d=distance(vUv,vec2(.5));c.rgb*=smoothstep(.95,.45,d)*.28+.72;gl_FragColor=c;}`,
       });
       this.composer.addPass(vignette);

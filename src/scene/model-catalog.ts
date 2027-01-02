@@ -43,6 +43,8 @@ export const MODELS = [
   { id: 'odyssey', en: 'Mars Odyssey', zh: '火星奥德赛号', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'ulysses', en: 'Ulysses', zh: '尤利西斯号', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'mgs', en: 'Mars Global Surveyor', zh: '火星全球勘测者', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'clementine', en: 'Clementine (Moon)', zh: '克莱门汀号（月球探测器）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'near', en: 'NEAR Shoemaker', zh: '舒梅克近地小行星探测器', kind: 'deep-space', metresPerUnit: 1 },
 ] as const satisfies readonly ModelInfo[];
 
 export type ModelId = typeof MODELS[number]['id'];

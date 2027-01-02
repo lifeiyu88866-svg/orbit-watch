@@ -1,5 +1,6 @@
 import type { ElementOrigin, SatEntry } from '../types';
 import { translate, type Lang } from '../i18n';
+import { CELESTRAK_GP } from './celestrak';
 
 const st = (lang: Lang) => translate(lang, 'elStatus').split('|');
 const fill = (tpl: string, f: string, e: string, a: string, u = '') =>
@@ -43,7 +44,7 @@ export function elementFacts(
       epochMs: null,
       ageHours: null,
       stale: false,
-      sourceUrl: 'https://celestrak.org/NORAD/elements/gp.php',
+      sourceUrl: CELESTRAK_GP,
       liveError: opts?.liveError ?? null,
       pendingLive: opts?.pendingLive ?? false,
     };

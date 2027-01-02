@@ -1,9 +1,13 @@
-import { SOLAR_BODIES, type SolarBody, type SolarId } from '../orbit/solar-bodies';
+import type { SolarId } from '../orbit/solar-bodies';
+
+export const SOLAR_IDS: readonly SolarId[] = [
+  'sun', 'mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune',
+];
 
 export interface UrlState {
   satId: number | null;
   timeMs: number | null;
-  solarBody?: SolarBody;
+  solarBody?: SolarId;
 }
 
 function inSolarRange(timeMs: number): boolean {
@@ -36,10 +40,11 @@ export function formatSolarHash(id: SolarId, timeMs: number): string | null {
 export function parseUrlState(hash: string): UrlState {
   const params = new URLSearchParams(hash.replace(/^#/, ''));
   if (params.has('solar')) {
-    const solarBody = SOLAR_BODIES.find(body => body.id === params.get('solar'));
+    const raw = params.get('solar');
+    const solarBody = SOLAR_IDS.find(id => id === raw);
     const timeMs = Date.parse(params.get('utc') ?? '');
     // Require an exact round trip to reject normalized dates, duplicates and mixed links.
-    return solarBody && hash === formatSolarHash(solarBody.id, timeMs)
+    return solarBody && hash === formatSolarHash(solarBody, timeMs)
       ? { satId: null, timeMs, solarBody }
       : { satId: null, timeMs: null };
   }

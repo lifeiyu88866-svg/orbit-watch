@@ -1889,7 +1889,7 @@ export function mountSolarView(hooks: Hooks) {
   function clearArchiveDetail() {
     if (observation.isArchive() && (minor ?? selected).id !== 'sun') observation.sync(false, hooks.language());
   }
-  function show(body?: SolarBody) {
+  function show(body?: SolarBody | SolarId) {
     handingOff = false;
     moon = undefined;
     if (!dialog.open) {
@@ -1911,7 +1911,9 @@ export function mountSolarView(hooks: Hooks) {
     observation.connect();
     if (body) {
       minor = undefined;
-      selected = body;
+      selected = typeof body === 'string'
+        ? (SOLAR_BODIES.find((b) => b.id === body) ?? selected)
+        : body;
       observation.sync(false, hooks.language());
       if (mode !== 'inspect') return setMode('inspect');
     }
