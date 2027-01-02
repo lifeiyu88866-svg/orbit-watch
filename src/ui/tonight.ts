@@ -147,7 +147,7 @@ export function mountTonight(hooks: Hooks) {
     if (localeRetryBtn.getAttribute('aria-disabled') === 'true') return;
     syncTonightLocale(true);
   });
-  localeNotice.append(localeNoticeText, localeRetryBtn);
+  localeNotice.append(localeNoticeText, ' ', localeRetryBtn);
   el('intro').after(localeNotice);
 
   const guideNotice = document.createElement('div');

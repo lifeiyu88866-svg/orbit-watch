@@ -204,7 +204,7 @@ export function mountSolarView(hooks: Hooks) {
     if (localeRetryBtn.getAttribute('aria-disabled') === 'true') return;
     syncSolarLocale(true);
   });
-  localeNotice.append(localeNoticeText, localeRetryBtn);
+  localeNotice.append(localeNoticeText, ' ', localeRetryBtn);
   dialog.querySelector('.solar-head')!.after(localeNotice);
 
   const obsNotice = document.createElement('div');

@@ -1914,7 +1914,7 @@ export async function startApp(): Promise<void> {
   localeRetryBtn.className = 'ghost';
   const setRetryBusy = (b: boolean) => localeRetryBtn.setAttribute('aria-disabled', String(b));
   setRetryBusy(false);
-  localeNotice.append(localeNoticeText, localeRetryBtn);
+  localeNotice.append(localeNoticeText, ' ', localeRetryBtn);
   document.body.append(localeNotice);
   const paintLocaleNotice = () => {
     const failed = (languageFailed(lang) && !isLanguageLoaded(lang))

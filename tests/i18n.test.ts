@@ -345,4 +345,24 @@ describe('i18n tables', () => {
 
     expect(found.sort()).toEqual([...allowlist].sort());
   });
+
+  it('keeps whitespace separator between status text and retry button across all 5 .locale-notice banners', () => {
+    const checks: Array<[string, string]> = [
+      ['src/ui/app.ts', "localeNotice.append(localeNoticeText, ' ', localeRetryBtn);"],
+      ['src/ui/solar-view.ts', "localeNotice.append(localeNoticeText, ' ', localeRetryBtn);"],
+      ['src/ui/solar-view.ts', "obsNotice.append(obsNoticeText, ' ', obsRetryBtn);"],
+      ['src/ui/tonight.ts', "localeNotice.append(localeNoticeText, ' ', localeRetryBtn);"],
+      ['src/ui/tonight.ts', "guideNotice.append(guideNoticeText, ' ', guideRetryBtn);"],
+    ];
+    const files = ['src/ui/app.ts', 'src/ui/solar-view.ts', 'src/ui/tonight.ts'];
+    let classCount = 0;
+    for (const rel of files) {
+      const src = readFileSync(join(process.cwd(), rel), 'utf8');
+      classCount += (src.match(/\.className\s*=\s*['"]locale-notice['"]/g) ?? []).length;
+    }
+    expect(classCount).toBe(checks.length);
+    for (const [rel, expected] of checks) {
+      expect(readFileSync(join(process.cwd(), rel), 'utf8'), `${rel}: ${expected}`).toContain(expected);
+    }
+  });
 });
