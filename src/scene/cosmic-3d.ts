@@ -638,6 +638,8 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
   let webFilaments: THREE.LineSegments | null = null;
   let tidalArcPts: THREE.Points | null = null;
   let tidalArcLines: THREE.LineSegments | null = null;
+  let sgraRingMat: THREE.ShaderMaterial | null = null;
+  let sgraHaloMat: THREE.ShaderMaterial | null = null;
 
   if (layer === 'stars') {
     for (const r of [12, 24, 36, 48]) {
@@ -712,9 +714,73 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     mwSystem.add(ring);
 
     // Sgr A* core glow
-    const core = makeGlowSprite('#ffbf76', 9.5, 0.95);
+    const core = makeGlowSprite('#ff9c42', 6.4, 0.38);
     core.position.copy(sgraVec);
     group.add(core);
+    // Subtle event-horizon shadow pinhole inside the accretion micro-ring
+    const sgraShadow = new THREE.Mesh(
+      new THREE.SphereGeometry(1.06, 20, 16),
+      new THREE.MeshBasicMaterial({ color: '#09060a', transparent: true, opacity: 0.9, depthWrite: false }),
+    );
+    sgraShadow.renderOrder = 2;
+    mwSystem.add(sgraShadow);
+    // Restrained warm-gold swirling Sgr A* accretion micro-ring (synced to Play/Pause & 1x/3x/8x)
+    const makeAccretionShader = (innerR: number, outerR: number, alpha: number, speed: number) =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uInner: { value: innerR },
+          uOuter: { value: outerR },
+          uAlpha: { value: alpha },
+          uSpeed: { value: speed },
+        },
+        vertexShader: `
+          varying vec2 vLocal;
+          void main() {
+            vLocal = position.xy;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform float uInner;
+          uniform float uOuter;
+          uniform float uAlpha;
+          uniform float uSpeed;
+          varying vec2 vLocal;
+          void main() {
+            float r = length(vLocal);
+            float t = clamp((r - uInner) / max(0.001, uOuter - uInner), 0.0, 1.0);
+            float ang = atan(vLocal.y, vLocal.x);
+            float edgeIn = smoothstep(0.0, 0.16, t);
+            float edgeOut = 1.0 - smoothstep(0.30, 1.0, t);
+            float swirl = 0.56 + 0.44 * sin(ang * 2.0 - uTime * uSpeed + t * 8.2);
+            float doppler = 0.68 + 0.32 * cos(ang - uTime * uSpeed * 0.45 - 0.8);
+            float breathe = 0.84 + 0.16 * sin(uTime * 1.9 + t * 4.2);
+            float photonRing = exp(-pow((t - 0.13) / 0.085, 2.0)) * 0.92;
+            vec3 hotCol = vec3(1.0, 0.90, 0.62);
+            vec3 goldCol = vec3(1.0, 0.58, 0.18);
+            vec3 amberCol = vec3(0.92, 0.30, 0.10);
+            vec3 col = mix(hotCol, mix(goldCol, amberCol, smoothstep(0.22, 0.92, t)), smoothstep(0.0, 0.56, t));
+            float a = (edgeIn * edgeOut * swirl * doppler + photonRing * edgeIn) * breathe * uAlpha;
+            gl_FragColor = vec4(col, a);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      });
+    sgraRingMat = makeAccretionShader(1.16, 5.1, 0.96, 1.75);
+    const sgraRing = new THREE.Mesh(new THREE.RingGeometry(1.16, 5.1, 96), sgraRingMat);
+    sgraRing.rotation.x = Math.PI / 2;
+    sgraRing.renderOrder = 3;
+    mwSystem.add(sgraRing);
+    sgraHaloMat = makeAccretionShader(1.22, 3.6, 0.58, -1.35);
+    const sgraHalo = new THREE.Mesh(new THREE.RingGeometry(1.22, 3.6, 72), sgraHaloMat);
+    sgraHalo.rotation.set(0.38, -0.22, 0.18);
+    sgraHalo.renderOrder = 3;
+    mwSystem.add(sgraHalo);
     pins.push({ id: 'sgra', pos: sgraVec, distLy: sgraItem.distLy });
 
     // Place the Sun strictly inside the tilted spiral disk at its real 26.7 / 52.85 kly radius on an arm
@@ -769,7 +835,7 @@ function buildLayerScene(layer: CosmicLayerId, mode: OuterSolarScaleMode) {
     pins.push({ id: 'lmc', pos: lmcVec, distLy: lmcItem.distLy });
 
     const camOffset = mode === 'true' ? new THREE.Vector3(24, 22, 36) : new THREE.Vector3(34, 34, 50);
-    return { group, pins, camOffset, focus: sgraVec.clone(), twinkleSprites, galaxies, cmbGroup, webPts, webFilaments, tidalArcPts, tidalArcLines };
+    return { group, pins, camOffset, focus: sgraVec.clone(), twinkleSprites, galaxies, cmbGroup, webPts, webFilaments, tidalArcPts, tidalArcLines, sgraRingMat, sgraHaloMat };
   }
 
   if (layer === 'local-group') {
@@ -1562,6 +1628,12 @@ export function mountCosmic3D(
     if (current.tidalArcLines) {
       const tfMat = current.tidalArcLines.material as THREE.ShaderMaterial;
       if ('uTime' in tfMat.uniforms) tfMat.uniforms.uTime.value = simTime;
+    }
+    if (current.sgraRingMat && 'uTime' in current.sgraRingMat.uniforms) {
+      current.sgraRingMat.uniforms.uTime.value = simTime;
+    }
+    if (current.sgraHaloMat && 'uTime' in current.sgraHaloMat.uniforms) {
+      current.sgraHaloMat.uniforms.uTime.value = simTime;
     }
     if (current.tidalArcPts) {
       const tpMat = current.tidalArcPts.material as THREE.ShaderMaterial;

@@ -64,6 +64,8 @@ export const MODELS = [
   { id: 'aura', en: 'Aura (EOS CH-1)', zh: '奥拉号（Aura 大气化学卫星）', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'tdrs', en: 'TDRS (Data Relay Satellite)', zh: '跟踪与数据中继卫星（TDRS）', kind: 'deep-space', metresPerUnit: 1 },
   { id: 'landsat45', en: 'Landsat 4/5 (Earth Observation)', zh: '陆地卫星 4/5 号（Landsat）', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'dsn34', en: 'DSN 34 m Antenna', zh: '深空网 34 米射电天线', kind: 'deep-space', metresPerUnit: 1 },
+  { id: 'landsat123', en: 'Landsat 1–3 (Earth Observation)', zh: '陆地卫星 1–3 号（Landsat）', kind: 'deep-space', metresPerUnit: 1 },
 ] as const satisfies readonly ModelInfo[];
 
 export type ModelId = typeof MODELS[number]['id'];
