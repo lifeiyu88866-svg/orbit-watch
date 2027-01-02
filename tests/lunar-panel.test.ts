@@ -46,6 +46,36 @@ describe('lunar-panel helpers', () => {
     expect(formatLunarNote('moon', false, true)).not.toContain('切换至「月球近景」');
     expect(formatLunarNote('pair', true, false)).not.toContain('Moon close-up');
   });
+
+  it('localizes all helpers across 8 locales and falls back to en for unknown codes', () => {
+    const langs = ['en', 'zh', 'ja', 'ko', 'ru', 'es', 'pt', 'fr'];
+    const sample = { elongationDeg: 180, moonDistanceKm: 384400.4, illumination: 0.996 };
+    const enEmpty = formatApolloLocation(undefined, 'en');
+    const enSite = formatApolloLocation(APOLLO_SITES[0], 'en');
+    const enRead = formatLunarReadout(sample, 'en');
+    const enNote = formatLunarNote('pair', false, 'en');
+    expect(formatApolloLocation(undefined, 'xx')).toBe(enEmpty);
+    expect(formatApolloLocation(APOLLO_SITES[0], 'xx')).toBe(enSite);
+    expect(formatLunarReadout(sample, 'xx')).toEqual(enRead);
+    expect(formatLunarNote('pair', false, 'xx')).toBe(enNote);
+    for (const lang of langs) {
+      const empty = formatApolloLocation(undefined, lang);
+      const site = formatApolloLocation(APOLLO_SITES[0], lang);
+      const read = formatLunarReadout(sample, lang);
+      const note = formatLunarNote('pair', false, lang);
+      for (const txt of [empty, site, read.phaseName, read.readout, read.compact, note]) {
+        expect(txt.trim().length).toBeGreaterThan(0);
+        expect(txt).not.toContain('。 ');
+        expect(txt).not.toMatch(/ {2}/);
+        if (lang !== 'zh' && lang !== 'ja') expect(txt).not.toMatch(/\p{Script=Han}/u);
+      }
+      if (lang !== 'en') {
+        expect(empty).not.toBe(enEmpty);
+        expect(read.readout).not.toBe(enRead.readout);
+        expect(note).not.toBe(enNote);
+      }
+    }
+  });
 });
 
 describe('createLunarSystemLoader', () => {

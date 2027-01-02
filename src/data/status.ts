@@ -1,5 +1,9 @@
 import type { ElementOrigin, SatEntry } from '../types';
-import type { Lang } from '../i18n';
+import { translate, type Lang } from '../i18n';
+
+const st = (lang: Lang) => translate(lang, 'elStatus').split('|');
+const fill = (tpl: string, f: string, e: string, a: string, u = '') =>
+  tpl.replace('{fetched}', f).replace('{epoch}', e).replace('{age}', a).replace('{url}', u);
 
 export interface ElementFacts {
   origin: ElementOrigin | 'missing';
@@ -24,7 +28,7 @@ export function formatAge(hours: number, lang: Lang): string {
   const abs = Math.abs(hours);
   const body = abs < 48 ? `${abs.toFixed(1)} h` : `${(abs / 24).toFixed(1)} d`;
   if (!ahead) return body;
-  return lang === 'zh' ? `超前 ${body}` : `${body} ahead of this clock`;
+  return st(lang)[0].replace('{body}', body);
 }
 
 export function elementFacts(
@@ -58,73 +62,44 @@ export function elementFacts(
 }
 
 export function formatElementBanner(facts: ElementFacts, lang: Lang): { level: 'ok' | 'warn' | 'bad'; text: string } {
-  const zh = lang === 'zh';
+  const t = st(lang);
   if (facts.origin === 'missing') {
-    return {
-      level: 'bad',
-      text: zh
-        ? '没有这个卫星的轨道根数。不显示过境时间。'
-        : 'No orbital elements for this satellite. Pass times are not shown.',
-    };
+    return { level: 'bad', text: t[1] };
   }
   const epoch = facts.epochMs == null ? '—' : formatUtc(facts.epochMs);
   const fetched = facts.fetchedAt ? formatUtc(Date.parse(facts.fetchedAt)) : '—';
   const age = facts.ageHours == null ? '—' : formatAge(facts.ageHours, lang);
+  const cjk = lang === 'zh' || lang === 'ja';
   let level: 'ok' | 'warn' | 'bad' = facts.origin === 'live' ? 'ok' : 'warn';
-  let text: string;
+  const parts: string[] = [];
   if (facts.origin === 'live') {
-    text = zh
-      ? `实时 CelesTrak GP。抓取于 ${fetched}。TLE 历元 ${epoch}（数据年龄 ${age}）。${facts.sourceUrl}`
-      : `Live CelesTrak GP. Fetched ${fetched}. TLE epoch ${epoch} (age ${age}). ${facts.sourceUrl}`;
-  } else if (facts.origin === 'cached') {
-    text = zh
-      ? `浏览器缓存的根数，来自上次成功抓取 ${fetched}，不是这次的实时下载。TLE 历元 ${epoch}（数据年龄 ${age}）。${facts.liveError ? `实时抓取失败：${facts.liveError}` : ''}`
-      : `Cached elements from the last successful fetch at ${fetched}, not a new live download. TLE epoch ${epoch} (age ${age}). ${facts.liveError ? `Live fetch failed: ${facts.liveError}.` : ''} ${facts.sourceUrl}`;
+    parts.push(fill(t[2], fetched, epoch, age, facts.sourceUrl));
   } else {
-    text = zh
-      ? `随应用提供的快照（获取于 ${fetched}），不是实时下载。TLE 历元 ${epoch}（数据年龄 ${age}）。${facts.liveError ? `实时抓取失败：${facts.liveError}` : ''}`
-      : `Bundled snapshot shipped with ORBIT WATCH (retrieved ${fetched}). Not a live download. TLE epoch ${epoch} (age ${age}). ${facts.liveError ? `Live fetch failed: ${facts.liveError}.` : ''} ${facts.sourceUrl}`;
+    parts.push(fill(t[facts.origin === 'cached' ? 3 : 4], fetched, epoch, age));
+    if (facts.liveError) parts.push(t[5].replace('{err}', facts.liveError));
+    if (!cjk) parts.push(facts.sourceUrl);
   }
-  if (facts.pendingLive && facts.origin !== 'live') {
-    text += zh ? ' 正在从 CelesTrak 刷新。' : ' Refreshing from CelesTrak.';
-  }
+  if (facts.pendingLive && facts.origin !== 'live') parts.push(t[6]);
   if (facts.stale) {
     level = 'warn';
-    text += zh
-      ? ' 根数已过期。下面的时间仍由这些根数计算，但轨道可能已经漂移。'
-      : ' These elements are stale. Times below are still computed from them, but the orbit may have drifted.';
+    parts.push(t[7]);
   }
   if (facts.ageHours != null && facts.ageHours < -3) {
     level = 'warn';
-    text += zh ? ' 历元时间超前于本机时钟。' : ' The epoch is ahead of this clock.';
+    parts.push(t[8]);
   }
-  return { level, text: text.replace(/\s+/g, ' ').trim() };
+  return { level, text: parts.join(cjk ? '' : ' ').replace(/ {2,}/g, ' ').trim() };
 }
 
 export function headerPill(facts: ElementFacts, lang: Lang, partial: boolean): { level: 'ok' | 'warn' | 'bad'; text: string } {
-  const banner = formatElementBanner(facts, lang);
-  const zh = lang === 'zh';
+  const t = st(lang);
+  if (facts.origin === 'missing') return { level: 'bad', text: t[12] };
   const epoch = facts.epochMs == null ? '' : formatUtc(facts.epochMs);
+  const word = t[facts.origin === 'live' ? 9 : facts.origin === 'cached' ? 10 : 11];
   if (facts.pendingLive && facts.origin !== 'live') {
-    const word = facts.origin === 'cached' ? (zh ? '缓存' : 'CACHED') : zh ? '内置快照' : 'BUNDLED';
-    return {
-      level: 'warn',
-      text: zh ? `${word} · 正在刷新 · 历元 ${epoch}` : `${word} · REFRESHING · epoch ${epoch}`,
-    };
+    return { level: 'warn', text: `${word} · ${t[13]} · ${t[14]} ${epoch}` };
   }
-  if (facts.origin === 'missing') return { level: 'bad', text: zh ? '无根数' : 'NO ELEMENTS' };
-  let text =
-    facts.origin === 'live'
-      ? zh
-        ? `实时 · 历元 ${epoch}`
-        : `LIVE · epoch ${epoch}`
-      : facts.origin === 'cached'
-        ? zh
-          ? `缓存 · 历元 ${epoch}`
-          : `CACHED · epoch ${epoch}`
-        : zh
-          ? `内置快照 · 历元 ${epoch}`
-          : `BUNDLED · epoch ${epoch}`;
-  if (partial && facts.origin === 'live') text += zh ? ' · 部分分组回退' : ' · some groups fell back';
-  return { level: facts.stale ? 'warn' : banner.level, text };
+  let text = `${word} · ${t[14]} ${epoch}`;
+  if (partial && facts.origin === 'live') text += ` · ${t[15]}`;
+  return { level: facts.stale || facts.origin !== 'live' || (facts.ageHours != null && facts.ageHours < -3) ? 'warn' : 'ok', text };
 }

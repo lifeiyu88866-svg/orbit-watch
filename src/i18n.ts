@@ -221,6 +221,7 @@ const en = {
   tonightOpen: 'Tonight’s sky',
   tonightCurrent: 'Tonight for this satellite',
   observeList: 'Observing list',
+  elStatus: '{body} ahead of this clock|No orbital elements for this satellite. Pass times are not shown.|Live CelesTrak GP. Fetched {fetched}. TLE epoch {epoch} (age {age}). {url}|Cached elements from the last successful fetch at {fetched}, not a new live download. TLE epoch {epoch} (age {age}).|Bundled snapshot shipped with ORBIT WATCH (retrieved {fetched}). Not a live download. TLE epoch {epoch} (age {age}).|Live fetch failed: {err}.|Refreshing from CelesTrak.|These elements are stale. Times below are still computed from them, but the orbit may have drifted.|The epoch is ahead of this clock.|LIVE|CACHED|BUNDLED|NO ELEMENTS|REFRESHING|epoch|some groups fell back',
 } as const;
 
 const zh = {
@@ -440,6 +441,7 @@ const zh = {
   tonightOpen: '今晚观测',
   tonightCurrent: '今晚看当前目标',
   observeList: '观测清单',
+  elStatus: '超前 {body}|没有这个卫星的轨道根数。不显示过境时间。|实时 CelesTrak GP。抓取于 {fetched}。TLE 历元 {epoch}（数据年龄 {age}）。{url}|浏览器缓存的根数，来自上次成功抓取 {fetched}，不是这次的实时下载。TLE 历元 {epoch}（数据年龄 {age}）。|随应用提供的快照（获取于 {fetched}），不是实时下载。TLE 历元 {epoch}（数据年龄 {age}）。|实时抓取失败：{err}。|正在从 CelesTrak 刷新。|根数已过期。下面的时间仍由这些根数计算，但轨道可能已经漂移。|历元时间超前于本机时钟。|实时|缓存|内置快照|无根数|正在刷新|历元|部分分组回退',
 } as const satisfies Record<keyof typeof en, string>;
 
 export type I18nKey = keyof typeof en;

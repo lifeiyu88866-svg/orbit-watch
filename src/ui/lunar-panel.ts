@@ -13,60 +13,141 @@ export const APOLLO_SITES: readonly ApolloSite[] = [
   [17, 20.1911, 30.7723],
 ];
 
-const PHASE_NAMES_ZH = ['新月', '娥眉月', '上弦月', '盈凸月', '满月', '亏凸月', '下弦月', '残月'] as const;
-const PHASE_NAMES_EN = [
-  'New Moon',
-  'Waxing crescent',
-  'First quarter',
-  'Waxing gibbous',
-  'Full Moon',
-  'Waning gibbous',
-  'Third quarter',
-  'Waning crescent',
-] as const;
+interface LunarPanelLocale {
+  locale: string;
+  phases: readonly [string, string, string, string, string, string, string, string];
+  apolloEmpty: string;
+  apolloPrefix: (mission: number) => string;
+  readout: (distance: string, phase: string, lit: number) => string;
+  compact: (phase: string, lit: number) => string;
+  noteBase: string;
+  noteHint: string;
+}
+
+const LUNAR_PANEL_LOCALES: Record<string, LunarPanelLocale> = {
+  en: {
+    locale: 'en',
+    phases: ['New Moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full Moon', 'Waning gibbous', 'Third quarter', 'Waning crescent'],
+    apolloEmpty: 'Choose a mission to center its site',
+    apolloPrefix: (m) => `Apollo ${m}`,
+    readout: (d, p, l) => `${d} km centre to centre · ${p} · ${l}% illuminated`,
+    compact: (p, l) => `${p} · ${l}% lit`,
+    noteBase: 'Earth, Moon and centre distance share one scale; terrain is enhanced. Illumination is as seen from Earth’s centre and does not simulate eclipses.',
+    noteHint: ' Switch to Moon close-up for Apollo sites.',
+  },
+  zh: {
+    locale: 'zh-CN',
+    phases: ['新月', '娥眉月', '上弦月', '盈凸月', '满月', '亏凸月', '下弦月', '残月'],
+    apolloEmpty: '选择任务，居中查看着陆区域',
+    apolloPrefix: (m) => `阿波罗${m}`,
+    readout: (d, p, l) => `地月中心距离 ${d} 公里 · ${p} · ${l}% 受照`,
+    compact: (p, l) => `${p} · ${l}% 受照`,
+    noteBase: '地月大小和中心距离同尺度；地形增强显示。月相为地球中心所见，未模拟日食或月食。',
+    noteHint: '切换至「月球近景」可查看阿波罗着陆点。',
+  },
+  ja: {
+    locale: 'ja-JP',
+    phases: ['新月', '三日月', '上弦の月', '十三夜月', '満月', '十六夜月', '下弦の月', '有明の月'],
+    apolloEmpty: 'ミッションを選ぶと着陸地点を中央に表示します',
+    apolloPrefix: (m) => `アポロ${m}`,
+    readout: (d, p, l) => `地月中心距離 ${d} km · ${p} · ${l}% 照光`,
+    compact: (p, l) => `${p} · ${l}% 照光`,
+    noteBase: '地球・月・中心距離は同一スケール、地形は強調表示。満ち欠けは地球中心基準で、食は再現しません。',
+    noteHint: 'アポロ着陸地点を見るには「月の近景」へ切り替えてください。',
+  },
+  ko: {
+    locale: 'ko-KR',
+    phases: ['삭', '초승달', '상현달', '상현망', '보름달', '하현망', '하현달', '그믐달'],
+    apolloEmpty: '임무를 선택해 착륙 구역을 중앙에서 보세요',
+    apolloPrefix: (m) => `아폴로 ${m}`,
+    readout: (d, p, l) => `중심 간 거리 ${d} km · ${p} · ${l}% 조광`,
+    compact: (p, l) => `${p} · ${l}% 조광`,
+    noteBase: '지구, 달, 중심 거리는 같은 축척이며 지형은 강조되었습니다. 위상은 지구 중심 기준이며 식은 모사하지 않습니다.',
+    noteHint: ' 아폴로 착륙지를 보려면 «달 근접»으로 전환하세요.',
+  },
+  ru: {
+    locale: 'ru-RU',
+    phases: ['Новолуние', 'Растущий серп', 'Первая четверть', 'Растущая луна', 'Полнолуние', 'Убывающая луна', 'Последняя четверть', 'Убывающий серп'],
+    apolloEmpty: 'Выберите миссию, чтобы центрировать точку посадки',
+    apolloPrefix: (m) => `Аполлон-${m}`,
+    readout: (d, p, l) => `Между центрами ${d} км · ${p} · ${l}% освещено`,
+    compact: (p, l) => `${p} · ${l}% осв.`,
+    noteBase: 'Земля, Луна и расстояние даны в одном масштабе; рельеф усилен. Фаза видна из центра Земли, затмения не моделируются.',
+    noteHint: ' Переключитесь на «Луна крупно», чтобы увидеть места Аполлона.',
+  },
+  es: {
+    locale: 'es-ES',
+    phases: ['Luna nueva', 'Creciente', 'Cuarto creciente', 'Gibosa creciente', 'Luna llena', 'Gibosa menguante', 'Cuarto menguante', 'Menguante'],
+    apolloEmpty: 'Elige una misión para centrar su sitio',
+    apolloPrefix: (m) => `Apolo ${m}`,
+    readout: (d, p, l) => `${d} km entre centros · ${p} · ${l}% iluminada`,
+    compact: (p, l) => `${p} · ${l}% ilum.`,
+    noteBase: 'La Tierra, la Luna y su distancia comparten escala; el relieve está realzado. La iluminación es geocéntrica y no simula eclipses.',
+    noteHint: ' Cambia a Luna de cerca para ver los sitios Apolo.',
+  },
+  pt: {
+    locale: 'pt-PT',
+    phases: ['Lua nova', 'Crescente', 'Quarto crescente', 'Gibosa crescente', 'Lua cheia', 'Gibosa minguante', 'Quarto minguante', 'Minguante'],
+    apolloEmpty: 'Escolha uma missão para centralizar o local',
+    apolloPrefix: (m) => `Apollo ${m}`,
+    readout: (d, p, l) => `${d} km entre centros · ${p} · ${l}% iluminada`,
+    compact: (p, l) => `${p} · ${l}% ilum.`,
+    noteBase: 'Terra, Lua e distância compartilham a mesma escala; o relevo está realçado. A fase é vista do centro da Terra e não simula eclipses.',
+    noteHint: ' Mude para Lua de perto para ver os locais Apollo.',
+  },
+  fr: {
+    locale: 'fr-FR',
+    phases: ['Nouvelle lune', 'Premier croissant', 'Premier quartier', 'Gibbeuse croissante', 'Pleine lune', 'Gibbeuse décroissante', 'Dernier quartier', 'Dernier croissant'],
+    apolloEmpty: 'Choisissez une mission pour centrer son site',
+    apolloPrefix: (m) => `Apollo ${m}`,
+    readout: (d, p, l) => `${d} km centre à centre · ${p} · ${l}% éclairée`,
+    compact: (p, l) => `${p} · ${l}% écl.`,
+    noteBase: 'La Terre, la Lune et leur distance partagent une même échelle ; le relief est accentué. L’éclairage est géocentrique et n’inclut pas les éclipses.',
+    noteHint: ' Passez en Lune rapprochée pour voir les sites Apollo.',
+  },
+};
+
+function lunarLocale(lang: boolean | string): LunarPanelLocale {
+  const key = typeof lang === 'boolean' ? (lang ? 'zh' : 'en') : lang;
+  return LUNAR_PANEL_LOCALES[key] ?? LUNAR_PANEL_LOCALES.en;
+}
 
 export function lunarPhaseIndex(elongationDeg: number): number {
   const normalized = ((elongationDeg % 360) + 360) % 360;
   return Math.floor((normalized + 22.5) / 45) % 8;
 }
 
-export function formatApolloLocation(site: ApolloSite | undefined, zh: boolean): string {
+export function formatApolloLocation(site: ApolloSite | undefined, lang: boolean | string): string {
+  const copy = lunarLocale(lang);
   if (!site) {
-    return zh ? '选择任务，居中查看着陆区域' : 'Choose a mission to center its site';
+    return copy.apolloEmpty;
   }
   const lat = `${Math.abs(site[1])}°${site[1] < 0 ? 'S' : 'N'}`;
   const lon = `${Math.abs(site[2])}°${site[2] < 0 ? 'W' : 'E'}`;
-  return `${zh ? '阿波罗' : 'Apollo '}${site[0]} · ${lat} ${lon}`;
+  return `${copy.apolloPrefix(site[0])} · ${lat} ${lon}`;
 }
 
 export function formatLunarReadout(
   lunar: Pick<LunarSystem, 'elongationDeg' | 'moonDistanceKm' | 'illumination'>,
-  zh: boolean,
+  lang: boolean | string,
 ): { phaseName: string; distance: string; illumination: number; readout: string; compact: string } {
+  const copy = lunarLocale(lang);
   const phase = lunarPhaseIndex(lunar.elongationDeg);
-  const phaseName = (zh ? PHASE_NAMES_ZH : PHASE_NAMES_EN)[phase];
-  const distance = Math.round(lunar.moonDistanceKm).toLocaleString(zh ? 'zh-CN' : 'en');
+  const phaseName = copy.phases[phase];
+  const distance = Math.round(lunar.moonDistanceKm).toLocaleString(copy.locale);
   const illumination = Math.round(lunar.illumination * 100);
   return {
     phaseName,
     distance,
     illumination,
-    readout: zh
-      ? `地月中心距离 ${distance} 公里 · ${phaseName} · ${illumination}% 受照`
-      : `${distance} km centre to centre · ${phaseName} · ${illumination}% illuminated`,
-    compact: zh ? `${phaseName} · ${illumination}% 受照` : `${phaseName} · ${illumination}% lit`,
+    readout: copy.readout(distance, phaseName, illumination),
+    compact: copy.compact(phaseName, illumination),
   };
 }
 
-export function formatLunarNote(mode: string, mapOn: boolean, zh: boolean): string {
-  const base = zh
-    ? '地月大小和中心距离同尺度；地形增强显示。月相为地球中心所见，未模拟日食或月食。'
-    : 'Earth, Moon and centre distance share one scale; terrain is enhanced. Illumination is as seen from Earth’s centre and does not simulate eclipses.';
-  if (mode === 'moon' || mapOn) return base;
-  const hint = zh
-    ? '切换至「月球近景」可查看阿波罗着陆点。'
-    : ' Switch to Moon close-up for Apollo sites.';
-  return base + hint;
+export function formatLunarNote(mode: string, mapOn: boolean, lang: boolean | string): string {
+  const copy = lunarLocale(lang);
+  return mode === 'moon' || mapOn ? copy.noteBase : copy.noteBase + copy.noteHint;
 }
 
 export interface LunarSystemLoaderOptions<T> {
