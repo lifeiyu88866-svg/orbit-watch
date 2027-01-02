@@ -1,14 +1,26 @@
 import {
+  COSMIC_EPOCH_ISO,
   COSMIC_STOPS,
+  DEEP_SPACE_PROBES,
   cosmicAUForSlider,
   cosmicLabels,
   cosmicLogRadius,
   cosmicSliderForAU,
   formatCosmicDistance,
+  outerSolarLabels,
   suggestedCosmicCameraFar,
   type CosmicStop,
+  type OuterSolarScaleMode,
+  type OuterSolarTargetId,
 } from '../orbit/cosmic-scale';
+import type { OuterSolar3DApi } from '../scene/outer-solar-3d';
+import { createLazyLoader, createLocaleNotice, createRetryGate } from './lazy-modules';
 import type { Lang } from '../i18n';
+
+export interface CosmicViewOptions {
+  onInspectModel?: (id: 'jwst' | 'voyager1') => void;
+  retryLabel?: () => string;
+}
 
 export interface CosmicViewApi {
   localize(lang: Lang): void;
@@ -17,6 +29,7 @@ export interface CosmicViewApi {
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const OUTER_TARGETS: readonly OuterSolarTargetId[] = ['jwst', 'kuiper', 'heliopause', 'voyager1', 'oort'];
 
 function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string>) {
   const el = document.createElementNS(SVG_NS, tag);
@@ -24,10 +37,17 @@ function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<strin
   return el;
 }
 
-export function mountCosmicView(host: HTMLElement, initialLang: Lang): CosmicViewApi {
+export function mountCosmicView(
+  host: HTMLElement,
+  initialLang: Lang,
+  opts: CosmicViewOptions = {},
+): CosmicViewApi {
   let lang: Lang = initialLang;
   let activeStop: CosmicStop = COSMIC_STOPS[0];
   let sliderValue = cosmicSliderForAU(activeStop.radiusAU);
+  let activeOuterTarget: OuterSolarTargetId = 'heliopause';
+  let scaleMode: OuterSolarScaleMode = 'log';
+  let destroyed = false;
 
   host.replaceChildren();
   host.className = 'cosmic-panel';
@@ -37,6 +57,129 @@ export function mountCosmicView(host: HTMLElement, initialLang: Lang): CosmicVie
   const title = document.createElement('h3');
   const subtitle = document.createElement('p');
   header.append(title, subtitle);
+
+  // Lazy-loaded 3D outer solar system extension (excluded from SW_ASSETS: 35)
+  const outerSection = document.createElement('section');
+  outerSection.className = 'cosmic-3d-section';
+  const outerHead = document.createElement('div');
+  outerHead.className = 'cosmic-3d-head';
+  const outerTitle = document.createElement('h4');
+  const modeGroup = document.createElement('div');
+  modeGroup.className = 'cosmic-scale-toggle';
+  modeGroup.setAttribute('role', 'group');
+  const logBtn = document.createElement('button');
+  logBtn.type = 'button';
+  logBtn.className = 'ghost cosmic-mode-btn';
+  logBtn.dataset.mode = 'log';
+  const trueBtn = document.createElement('button');
+  trueBtn.type = 'button';
+  trueBtn.className = 'ghost cosmic-mode-btn';
+  trueBtn.dataset.mode = 'true';
+  modeGroup.append(logBtn, trueBtn);
+  outerHead.append(outerTitle, modeGroup);
+
+  const outerWrap = document.createElement('div');
+  outerWrap.className = 'cosmic-3d-wrap';
+  const outerNotice = createLocaleNotice('cosmic-3d-notice', () => ensureOuter3D(true));
+  const outerStatus = document.createElement('p');
+  outerStatus.className = 'cosmic-3d-desc';
+  outerStatus.setAttribute('role', 'status');
+  const outerHint = document.createElement('p');
+  outerHint.className = 'cosmic-3d-hint';
+
+  const outerChips = document.createElement('div');
+  outerChips.className = 'cosmic-chips cosmic-3d-chips';
+  outerChips.setAttribute('role', 'group');
+  const outerButtons = new Map<OuterSolarTargetId, HTMLButtonElement>();
+  for (const target of OUTER_TARGETS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ghost cosmic-chip';
+    btn.dataset.outer = target;
+    btn.addEventListener('click', () => selectOuterTarget(target));
+    outerChips.append(btn);
+    outerButtons.set(target, btn);
+  }
+
+  const inspectBtn = document.createElement('button');
+  inspectBtn.type = 'button';
+  inspectBtn.className = 'ghost cosmic-inspect-btn';
+  inspectBtn.hidden = true;
+  inspectBtn.addEventListener('click', () => {
+    if (activeOuterTarget === 'jwst' || activeOuterTarget === 'voyager1') {
+      opts.onInspectModel?.(activeOuterTarget);
+    }
+  });
+
+  outerSection.append(outerHead, outerNotice.el, outerWrap, outerChips, outerStatus, inspectBtn, outerHint);
+
+  const loadOuter3D = createLazyLoader<typeof import('../scene/outer-solar-3d')>(
+    () => import('../scene/outer-solar-3d'),
+  );
+  const outerGate = createRetryGate();
+  let outerApi: OuterSolar3DApi | null = null;
+  let outerLoading = false;
+  let outerNoWebgl = false;
+  let outerToken = 0;
+
+  function ensureOuter3D(retry = false) {
+    if (outerApi || outerNoWebgl || outerLoading || destroyed) return;
+    const retryText = opts.retryLabel?.() ?? 'Retry';
+    if (outerGate.skip(retry)) {
+      outerNotice.show(outerSolarLabels(lang).noWebgl, retryText);
+      return;
+    }
+    outerLoading = true;
+    const token = ++outerToken;
+    outerNotice.setBusy(true);
+    void loadOuter3D()
+      .then((mod) => {
+        outerGate.ok();
+        outerLoading = false;
+        outerNotice.setBusy(false);
+        if (destroyed || token !== outerToken) return;
+        outerNotice.hide();
+        outerApi = mod.mountOuterSolar3D(outerWrap, lang, {
+          initialMode: scaleMode,
+          onSelectTarget: (target) => {
+            activeOuterTarget = target;
+            paintOuter();
+          },
+          onUnavailable: () => {
+            outerNoWebgl = true;
+            outerWrap.hidden = true;
+            paintOuter();
+          },
+        });
+        if (outerApi) outerApi.focus(activeOuterTarget);
+        paintOuter();
+      })
+      .catch(() => {
+        outerGate.fail();
+        outerLoading = false;
+        outerNotice.setBusy(false);
+        if (destroyed || token !== outerToken) return;
+        outerNotice.show(outerSolarLabels(lang).noWebgl, opts.retryLabel?.() ?? 'Retry');
+      });
+  }
+
+  function setScaleMode(next: OuterSolarScaleMode) {
+    scaleMode = next;
+    outerApi?.setScaleMode(next);
+    paintOuter();
+  }
+
+  logBtn.addEventListener('click', () => setScaleMode('log'));
+  trueBtn.addEventListener('click', () => setScaleMode('true'));
+
+  function selectOuterTarget(target: OuterSolarTargetId) {
+    activeOuterTarget = target;
+    outerApi?.focus(target);
+    if (target === 'kuiper') select('pluto');
+    else if (target === 'heliopause' || target === 'voyager1') select('heliopause');
+    else if (target === 'oort') select('oort');
+    paintOuter();
+  }
 
   const stage = document.createElement('div');
   stage.className = 'cosmic-stage';
@@ -71,7 +214,6 @@ export function mountCosmicView(host: HTMLElement, initialLang: Lang): CosmicVie
     dotNodes.set(stop.id, dot);
   }
 
-  // Sun/origin marker + active dynamic radius ring
   svg.append(svgEl('circle', { cx: String(cx), cy: String(cy), r: '3.5', fill: '#ffd88a' }));
   const cursorRing = svgEl('circle', {
     cx: String(cx), cy: String(cy), r: '20',
@@ -124,7 +266,7 @@ export function mountCosmicView(host: HTMLElement, initialLang: Lang): CosmicVie
   const note = document.createElement('p');
   note.className = 'cosmic-note';
 
-  host.append(header, stage, control, chips, note);
+  host.append(header, outerSection, stage, control, chips, note);
 
   function nearestStop(au: number): CosmicStop {
     const target = cosmicSliderForAU(au);
@@ -135,6 +277,36 @@ export function mountCosmicView(host: HTMLElement, initialLang: Lang): CosmicVie
       if (diff < bestDiff) { bestDiff = diff; best = s; }
     }
     return best;
+  }
+
+  function paintOuter() {
+    const l = outerSolarLabels(lang);
+    outerTitle.textContent = l.sectionTitle;
+    outerChips.setAttribute('aria-label', l.sectionTitle);
+    modeGroup.setAttribute('aria-label', l.sectionTitle);
+    logBtn.textContent = l.scaleLog;
+    logBtn.setAttribute('aria-pressed', String(scaleMode === 'log'));
+    trueBtn.textContent = l.scaleTrue;
+    trueBtn.setAttribute('aria-pressed', String(scaleMode === 'true'));
+    outerStatus.textContent = outerNoWebgl ? l.noWebgl : l.descs[activeOuterTarget];
+    outerHint.textContent = scaleMode === 'true'
+      ? `${l.scaleTrueHint} · ${l.epochLabel}`
+      : `${l.dragHint} · ${l.epochLabel}`;
+    outerHint.dataset.epoch = COSMIC_EPOCH_ISO;
+
+    for (const target of OUTER_TARGETS) {
+      const btn = outerButtons.get(target)!;
+      const probe = DEEP_SPACE_PROBES.find((p) => p.id === target);
+      const distText = probe ? ` · ${formatCosmicDistance(probe.radiusAU, lang).primary}` : '';
+      btn.textContent = `${l.targets[target]}${distText}`;
+      btn.setAttribute('aria-pressed', String(target === activeOuterTarget));
+    }
+
+    const isProbe = activeOuterTarget === 'jwst' || activeOuterTarget === 'voyager1';
+    inspectBtn.hidden = !isProbe || !opts.onInspectModel;
+    if (isProbe) inspectBtn.textContent = `${l.inspectModel}: ${l.targets[activeOuterTarget]}`;
+    if (!outerNotice.el.hidden) outerNotice.show(l.noWebgl, opts.retryLabel?.() ?? 'Retry');
+    outerApi?.localize(lang);
   }
 
   function paint() {
@@ -170,6 +342,7 @@ export function mountCosmicView(host: HTMLElement, initialLang: Lang): CosmicVie
       ringNodes.get(stop.id)!.setAttribute('stroke-width', isCurrent ? '1.8' : '1');
       dotNodes.get(stop.id)!.setAttribute('r', isCurrent ? '6' : '3.8');
     }
+    paintOuter();
   }
 
   function select(stopId: CosmicStop['id']) {
@@ -188,6 +361,8 @@ export function mountCosmicView(host: HTMLElement, initialLang: Lang): CosmicVie
   });
 
   paint();
+  ensureOuter3D(false);
+
   return {
     localize(nextLang: Lang) {
       lang = nextLang;
@@ -195,6 +370,10 @@ export function mountCosmicView(host: HTMLElement, initialLang: Lang): CosmicVie
     },
     select,
     destroy() {
+      destroyed = true;
+      outerToken += 1;
+      outerApi?.dispose();
+      outerApi = null;
       host.replaceChildren();
     },
   };

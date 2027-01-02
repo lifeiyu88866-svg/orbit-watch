@@ -62,25 +62,48 @@ describe('the model library', () => {
     expect(Array.from(result.getAttribute('uv').array)).toEqual([.5, 1]);
   });
 
-  it('parses procedural JWST and Voyager 1 GLB meshes with finite bounds and metric proportions', async () => {
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    for (const [id, minSpan, maxSpan] of [['jwst', 18, 23], ['voyager1', 12, 17]] as const) {
+  it('parses official NASA JWST and Voyager 1 GLB meshes with finite bounds, high detail, and metric proportions', async () => {
+    // Node lacks self.URL / ImageBitmap for decoding embedded JPEG textures during GLB parsing.
+    const loader = new GLTFLoader()
+      .setMeshoptDecoder(MeshoptDecoder)
+      .register(() => ({
+        name: 'node-texture-stub',
+        loadTexture: () => Promise.resolve(new THREE.Texture()),
+      }));
+    for (const [id, minSpan, maxSpan, minTris, maxBytes, minImages] of [
+      ['jwst', 18, 23, 80_000, 1_200_000, 0],
+      ['voyager1', 12, 17.5, 15_000, 600_000, 2],
+    ] as const) {
       const bytes = await readFile(`public/models/${id}.glb`);
-      expect(bytes.byteLength, `${id}.glb compact`).toBeLessThan(200_000);
-      const { scene } = await loader.parseAsync(Uint8Array.from(bytes).buffer, '');
+      expect(bytes.byteLength, `${id}.glb Meshopt budget`).toBeLessThan(maxBytes);
+      const parsed = await loader.parseAsync(Uint8Array.from(bytes).buffer, '');
+      const { scene } = parsed;
+      const jsonLen = bytes.readUInt32LE(12);
+      const gltfJson = JSON.parse(bytes.subarray(20, 20 + jsonLen).toString('utf8')) as {
+        images?: Array<{ mimeType?: string }>;
+      };
+      const images = gltfJson.images ?? [];
+      expect(images.length, `${id} embedded images`).toBeGreaterThanOrEqual(minImages);
+      for (const img of images) {
+        expect(img.mimeType, `${id} image mime`).toBe('image/jpeg');
+      }
       let meshes = 0;
+      let tris = 0;
       scene.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return;
         meshes += 1;
         const pos = obj.geometry.getAttribute('position');
         expect(pos?.count ?? 0, `${id} mesh vertices`).toBeGreaterThan(0);
+        const idx = obj.geometry.getIndex();
+        tris += (idx ? idx.count : pos.count) / 3;
         const norm = obj.geometry.getAttribute('normal');
         expect(norm?.count ?? 0, `${id} mesh normals`).toBe(pos.count);
         for (let i = 0; i < pos.count; i++) {
           expect(Number.isFinite(pos.getX(i)) && Number.isFinite(pos.getY(i)) && Number.isFinite(pos.getZ(i))).toBe(true);
         }
       });
-      expect(meshes, `${id} mesh count`).toBeGreaterThan(5);
+      expect(meshes, `${id} mesh count`).toBeGreaterThanOrEqual(3);
+      expect(tris, `${id} triangle count`).toBeGreaterThanOrEqual(minTris);
       const size = new THREE.Box3().setFromObject(scene, true).getSize(new THREE.Vector3());
       const span = Math.max(size.x, size.y, size.z);
       expect(span, `${id} span m`).toBeGreaterThanOrEqual(minSpan);

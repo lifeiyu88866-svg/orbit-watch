@@ -26,6 +26,24 @@ export function extractRetryAssetUrl(error: unknown, origin: string): string | n
 const defaultImportByUrl = <T>(url: string): Promise<T> => import(/* @vite-ignore */ url) as Promise<T>;
 
 /**
+ * Resolve a named export either directly from a dynamic import namespace or
+ * from a Rollup synthetic Module namespace re-exported under a minified key
+ * when a failed chunk is retried via `?retry=<n>`.
+ */
+export function resolveModuleExport<T>(mod: unknown, name: string): T | null {
+  if (!mod || typeof mod !== 'object') return null;
+  const rec = mod as Record<string, unknown>;
+  if (name in rec && rec[name] !== undefined) return rec[name] as T;
+  for (const val of Object.values(rec)) {
+    if (val && typeof val === 'object' && Symbol.toStringTag in val && name in val) {
+      const entry = (val as Record<string, unknown>)[name];
+      if (entry !== undefined) return entry as T;
+    }
+  }
+  return null;
+}
+
+/**
  * Cache a dynamic import once it resolves, deduplicate concurrent callers,
  * and clear the cached promise on rejection so the next user action retries.
  * In browsers, failed ES module URLs stay poisoned in the document module map,

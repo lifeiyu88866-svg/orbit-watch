@@ -3,13 +3,21 @@ import {
   COSMIC_MAX_AU,
   COSMIC_MIN_AU,
   COSMIC_STOPS,
+  DEEP_SPACE_PROBES,
+  EARTH_REF_J2000,
   LY_IN_AU,
   OBSERVABLE_UNIVERSE_GLY,
+  OUTER_SOLAR_BANDS,
+  OUTER_SOLAR_MAX_AU,
   cosmicAUForSlider,
   cosmicLabels,
   cosmicLogRadius,
   cosmicSliderForAU,
   formatCosmicDistance,
+  j2000EclipticToSceneVec,
+  outerSolarLabels,
+  outerSolarScenePosition,
+  outerSolarSceneRadius,
   suggestedCosmicCameraFar,
 } from '../src/orbit/cosmic-scale';
 
@@ -61,6 +69,7 @@ describe('cosmic-scale', () => {
     expect(formatCosmicDistance(2_537_000 * LY_IN_AU, 'en').primary).toContain('Mly');
     expect(formatCosmicDistance(OBSERVABLE_UNIVERSE_GLY * 1e9 * LY_IN_AU, 'en').primary).toContain('46.5 Gly');
     expect(formatCosmicDistance(OBSERVABLE_UNIVERSE_GLY * 1e9 * LY_IN_AU, 'en').parsec).toContain('Gpc');
+    expect(formatCosmicDistance(OBSERVABLE_UNIVERSE_GLY * 1e9 * LY_IN_AU, 'zh').primary).toBe('465 亿光年');
     expect(formatCosmicDistance(-5, 'en').primary).toContain('0 AU');
     expect(formatCosmicDistance(120, 'xx')).toEqual(formatCosmicDistance(120, 'en'));
   });
@@ -95,6 +104,71 @@ describe('cosmic-scale', () => {
         expect(labels.button).not.toBe(en.button);
         expect(labels.stops.heliopause.name).not.toBe(en.stops.heliopause.name);
         expect(labels.stops['observable-universe'].name).not.toBe(en.stops['observable-universe'].name);
+      }
+    }
+  });
+
+  it('converts exact JPL Horizons J2000 vectors cleanly between log and true 1:1 AU scales', () => {
+    expect(OUTER_SOLAR_BANDS.kuiper.innerAU).toBe(30);
+    expect(OUTER_SOLAR_BANDS.kuiper.outerAU).toBe(50);
+    expect(OUTER_SOLAR_BANDS.heliopause.radiusAU).toBe(120);
+    expect(OUTER_SOLAR_BANDS.oort.outerAU).toBe(OUTER_SOLAR_MAX_AU);
+
+    const jwst = DEEP_SPACE_PROBES.find((p) => p.id === 'jwst')!;
+    const voy = DEEP_SPACE_PROBES.find((p) => p.id === 'voyager1')!;
+    expect(jwst.radiusAU).toBeCloseTo(Math.hypot(jwst.vecAU.x, jwst.vecAU.y, jwst.vecAU.z), 3);
+    expect(voy.radiusAU).toBeCloseTo(Math.hypot(voy.vecAU.x, voy.vecAU.y, voy.vecAU.z), 3);
+    expect(voy.radiusAU).toBeGreaterThan(OUTER_SOLAR_BANDS.heliopause.radiusAU);
+
+    // JWST sits ~0.011 AU anti-sunward from Earth at L2
+    const earthJwstGap = Math.hypot(
+      jwst.vecAU.x - EARTH_REF_J2000.x,
+      jwst.vecAU.y - EARTH_REF_J2000.y,
+      jwst.vecAU.z - EARTH_REF_J2000.z,
+    );
+    expect(earthJwstGap).toBeGreaterThan(0.008);
+    expect(earthJwstGap).toBeLessThan(0.015);
+
+    // Right-handed ecliptic -> Three.js Y-up preserves vector magnitude
+    const up = j2000EclipticToSceneVec(voy.vecAU);
+    expect(up).toEqual({ x: voy.vecAU.x, y: voy.vecAU.z, z: -voy.vecAU.y });
+    expect(outerSolarScenePosition(voy.vecAU, 'true')).toEqual(up);
+    const logPos = outerSolarScenePosition(voy.vecAU, 'log', 48);
+    expect(Math.hypot(logPos.x, logPos.y, logPos.z)).toBeCloseTo(outerSolarSceneRadius(voy.radiusAU, 48), 5);
+  });
+
+  it('provides localized outer-solar labels for all 8 locales with dual-scale copy and zero Han leakage', () => {
+    const en = outerSolarLabels('en');
+    expect(outerSolarLabels('xx')).toEqual(en);
+
+    for (const lang of LANGS) {
+      const l = outerSolarLabels(lang);
+      const strings = [
+        l.sectionTitle,
+        l.inspectModel,
+        l.dragHint,
+        l.noWebgl,
+        l.scaleLog,
+        l.scaleTrue,
+        l.scaleTrueHint,
+        l.earthRef,
+        l.epochLabel,
+        ...Object.values(l.targets),
+        ...Object.values(l.descs),
+      ];
+      for (const s of strings) {
+        expect(s.trim().length).toBeGreaterThan(0);
+        expect(s).not.toContain('  ');
+        expect(s).not.toContain('。 ');
+        if (lang !== 'zh' && lang !== 'ja') {
+          expect(HAN.test(s), `${lang}: unexpected Han in "${s}"`).toBe(false);
+        }
+      }
+      if (lang !== 'en') {
+        expect(l.sectionTitle).not.toBe(en.sectionTitle);
+        expect(l.scaleLog).not.toBe(en.scaleLog);
+        expect(l.scaleTrue).not.toBe(en.scaleTrue);
+        expect(l.targets.heliopause).not.toBe(en.targets.heliopause);
       }
     }
   });

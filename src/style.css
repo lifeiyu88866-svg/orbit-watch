@@ -1308,6 +1308,77 @@ body.solid #city-go, body.solid .step {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--stop-color, #6aefff) 45%, transparent);
 }
 .cosmic-note { margin: 0; font-size: 11px; color: #8faec4; line-height: 1.4; }
+.cosmic-3d-section { display: grid; gap: 8px; min-width: 0; }
+.cosmic-3d-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.cosmic-3d-head h4 { margin: 0; font-size: 14px; color: #dff5ff; }
+.cosmic-scale-toggle { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.cosmic-mode-btn {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 11px;
+  border-color: #2f5570;
+}
+.cosmic-mode-btn[aria-pressed="true"] {
+  background: #123c56;
+  border-color: #6aefff;
+  color: #f4fdff;
+}
+.cosmic-3d-wrap {
+  position: relative;
+  width: 100%;
+  height: clamp(220px, 52vw, 310px);
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid #244860;
+  background: #030812;
+}
+.cosmic-3d-wrap[hidden] { display: none; }
+.cosmic-3d-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.cosmic-3d-pins { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.cosmic-3d-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  max-width: 120px;
+  padding: 2px 6px;
+  border: 1px solid rgba(106, 239, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(6, 18, 32, 0.84);
+  color: #e4f4ff;
+  font-size: 10px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.cosmic-3d-pin[data-active="true"] {
+  border-color: #ffd98e;
+  background: rgba(24, 44, 62, 0.94);
+  color: #fff2cc;
+}
+.cosmic-3d-pin[hidden] { display: none; }
+.cosmic-3d-desc { margin: 0; font-size: 12px; color: #c9dfee; line-height: 1.4; }
+.cosmic-3d-hint { margin: 0; font-size: 11px; color: #87a7bf; line-height: 1.35; }
+.cosmic-inspect-btn {
+  justify-self: start;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 5px 11px;
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-color: #f5cb5c;
+  color: #ffe9aa;
+}
+.cosmic-inspect-btn[hidden] { display: none; }
 @media (max-width: 640px) {
   .cosmic-stage { grid-template-columns: minmax(0, 1fr); }
   .cosmic-map { max-width: 220px; }

@@ -21,8 +21,8 @@ import {
   applyPlanetTerrain, DEFAULT_TERRAIN_FACTOR, setTerrainFactor, SOLAR_TERRAIN, terrainLocation,
 } from '../scene/solar-terrain';
 import type { mountSolarObservation, solarObsNote as solarObsNoteFn } from './solar-observation';
-import type { CosmicViewApi } from './cosmic-view';
-import { createLazyLoader, createLocaleNotice, createRetryGate } from './lazy-modules';
+import type { CosmicViewApi, CosmicViewOptions } from './cosmic-view';
+import { createLazyLoader, createLocaleNotice, createRetryGate, resolveModuleExport } from './lazy-modules';
 import {
   ensureSolarLanguage,
   fillSolarTemplate,
@@ -207,7 +207,9 @@ export function mountSolarView(hooks: Hooks) {
   }
   paintObsNotice();
 
-  const loadCosmic = createLazyLoader<{ mountCosmicView: (host: HTMLElement, lang: Lang) => CosmicViewApi }>(
+  const loadCosmic = createLazyLoader<{
+    mountCosmicView: (host: HTMLElement, lang: Lang, opts?: CosmicViewOptions) => CosmicViewApi;
+  }>(
     () => import('./cosmic-view'),
   );
   const cosmicGate = createRetryGate();
@@ -217,6 +219,25 @@ export function mountSolarView(hooks: Hooks) {
   let cosmicToken = 0;
   const cosmicNotice = createLocaleNotice('solar-cosmic-notice', () => ensureCosmic(true));
   cosmicPanel.before(cosmicNotice.el);
+  function openModelGallery(id: 'jwst' | 'voyager1') {
+    const trigger = document.getElementById('models-open') as HTMLButtonElement | null;
+    if (!trigger) return;
+    handingOff = true;
+    dialog.close();
+    handingOff = false;
+    trigger.click();
+    const deadline = performance.now() + 8_000;
+    const trySelect = () => {
+      const sel = document.getElementById('models-select') as HTMLSelectElement | null;
+      if (sel?.querySelector(`option[value="${id}"]`)) {
+        sel.value = id;
+        sel.dispatchEvent(new Event('change'));
+        return;
+      }
+      if (performance.now() < deadline) requestAnimationFrame(trySelect);
+    };
+    requestAnimationFrame(trySelect);
+  }
   function syncCosmicState() {
     cosmicButton.setAttribute('aria-pressed', String(cosmicOpen));
     cosmicPanel.hidden = !cosmicOpen || !dialog.open;
@@ -230,7 +251,7 @@ export function mountSolarView(hooks: Hooks) {
     }
     if (cosmicLoading) return;
     if (cosmicGate.skip(retry)) {
-      cosmicNotice.show(loc().ui.cosmicScale, loc().ui.obsRetry);
+      cosmicNotice.show(loc().ui.cosmicOffline, loc().ui.obsRetry);
       return;
     }
     cosmicLoading = true;
@@ -238,12 +259,19 @@ export function mountSolarView(hooks: Hooks) {
     cosmicNotice.setBusy(true);
     void loadCosmic()
       .then((mod) => {
+        const mountCosmic = resolveModuleExport<
+          (host: HTMLElement, lang: Lang, opts?: CosmicViewOptions) => CosmicViewApi
+        >(mod, 'mountCosmicView');
+        if (!mountCosmic) throw new Error('mountCosmicView export missing');
         cosmicGate.ok();
         cosmicLoading = false;
         cosmicNotice.setBusy(false);
         if (token !== cosmicToken) return;
         cosmicNotice.hide();
-        cosmicApi = mod.mountCosmicView(cosmicPanel, hooks.language());
+        cosmicApi = mountCosmic(cosmicPanel, hooks.language(), {
+          onInspectModel: openModelGallery,
+          retryLabel: () => loc().ui.obsRetry,
+        });
         syncCosmicState();
       })
       .catch(() => {
@@ -251,7 +279,7 @@ export function mountSolarView(hooks: Hooks) {
         cosmicLoading = false;
         cosmicNotice.setBusy(false);
         if (token !== cosmicToken || !cosmicOpen || !dialog.open) return;
-        cosmicNotice.show(loc().ui.cosmicScale, loc().ui.obsRetry);
+        cosmicNotice.show(loc().ui.cosmicOffline, loc().ui.obsRetry);
       });
   }
 
@@ -1302,7 +1330,7 @@ export function mountSolarView(hooks: Hooks) {
     paintObsNotice();
     cosmicButton.textContent = ui.cosmicScale;
     if (cosmicApi) cosmicApi.localize(hooks.language());
-    if (!cosmicNotice.el.hidden) cosmicNotice.show(ui.cosmicScale, ui.obsRetry);
+    if (!cosmicNotice.el.hidden) cosmicNotice.show(ui.cosmicOffline, ui.obsRetry);
     const current = minor ?? selected;
     const subject = moon?.body ?? current;
     const mosaic = !!moon || current.id === 'ceres' || current.id === 'vesta' || current.id === 'pluto';

@@ -71,13 +71,14 @@ const COSMIC_INTL_LOCALES: Record<Lang, string> = {
   en: 'en', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR',
   ru: 'ru-RU', es: 'es-ES', pt: 'pt-PT', fr: 'fr-FR',
 };
+const COSMIC_GLY_DIVISOR: Partial<Record<Lang, number>> = { zh: 1e8 };
 
 // Packed fields:
 // 0:button|1:title|2:subtitle|3:sliderLabel|4:auUnit|5:lyUnit|6:klyUnit|7:MlyUnit|8:GlyUnit
 // 9:pcUnit|10:kpcUnit|11:MpcUnit|12:GpcUnit|13:farHint|14:scaleNote|15:closeSolarNote
 const COSMIC_UI: Record<Lang, string> = {
   en: 'Cosmic scale|Cosmic scale ladder|Logarithmic radial map from the Solar System edge (49 AU) to the observable universe (46.5 Gly).|Scale radius (log10)|AU|ly|kly|Mly|Gly|pc|kpc|Mpc|Gpc|Suggested scene far clip|Distances above 49 AU use logarithmic comoving radii; exact 1–49 AU planetary orbits stay unchanged in Orbit overview.|Current Solar Atlas 3D orbit limit: ~49 AU (Pluto aphelion).',
-  zh: '宇宙尺度|宇宙尺度阶梯|从太阳系外缘（49 AU）到可观测宇宙边界（46.5 Gly）的对数径向阶梯示意。|尺度半径（log10）|AU|光年|千光年|百万光年|十亿光年|秒差距|千秒差距|百万秒差距|十亿秒差距|建议场景远裁面|超过 49 AU 的尺度采用对数共动半径映射；原有 1–49 AU 行星精确轨道在「轨道总览」中保持不变。|当前太阳系 3D 轨道上限：约 49 AU（冥王星远日点）。',
+  zh: '宇宙尺度|宇宙尺度阶梯|从太阳系外缘（49 AU）到可观测宇宙边界（465 亿光年）的对数径向阶梯示意。|尺度半径（log10）|AU|光年|千光年|百万光年|亿光年|秒差距|千秒差距|百万秒差距|十亿秒差距|建议场景远裁面|超过 49 AU 的尺度采用对数共动半径映射；原有 1–49 AU 行星精确轨道在「轨道总览」中保持不变。|当前太阳系 3D 轨道上限：约 49 AU（冥王星远日点）。',
   ja: '宇宙スケール|宇宙スケール階段|太陽系外縁（49 AU）から観測可能な宇宙（46.5 Gly）までの対数半径マップ。|スケール半径（log10）|AU|光年|千光年|百万光年|十億光年|パーセク|キロパーセク|メガパーセク|ギガパーセク|推奨シーン far クリップ|49 AU を超える距離は対数共動半径で表示します。1–49 AU の精密惑星軌道は軌道概要で変更されません。|現在の太陽系 3D 軌道上限：約 49 AU（冥王星遠日点）。',
   ko: '우주 척도|우주 척도 단계|태양계 외곽(49 AU)에서 관측 가능한 우주(46.5 Gly)까지의 로그 반경 지도.|척도 반경(log10)|AU|광년|천광년|백만광년|십억광년|파섹|킬로파섹|메가파섹|기가파섹|권장 씬 far 클립|49 AU 초과 거리는 로그 공변 반경으로 표시하며, 1–49 AU 정밀 행성 궤도는 궤도 개요에서 그대로 유지됩니다.|현재 태양계 3D 궤도 한계: 약 49 AU(명왕성 원일점).',
   ru: 'Масштаб Вселенной|Лестница космических масштабов|Логарифмическая шкала от края Солнечной системы (49 а.е.) до наблюдаемой Вселенной (46,5 млрд св. лет).|Радиус шкалы (log10)|а.е.|св. лет|тыс. св. лет|млн св. лет|млрд св. лет|пк|кпк|Мпк|Гпк|Рекомендуемая дальняя плоскость|Расстояния свыше 49 а.е. показаны в логарифмическом сопутствующем масштабе; точные орбиты 1–49 а.е. не меняются.|Текущий предел 3D-орбит: ~49 а.е. (афелий Плутона).',
@@ -89,7 +90,7 @@ const COSMIC_UI: Record<Lang, string> = {
 // Stop names and concise descriptions (8 stops × 2 fields = 16 slots per locale).
 const COSMIC_STOP_COPY: Record<Lang, string> = {
   en: 'Pluto aphelion|Outer edge of the current 3D Solar Atlas orbital view (~49 AU).|Heliopause|Interstellar boundary crossed by Voyager 1 (~120 AU).|Oort Cloud|Outer spherical reservoir of icy comets (~100,000 AU / 1.58 ly).|Proxima Centauri|Closest known star to the Sun (~4.25 ly).|Galactic Center (Sgr A*)|Supermassive black hole center of the Milky Way (~26.7 kly).|Milky Way disk|Approximate visible stellar disk diameter (~100 kly).|Andromeda (M31)|Nearest major spiral galaxy in the Local Group (~2.54 Mly).|Observable universe|Comoving radius to the cosmic horizon (~46.5 Gly).',
-  zh: '冥王星远日点|当前太阳系 3D 轨道视图的外缘（约 49 AU）。|日球层顶|旅行者 1 号跨越的太阳风与星际介质边界（约 120 AU）。|奥尔特云外缘|环绕太阳系的球状冰质彗星云团（约 100,000 AU / 1.58 光年）。|比邻星|距离太阳最近的恒星（约 4.25 光年）。|银心（人马座 A*）|银河系中心超大质量黑洞所在位置（约 26.7 千光年）。|银河系盘面|银河系主要恒星盘面直径（约 100 千光年）。|仙女座星系（M31）|本星系群中最近的大型漩涡星系（约 2.54 百万光年）。|可观测宇宙|到宇宙粒子视界的共动半径（约 46.5 十亿光年）。',
+  zh: '冥王星远日点|当前太阳系 3D 轨道视图的外缘（约 49 AU）。|日球层顶|旅行者 1 号跨越的太阳风与星际介质边界（约 120 AU）。|奥尔特云外缘|环绕太阳系的球状冰质彗星云团（约 100,000 AU / 1.58 光年）。|比邻星|距离太阳最近的恒星（约 4.25 光年）。|银心（人马座 A*）|银河系中心超大质量黑洞所在位置（约 26.7 千光年）。|银河系盘面|银河系主要恒星盘面直径（约 100 千光年）。|仙女座星系（M31）|本星系群中最近的大型漩涡星系（约 2.54 百万光年）。|可观测宇宙|到宇宙粒子视界的共动半径（约 465 亿光年）。',
   ja: '冥王星遠日点|現在の 3D 太陽系軌道表示の外縁（約 49 AU）。|ヘリオポーズ|ボイジャー 1 号が越えた太陽圏と星間空間の境界（約 120 AU）。|オールトの雲外縁|太陽系を取り囲む球状の氷天体群（約 100,000 AU / 1.58 光年）。|プロキシマ・ケンタウリ|太陽に最も近い恒星（約 4.25 光年）。|銀河中心（いて座 A*）|天の川銀河中心の超大質量ブラックホール（約 26.7 千光年）。|天の川銀河円盤|主な恒星円盤の直径（約 100 千光年）。|アンドロメダ銀河（M31）|局部銀河群で最も近い大型渦巻銀河（約 2.54 百万光年）。|観測可能な宇宙|宇宙地平線までの共動半径（約 46.5 十億光年）。',
   ko: '명왕성 원일점|현재 3D 태양계 궤도 화면의 외곽 한계(약 49 AU).|헬리오포즈|보이저 1호가 통과한 태양권과 성간 공간의 경계(약 120 AU).|오르트 구름 외곽|태양계를 감싸는 구형 얼음 혜성 구름(약 100,000 AU / 1.58 광년).|프록시마 센타우리|태양에서 가장 가까운 항성(약 4.25 광년).|은하 중심(궁수자리 A*)|우리은하 중심의 초대질량 블랙홀(약 26.7 천광년).|우리은하 원반|주요 별 원반의 지름(약 100 천광년).|안드로메다 은하(M31)|국부 은하군에서 가장 가까운 대형 나선 은하(약 2.54 백만광년).|관측 가능한 우주|우주 지평선까지의 공변 반경(약 46.5 십억광년).',
   ru: 'Афелий Плутона|Внешний край текущей 3D-схемы орбит Солнечной системы (~49 а.е.).|Гелиопауза|Граница межзвёздной среды, пересечённая «Вояджером-1» (~120 а.е.).|Облако Оорта|Сферический резервуар ледяных комет (~100 000 а.е. / 1,58 св. года).|Проксима Центавра|Ближайшая к Солнцу звезда (~4,25 св. года).|Центр Галактики (Sgr A*)|Сверхмассивная чёрная дыра в центре Млечного Пути (~26,7 тыс. св. лет).|Диск Млечного Пути|Диаметр видимого звёздного диска (~100 тыс. св. лет).|Андромеда (M31)|Ближайшая крупная спиральная галактика (~2,54 млн св. лет).|Наблюдаемая Вселенная|Сопутствующий радиус до горизонта (~46,5 млрд св. лет).',
@@ -150,7 +151,11 @@ export function formatCosmicDistance(au: number, lang: string): { primary: strin
   else if (ly < 1_000) primary = `${fmt(ly, ly < 10 ? 2 : 1)} ${labels.units.ly}`;
   else if (ly < 1_000_000) primary = `${fmt(ly / 1_000, 1)} ${labels.units.kly}`;
   else if (ly < 1_000_000_000) primary = `${fmt(ly / 1_000_000, 2)} ${labels.units.mly}`;
-  else primary = `${fmt(ly / 1_000_000_000, 1)} ${labels.units.gly}`;
+  else {
+    const key = (lang in COSMIC_UI ? lang : 'en') as Lang;
+    const div = COSMIC_GLY_DIVISOR[key] ?? 1e9;
+    primary = `${fmt(ly / div, div === 1e8 ? 0 : 1)} ${labels.units.gly}`;
+  }
 
   let parsec: string;
   if (pc < 1) parsec = `${fmt(pc, pc < 0.01 ? 4 : 3)} ${labels.units.pc}`;
@@ -160,4 +165,141 @@ export function formatCosmicDistance(au: number, lang: string): { primary: strin
   else parsec = `${fmt(pc / 1_000_000_000, 1)} ${labels.units.gpc}`;
 
   return { primary, parsec };
+}
+
+/** Phase 2 (PR #101) outer Solar System 3D extension metadata (logarithmic domain, 1–100,000 AU). */
+/** Phase 2 (PR #101) outer Solar System 3D extension metadata (1–100,000 AU, log & true 1:1 AU). */
+export type OuterSolarTargetId = 'jwst' | 'kuiper' | 'heliopause' | 'voyager1' | 'oort';
+export type OuterSolarScaleMode = 'log' | 'true';
+
+export const COSMIC_EPOCH_ISO = '2027-01-02T00:00:00Z';
+export const OUTER_SOLAR_MAX_AU = 100_000;
+
+export const OUTER_SOLAR_BANDS = {
+  kuiper: { innerAU: 30, outerAU: 50, color: '#9ad4f5' },
+  heliopause: { radiusAU: 120, color: '#6aefff' },
+  oort: { innerAU: 2_000, outerAU: 100_000, color: '#8ab8ff' },
+} as const;
+
+export interface EclipticVecAU {
+  /** Heliocentric J2000/ICRF ecliptic X/Y/Z in AU. */
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/** Earth (JPL Horizons ID 399) at 2027-01-02 00:00:00 UTC, heliocentric J2000/ICRF ecliptic. */
+export const EARTH_REF_J2000: EclipticVecAU & { readonly radiusAU: number; readonly lonDeg: number; readonly latDeg: number } = {
+  x: -0.187031,
+  y: 0.965386,
+  z: -0.000057,
+  radiusAU: 0.9833,
+  lonDeg: 100.964,
+  latDeg: -0.003,
+};
+
+export interface DeepSpaceProbe {
+  readonly id: 'jwst' | 'voyager1';
+  readonly horizonsId: string;
+  readonly radiusAU: number;
+  /** Exact JPL Horizons J2000/ICRF heliocentric ecliptic vector at COSMIC_EPOCH_ISO (AU). */
+  readonly vecAU: EclipticVecAU;
+  readonly lonDeg: number;
+  readonly latDeg: number;
+  readonly color: string;
+}
+
+export const DEEP_SPACE_PROBES: readonly DeepSpaceProbe[] = [
+  {
+    id: 'jwst',
+    horizonsId: '-170',
+    radiusAU: 0.9939,
+    vecAU: { x: -0.185822, y: 0.976374, z: -0.002037 },
+    lonDeg: 100.776,
+    latDeg: -0.117,
+    color: '#f5cb5c',
+  },
+  {
+    id: 'voyager1',
+    horizonsId: '-31',
+    radiusAU: 172.8238,
+    vecAU: { x: -32.274175, y: -137.555692, z: 99.523302 },
+    lonDeg: 256.796,
+    latDeg: 35.16,
+    color: '#ffd98e',
+  },
+] as const;
+
+/** Converts right-handed J2000 ecliptic (X, Y, Z) to Three.js Y-up coordinates (X, Z, -Y). */
+export function j2000EclipticToSceneVec(vec: EclipticVecAU): { x: number; y: number; z: number } {
+  return { x: vec.x, y: vec.z, z: -vec.y };
+}
+
+const LOG_OUTER_MAX = Math.log10(OUTER_SOLAR_MAX_AU);
+
+/** Maps [1, 100,000 AU] logarithmically to 3D outer-solar scene units [1.5, 48]. */
+export function outerSolarSceneRadius(au: number, maxRadius = 48): number {
+  const safe = Math.max(1, Math.min(OUTER_SOLAR_MAX_AU, Number.isFinite(au) ? au : 1));
+  return 1.5 + (Math.log10(safe) / LOG_OUTER_MAX) * (maxRadius - 1.5);
+}
+
+/** Converts a heliocentric J2000 ecliptic vector (AU) to 3D scene coords in either log or true 1:1 AU scale. */
+export function outerSolarScenePosition(
+  vec: EclipticVecAU,
+  mode: OuterSolarScaleMode,
+  maxLogRadius = 48,
+): { x: number; y: number; z: number } {
+  const s = j2000EclipticToSceneVec(vec);
+  if (mode === 'true') return s;
+  const r = Math.hypot(s.x, s.y, s.z);
+  if (r <= 0) return { x: 0, y: 0, z: 0 };
+  const scaled = outerSolarSceneRadius(r, maxLogRadius) / r;
+  return { x: s.x * scaled, y: s.y * scaled, z: s.z * scaled };
+}
+
+// Packed fields:
+// 0:sectionTitle|1:kuiper|2:heliopause|3:oort|4:jwst|5:voyager1|6:inspectModel|7:dragHint|8:noWebgl
+// 9:kuiperDesc|10:heliopauseDesc|11:oortDesc|12:jwstDesc|13:voyager1Desc
+// 14:scaleLog|15:scaleTrue|16:scaleTrueHint|17:earthRef|18:epochLabel
+const OUTER_SOLAR_UI: Record<Lang, string> = {
+  en: 'Outer Solar System 3D|Kuiper Belt|Heliopause|Oort Cloud|JWST (L2)|Voyager 1|Open 3D model|Drag to orbit · Scroll/pinch to zoom|3D WebGL view unavailable — use the radial scale map below.|Icy debris ring beyond Neptune (30–50 AU).|Boundary where solar wind meets interstellar plasma (~120 AU).|Spherical icy comet reservoir surrounding the Sun (2,000–100,000 AU).|James Webb Space Telescope at Sun–Earth L2 (~0.994 AU heliocentric, ~0.011 AU past Earth).|Interstellar probe past the heliopause (172.8 AU, JPL Horizons J2000/ICRF, Ophiuchus direction).|Log overview|True 1:1 (AU)|1 scene unit = 1 AU · real proportions; select a node to fly in.|Earth|JPL Horizons J2000/ICRF · 2027-01-02 UTC',
+  zh: '外太阳系 3D 延伸|柯伊伯带|日球层顶|奥尔特云|JWST（L2）|旅行者 1 号|查看 3D 模型|拖动旋转 · 滚轮/双指缩放|此设备不支持 3D WebGL，下方仍可使用对数尺度图。|海王星外侧的冰质碎屑环带（30–50 AU）。|太阳风与星际介质交界的半透明气泡边界（约 120 AU）。|包裹太阳系的球壳状冰质彗星云团（2,000–100,000 AU）。|詹姆斯·韦布空间望远镜，位于日地 L2 点附近（日心距约 0.994 AU，地球外侧约 0.011 AU）。|已越过日球层顶的星际探测器（172.8 AU，JPL Horizons J2000/ICRF，蛇夫座方向）。|对数总览|真实 1:1（AU）|1 场景单位 = 1 AU · 现实等比例，点击节点飞近观察。|地球|JPL Horizons J2000/ICRF · 2027-01-02 UTC',
+  ja: '外太陽系 3D 拡張|エッジワース・カイパーベルト|ヘリオポーズ|オールトの雲|JWST（L2）|ボイジャー 1 号|3D モデルを見る|ドラッグで回転 · ホイール/ピンチで拡大縮小|WebGL 3D 表示は利用できません。下の対数マップをご利用ください。|海王星の外側に広がる氷小天体の環（30–50 AU）。|太陽風と星間物質が接する境界殻（約 120 AU）。|太陽系を球殻状に包む氷の彗星群（2,000–100,000 AU）。|太陽-地球 L2 付近のジェイムズ・ウェッブ宇宙望遠鏡（日心距離約 0.994 AU、地球の外側約 0.011 AU）。|ヘリオポーズを越えた星間探査機（172.8 AU、JPL Horizons J2000/ICRF、へびつかい座方向）。|対数俯瞰|実寸 1:1（AU）|1 単位 = 1 AU · 実比例。項目を選ぶと接近します。|地球|JPL Horizons J2000/ICRF · 2027-01-02 UTC',
+  ko: '외태양계 3D 확장|카이퍼 대|헬리오포즈|오르트 구름|JWST(L2)|보이저 1호|3D 모델 열기|드래그로 회전 · 스크롤/핀치로 확대/축소|WebGL 3D 보기를 사용할 수 없습니다. 아래 로그 지도를 이용하세요.|해왕성 너머 얼음 천체 고리(30–50 AU).|태양풍과 성간 매질이 만나는 경계 껍질(약 120 AU).|태양계를 구형으로 감싼 얼음 혜성 구름(2,000–100,000 AU).|태양-지구 L2 부근 제임스 웹 우주망원경(태양거리 약 0.994 AU, 지구 바깥 약 0.011 AU).|헬리오포즈를 통과한 성간 탐사선(172.8 AU, JPL Horizons J2000/ICRF, 뱀주인자리 방향).|로그 전체|실제 1:1 (AU)|1 단위 = 1 AU · 실제 비율. 노드를 눌러 이동하세요.|지구|JPL Horizons J2000/ICRF · 2027-01-02 UTC',
+  ru: 'Внешняя Солнечная система 3D|Пояс Койпера|Гелиопауза|Облако Оорта|JWST (L2)|Вояджер-1|Открыть 3D-модель|Перетаскивайте для вращения · Колесо/щипок для масштаба|3D-вид WebGL недоступен — используйте радиальную шкалу ниже.|Ледяное кольцо за орбитой Нептуна (30–50 а.е.).|Граница встречи солнечного ветра и межзвёздной среды (~120 а.е.).|Сферическое облако ледяных комет (2 000–100 000 а.е.).|Телескоп Джеймс Уэбб у L2 Солнце–Земля (~0,994 а.е. от Солнца, ~0,011 а.е. за Землёй).|Межзвёздный зонд за гелиопаузой (172,8 а.е., JPL Horizons J2000/ICRF, созвездие Змееносца).|Лог. обзор|1:1 (а.е.)|1 ед. сцены = 1 а.е. · реальные пропорции; выберите объект.|Земля|JPL Horizons J2000/ICRF · 2027-01-02 UTC',
+  es: 'Sistema solar exterior 3D|Cinturón de Kuiper|Heliopausa|Nube de Oort|JWST (L2)|Voyager 1|Abrir modelo 3D|Arrastra para girar · Rueda/pellizco para acercar|Vista 3D WebGL no disponible; usa el mapa radial de abajo.|Anillo helado más allá de Neptuno (30–50 UA).|Frontera donde el viento solar encuentra el medio interestelar (~120 UA).|Envoltura esférica de cometas helados (2.000–100.000 UA).|Telescopio James Webb en L2 Sol–Tierra (~0,994 UA del Sol, ~0,011 UA más allá de la Tierra).|Sonda interestelar más allá de la heliopausa (172,8 UA, JPL Horizons J2000/ICRF, Ofiuco).|Vista log|Escala 1:1 (UA)|1 unidad = 1 UA · proporciones reales; elige un punto.|Tierra|JPL Horizons J2000/ICRF · 2027-01-02 UTC',
+  pt: 'Sistema solar externo 3D|Cinturão de Kuiper|Heliopausa|Nuvem de Oort|JWST (L2)|Voyager 1|Abrir modelo 3D|Arraste para girar · Role/pinça para aproximar|Visualização 3D WebGL indisponível; use o mapa radial abaixo.|Anel gelado além de Netuno (30–50 UA).|Fronteira entre o vento solar e o meio interestelar (~120 UA).|Envoltório esférico de cometas gelados (2.000–100.000 UA).|Telescópio James Webb em L2 Sol–Terra (~0,994 UA do Sol, ~0,011 UA após a Terra).|Sonda interestelar além da heliopausa (172,8 UA, JPL Horizons J2000/ICRF, Ofiúco).|Visão log|Escala 1:1 (UA)|1 unidade = 1 UA · proporções reais; selecione um ponto.|Terra|JPL Horizons J2000/ICRF · 2027-01-02 UTC',
+  fr: 'Système solaire externe 3D|Ceinture de Kuiper|Héliopause|Nuage d’Oort|JWST (L2)|Voyager 1|Ouvrir le modèle 3D|Glisser pour tourner · Molette/pincement pour zoomer|Vue 3D WebGL indisponible ; utilisez la carte radiale ci-dessous.|Anneau glacé au-delà de Neptune (30–50 ua).|Frontière entre le vent solaire et le milieu interestellaire (~120 ua).|Enveloppe sphérique de comètes glacées (2 000–100 000 ua).|Télescope James-Webb près de L2 Soleil–Terre (~0,994 ua du Soleil, ~0,011 ua après la Terre).|Sonde interstellaire au-delà de l’héliopause (172,8 ua, JPL Horizons J2000/ICRF, Ophiuchus).|Vue log|Échelle 1:1 (ua)|1 unité = 1 ua · proportions réelles ; choisissez un point.|Terre|JPL Horizons J2000/ICRF · 2027-01-02 UTC',
+};
+
+export interface OuterSolarLabels {
+  sectionTitle: string;
+  targets: Record<OuterSolarTargetId, string>;
+  descs: Record<OuterSolarTargetId, string>;
+  inspectModel: string;
+  dragHint: string;
+  noWebgl: string;
+  scaleLog: string;
+  scaleTrue: string;
+  scaleTrueHint: string;
+  earthRef: string;
+  epochLabel: string;
+}
+
+export function outerSolarLabels(lang: string): OuterSolarLabels {
+  const key = (lang in OUTER_SOLAR_UI ? lang : 'en') as Lang;
+  const p = OUTER_SOLAR_UI[key].split('|');
+  return {
+    sectionTitle: p[0],
+    targets: { kuiper: p[1], heliopause: p[2], oort: p[3], jwst: p[4], voyager1: p[5] },
+    inspectModel: p[6],
+    dragHint: p[7],
+    noWebgl: p[8],
+    descs: { kuiper: p[9], heliopause: p[10], oort: p[11], jwst: p[12], voyager1: p[13] },
+    scaleLog: p[14],
+    scaleTrue: p[15],
+    scaleTrueHint: p[16],
+    earthRef: p[17],
+    epochLabel: p[18],
+  };
 }

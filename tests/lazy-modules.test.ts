@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLatestSlot, createLazyLoader, createRetryGate, extractRetryAssetUrl, RADAR_STALE_MS } from '../src/ui/lazy-modules';
+import {
+  createLatestSlot,
+  createLazyLoader,
+  createRetryGate,
+  extractRetryAssetUrl,
+  RADAR_STALE_MS,
+  resolveModuleExport,
+} from '../src/ui/lazy-modules';
 import { LANGS } from '../src/i18n';
 import { formatRadarCopy, STALE } from '../src/scene/radar';
 import { formatFeedCopy } from '../src/data/point-feeds';
@@ -176,6 +183,17 @@ describe('createLazyLoader', () => {
     expect(load).toHaveBeenCalledTimes(1);
     expect(importByUrl).toHaveBeenNthCalledWith(1, `${baseUrl}?retry=1`);
     expect(importByUrl).toHaveBeenNthCalledWith(2, `${baseUrl}?retry=2`);
+  });
+
+  it('unwraps named exports from both direct and Rollup synthetic Module namespaces on retry', () => {
+    const mount = () => 'ok';
+    expect(resolveModuleExport({ mountCosmicView: mount }, 'mountCosmicView')).toBe(mount);
+    const synthetic = Object.freeze(
+      Object.defineProperty({ __proto__: null, mountCosmicView: mount }, Symbol.toStringTag, { value: 'Module' }),
+    );
+    expect(resolveModuleExport({ D: 1, c: synthetic }, 'mountCosmicView')).toBe(mount);
+    expect(resolveModuleExport({ D: 1, c: { mountCosmicView: mount } }, 'mountCosmicView')).toBeNull();
+    expect(resolveModuleExport(null, 'mountCosmicView')).toBeNull();
   });
 });
 
